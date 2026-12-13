@@ -3,8 +3,8 @@ import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO } from 
 import { T } from './i18n.js';
 import { PRESETS, ICONS } from '/shared/special.js';
 
-const L = (ru, sr) => (lang === 'sr' ? sr : ru);
-let lang = ['ru', 'sr'].includes(localStorage.xg_admin_lang) ? localStorage.xg_admin_lang : 'ru';
+const L = (ru, sr, en) => (lang === 'sr' ? sr : lang === 'en' ? (en ?? ru) : ru);
+let lang = ['ru', 'sr', 'en'].includes(localStorage.xg_admin_lang) ? localStorage.xg_admin_lang : 'ru';
 let t = T[lang];
 const S = { me: null, info: null, live: false, es: null, pageId: 0, timers: [], accessFor: null, photoVer: Date.now() };
 const can = (p) => S.me && (S.me.is_owner || S.me.perms.includes(p));
@@ -64,8 +64,8 @@ function shell() {
     <span class="sp"></span>
     <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
     <span class="clk" id="clk"></span>
-    <div class="lsw">${['sr', 'ru'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
-    <button class="athm" id="athm" title="${lang === 'sr' ? 'Svetla / tamna tema' : 'Светлая / тёмная тема'}">${admTheme() === 'dark' ? SUN : MOON}</button>
+    <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    <button class="athm" id="athm" title="${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}">${admTheme() === 'dark' ? SUN : MOON}</button>
     <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
   </header>
   <div class="body">
@@ -156,14 +156,14 @@ function pageLogin() {
     <label class="fld">${t.login.pass}<input class="inp" name="p" type="password" autocomplete="current-password"></label>
     <div class="er" id="le"></div>
     <button class="b lm big">${ic('login')}${t.login.btn}</button>
-    <div class="lsw" style="align-self:flex-start">${['sr', 'ru'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    <div class="lsw" style="align-self:flex-start">${['sr', 'ru', 'en'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </form></div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; pageLogin(); });
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
     try { await api('/api/admin/login', { method: 'POST', body: { username: f.u.value, password: f.p.value } }); boot(); }
-    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : err.status === 429 ? (lang === 'sr' ? 'Previše pokušaja. Pokušajte za 10 minuta.' : 'Слишком много попыток. Попробуйте через 10 минут.') : errMsg(err); }
+    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : err.status === 429 ? L('Слишком много попыток. Попробуйте через 10 минут.', 'Previše pokušaja. Pokušajte za 10 minuta.', 'Too many attempts. Try again in 10 minutes.') : errMsg(err); }
   };
 }
 
@@ -307,7 +307,7 @@ async function pageClients(main, alive) {
   let filter = params.get('f') || 'all', q = '';
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
@@ -326,7 +326,7 @@ async function pageClients(main, alive) {
 
 // ---------- импорт клиентов (CSV / Excel → CSV, выгрузка из Access) ----------
 const IMP_FIELDS = ['first_name', 'last_name', 'phone', 'birthday', 'end_date', 'start_date', 'plan', 'card_no', 'address', 'note'];
-const IMP_LBL = { first_name: ['Имя (или имя и фамилия)', 'Ime (ili ime i prezime)'], last_name: ['Фамилия', 'Prezime'], phone: ['Телефон', 'Telefon'], birthday: ['Дата рождения', 'Datum rođenja'], end_date: ['Абонемент до', 'Članarina do'], start_date: ['Абонемент с', 'Članarina od'], plan: ['Абонемент (название)', 'Članarina (naziv)'], card_no: ['Номер карты', 'Broj kartice'], address: ['Адрес', 'Adresa'], note: ['Заметка', 'Napomena'] };
+const IMP_LBL = { first_name: ['Имя (или имя и фамилия)', 'Ime (ili ime i prezime)', 'First name (or full name)'], last_name: ['Фамилия', 'Prezime', 'Last name'], phone: ['Телефон', 'Telefon', 'Phone'], birthday: ['Дата рождения', 'Datum rođenja', 'Date of birth'], end_date: ['Абонемент до', 'Članarina do', 'Membership until'], start_date: ['Абонемент с', 'Članarina od', 'Membership from'], plan: ['Абонемент (название)', 'Članarina (naziv)', 'Membership (name)'], card_no: ['Номер карты', 'Broj kartice', 'Card number'], address: ['Адрес', 'Adresa', 'Address'], note: ['Заметка', 'Napomena', 'Note'] };
 const IMP_GUESS = { first_name: /^(ime|имя|first|name|фио|клиент|član|clan)/i, last_name: /^(prezime|фамилия|last|surname)/i, phone: /(tel|phone|телеф|mob)/i, birthday: /(rođ|rod|рожд|birth|dob)/i, end_date: /(\bdo$|\bдо$|ističe|istice|end|оконч|действ|važi|vazi|expir)/i, start_date: /(\bod$|^с$|start|начал|počet)/i, plan: /(članarin|clanarin|абонем|plan|tip|тип|paket)/i, card_no: /(kartic|карт|card)/i, address: /(adres|адрес|address)/i, note: /(napom|замет|прим|note|коммент)/i };
 function parseCSV(text) {
   text = text.replace(/^﻿/, '');
@@ -345,38 +345,38 @@ function parseCSV(text) {
   return rows;
 }
 function importDialog(reload) {
-  const m = modal(`<div class="mh"><div><h2>${L('Импорт клиентов', 'Uvoz članova')}</h2><small>${L('Файл CSV или Excel, сохранённый как CSV (в том числе выгрузка из старой программы Access)', 'CSV fajl ili Excel sačuvan kao CSV (i izvoz iz stare Access baze)')}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb" id="imb"><label class="b w big" style="cursor:pointer">${ic('down')}${L('Выбрать файл', 'Izaberi fajl')}<input type="file" accept=".csv,.txt,text/csv" hidden id="impf"></label>
-      <div class="mnote">${L('Первая строка — названия колонок. Телефон обязателен. Клиенты с уже существующим телефоном пропускаются, чтобы не было дублей.', 'Prvi red — nazivi kolona. Telefon je obavezan. Članovi sa već postojećim telefonom se preskaču, da ne bude duplikata.')}</div></div>`, { wide: true });
+  const m = modal(`<div class="mh"><div><h2>${L('Импорт клиентов', 'Uvoz članova', 'Import members')}</h2><small>${L('Файл CSV или Excel, сохранённый как CSV (в том числе выгрузка из старой программы Access)', 'CSV fajl ili Excel sačuvan kao CSV (i izvoz iz stare Access baze)', 'A CSV file or Excel saved as CSV (including an export from the old Access database)')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb" id="imb"><label class="b w big" style="cursor:pointer">${ic('down')}${L('Выбрать файл', 'Izaberi fajl', 'Choose file')}<input type="file" accept=".csv,.txt,text/csv" hidden id="impf"></label>
+      <div class="mnote">${L('Первая строка — названия колонок. Телефон обязателен. Клиенты с уже существующим телефоном пропускаются, чтобы не было дублей.', 'Prvi red — nazivi kolona. Telefon je obavezan. Članovi sa već postojećim telefonom se preskaču, da ne bude duplikata.', 'The first row holds column names. Phone is required. Members whose phone already exists are skipped to avoid duplicates.')}</div></div>`, { wide: true });
   $('#impf', m).onchange = async (ev) => {
     const f = ev.target.files[0]; if (!f) return;
     const buf = await f.arrayBuffer();
     let text = new TextDecoder('utf-8').decode(buf);
     if (text.includes('�')) text = new TextDecoder('windows-1250').decode(buf);
     const rows = parseCSV(text);
-    if (rows.length < 2) { toast(L('В файле нет данных', 'Fajl je prazan'), 'bad'); return; }
+    if (rows.length < 2) { toast(L('В файле нет данных', 'Fajl je prazan', 'The file is empty'), 'bad'); return; }
     const head = rows[0].map(h => h.trim()), data = rows.slice(1);
     const map = {}; IMP_FIELDS.forEach(k => { map[k] = head.findIndex((h, j) => IMP_GUESS[k].test(h) && !Object.values(map).includes(j)); });
     const opts = (k) => `<option value="-1">—</option>` + head.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h || '#' + (i + 1))}</option>`).join('');
     const build = () => data.map(r => Object.fromEntries(IMP_FIELDS.map(k => [k, map[k] >= 0 ? (r[map[k]] || '').trim() : ''])));
-    $('#imb', m).innerHTML = `<div class="mnote"><b>${esc(f.name)}</b> · ${L('строк', 'redova')}: ${data.length}</div>
-      <div class="grid-f">${IMP_FIELDS.map(k => `<label class="fld">${IMP_LBL[k][lang === 'sr' ? 1 : 0]}<select class="inp" data-map="${k}">${opts(k)}</select></label>`).join('')}</div>
+    $('#imb', m).innerHTML = `<div class="mnote"><b>${esc(f.name)}</b> · ${L('строк', 'redova', 'rows')}: ${data.length}</div>
+      <div class="grid-f">${IMP_FIELDS.map(k => `<label class="fld">${IMP_LBL[k][{ ru: 0, sr: 1, en: 2 }[lang]]}<select class="inp" data-map="${k}">${opts(k)}</select></label>`).join('')}</div>
       <div class="cardw tbl" style="max-height:220px;overflow:auto" id="impv"></div>
       <div class="mnote" id="impr"></div>
-      <button class="b o big" id="impgo">${ic('check')}${L('Импортировать', 'Uvezi')}</button>`;
+      <button class="b o big" id="impgo">${ic('check')}${L('Импортировать', 'Uvezi', 'Import')}</button>`;
     const preview = async () => {
       const b = build();
       $('#impv', m).innerHTML = b.slice(0, 5).map(r => `<div class="tr" style="grid-template-columns:1.4fr 1fr 1fr 1fr;min-height:38px;font-size:13px"><b>${esc(r.first_name)} ${esc(r.last_name)}</b><span class="mono">${esc(r.phone)}</span><span class="mono">${esc(r.birthday)}</span><span class="mono">${esc(r.end_date)}</span></div>`).join('');
       try {
         const r = await api('/api/admin/clients/import', { method: 'POST', body: { rows: b, dry: true } });
-        $('#impr', m).innerHTML = L(`Будет добавлено: <b>${r.added}</b> · уже есть в базе: ${r.dup} · без имени или телефона: ${r.bad}`, `Biće dodato: <b>${r.added}</b> · već postoji: ${r.dup} · bez imena ili telefona: ${r.bad}`);
+        $('#impr', m).innerHTML = L(`Будет добавлено: <b>${r.added}</b> · уже есть в базе: ${r.dup} · без имени или телефона: ${r.bad}`, `Biće dodato: <b>${r.added}</b> · već postoji: ${r.dup} · bez imena ili telefona: ${r.bad}`, `Will be added: <b>${r.added}</b> · already in the database: ${r.dup} · without name or phone: ${r.bad}`);
         $('#impgo', m).disabled = !r.added;
       } catch (e) { $('#impr', m).textContent = errMsg(e); }
     };
     $$('[data-map]', m).forEach(s => s.onchange = () => { map[s.dataset.map] = +s.value; preview(); });
     $('#impgo', m).onclick = async () => {
       $('#impgo', m).disabled = true;
-      try { const r = await api('/api/admin/clients/import', { method: 'POST', body: { rows: build() } }); toast(L(`Добавлено клиентов: ${r.added}`, `Dodato članova: ${r.added}`)); m.close(); reload(); }
+      try { const r = await api('/api/admin/clients/import', { method: 'POST', body: { rows: build() } }); toast(L(`Добавлено клиентов: ${r.added}`, `Dodato članova: ${r.added}`, `Members added: ${r.added}`)); m.close(); reload(); }
       catch (e) { toast(errMsg(e), 'bad'); $('#impgo', m).disabled = false; }
     };
     preview();
@@ -492,6 +492,8 @@ const AUD = {
     login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
     login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
+  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
+    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
 };
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
@@ -528,7 +530,7 @@ async function pageClient(id, main = $('#main')) {
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.cc.pays}</h3></div>
           ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
-            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(lang === 'ru' ? p.name_ru : p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
+            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
               <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>
         ${d.log.length ? `<div class="cardw tbl"><div class="ch"><h3>${t.cc.log}</h3></div>${d.log.map(l => `<div class="tr" style="grid-template-columns:130px 160px minmax(0,1fr);min-height:42px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${esc(AUD[lang][l.action] || l.action)}</b><span>${esc(l.details.replace(/^.*?#\d+ · ?/, ''))} · <span class="muted">${esc(l.admin_name || '')}</span></span></div>`).join('')}</div>` : ''}
       </div></div>`;
@@ -747,7 +749,7 @@ async function pageAdmins(selId, main = $('#main')) {
       <div class="cardw" style="position:sticky;top:0"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
         ${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}
         <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #efefea">
-          ${!sel.is_owner || S.me.is_owner ? `<button class="b w" id="aed">${ic('edit')}${L('Изменить имя', 'Izmeni ime')}</button>` : ''}<button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši')}</button>` : ''}</div></div>
+          ${!sel.is_owner || S.me.is_owner ? `<button class="b w" id="aed">${ic('edit')}${L('Изменить имя', 'Izmeni ime', 'Edit name')}</button>` : ''}<button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši', 'Delete')}</button>` : ''}</div></div>
     </div>`;
   $$('[data-pm]').forEach(b => b.onclick = async () => {
     b.classList.toggle('on');
@@ -756,11 +758,11 @@ async function pageAdmins(selId, main = $('#main')) {
   });
   $('#ao') && ($('#ao').onclick = async () => { await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { active: !sel.active } }); pageAdmins(sel.id, main); });
   $('#adel') && ($('#adel').onclick = async () => {
-    if (!confirm(L(`Удалить администратора «${sel.name}»? Он больше не сможет войти. История его действий и оплат сохранится.`, `Obrisati administratora „${sel.name}“? Više neće moći da se prijavi. Istorija njegovih radnji i uplata ostaje.`))) return;
-    try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan')); location.hash = '#/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
+    if (!confirm(L(`Удалить администратора «${sel.name}»? Он больше не сможет войти. История его действий и оплат сохранится.`, `Obrisati administratora „${sel.name}“? Više neće moći da se prijavi. Istorija njegovih radnji i uplata ostaje.`, `Delete administrator “${sel.name}”? They will no longer be able to sign in. Their action and payment history is kept.`))) return;
+    try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan', 'Administrator deleted')); location.hash = '#/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
   });
   $('#aed') && ($('#aed').onclick = () => {
-    const m = modal(`<div class="mh"><div><h2>${L('Изменить имя', 'Izmeni ime')}</h2><small>${esc(sel.username)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    const m = modal(`<div class="mh"><div><h2>${L('Изменить имя', 'Izmeni ime', 'Edit name')}</h2><small>${esc(sel.username)}</small></div><button class="x" data-close>${ic('x')}</button></div>
       <div class="mb"><div class="grid-f"><label class="fld">${t.adm.name}<input class="inp" id="en" value="${esc(sel.name)}"></label><label class="fld">${t.adm.role}<input class="inp" id="er" value="${esc(sel.role || '')}"></label></div><button class="b k big" id="eok">${ic('check')}${t.bar.save}</button></div>`);
     $('#eok', m).onclick = async () => {
       const name = $('#en', m).value.trim(); if (!name) return $('#en', m).focus();
@@ -797,7 +799,7 @@ async function pageSettings(main) {
   main.innerHTML = `<div class="ph1"><h1><small>${t.set.sub}</small>${t.set.title}</h1><div class="acts"><a class="b w" href="/" target="_blank">${ic('globe')}${t.set.site}</a><button class="b o big" id="ss">${ic('check')}${t.set.save}</button></div></div>
     <div class="g12">
       <div class="cardw tbl"><div class="ch"><h3>${t.set.prices}</h3></div>
-        ${d.plans.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 150px 120px"><b>${esc(lang === 'ru' ? p.name_ru : p.name_sr)}</b><label class="fld" style="flex-direction:row;align-items:center"><input class="inp" type="number" data-pp="${p.id}" value="${p.price}" style="height:40px"> din</label>
+        ${d.plans.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 150px 120px"><b>${esc(p['name_' + lang] || p.name_sr)}</b><label class="fld" style="flex-direction:row;align-items:center"><input class="inp" type="number" data-pp="${p.id}" value="${p.price}" style="height:40px"> din</label>
           <label class="fld" style="flex-direction:row;align-items:center"><input class="inp" type="number" data-pd="${p.id}" value="${p.days}" style="height:40px" ${p.kind === 'single' ? 'disabled' : ''}> ${t.set.days}</label></div>`).join('')}</div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="cardw" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.set.hours}</h3>
