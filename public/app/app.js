@@ -22,6 +22,7 @@ const L = {
     histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, pays: 'Uplate', wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
     months: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'], auto: 'auto-izlaz',
     nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
+    insT: 'Instalirajte aplikaciju', insS: 'Prvo instalirajte X-GYM na telefon, pa ga otvorite sa ekrana i skenirajte QR — prijava je jednom.', insBtn: 'Instaliraj', insA: 'Android: Chrome → ⋮ → „Instaliraj aplikaciju“', insI: 'iPhone: Safari → „Deli“ → „Dodaj na početni ekran“', insSkip: 'Nastavi u pregledaču',
     profT: 'Profil', lang: 'Jezik', phone: 'Telefon', bday: 'Rođendan', gym: 'Teretana', hours: 'Radno vreme', wdH: 'Pon – Pet', weH: 'Sub – Ned', call: 'Pozovi', map: 'Kako do nas', logout: 'Odjava sa ovog telefona',
     logoutQ: 'Odjaviti se? Za ponovnu prijavu treba vam novi QR kod od administratora.', install: 'Dodajte X-GYM na početni ekran — otvara se kao aplikacija.', installBtn: 'Dodaj', iosInstall: 'Safari: Podeli → „Dodaj na početni ekran“',
     netT: 'Nema veze', net: 'Nema interneta. Povežite se na Wi-Fi teretane.', theme: 'Tema', th: { system: 'Sistem', light: 'Svetla', dark: 'Tamna' }, rot: 'Okrenite telefon uspravno',
@@ -45,6 +46,7 @@ const L = {
     histT: 'История', visitsM: (n) => `Посещений: ${n}`, pays: 'Оплаты', wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], auto: 'авто-выход',
     nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
+    insT: 'Установите приложение', insS: 'Сначала установите X-GYM на телефон, откройте его с экрана и отсканируйте QR — вход один раз.', insBtn: 'Установить', insA: 'Android: Chrome → ⋮ → «Установить приложение»', insI: 'iPhone: Safari → «Поделиться» → «На экран Домой»', insSkip: 'Продолжить в браузере',
     profT: 'Профиль', lang: 'Язык', phone: 'Телефон', bday: 'День рождения', gym: 'Зал', hours: 'Время работы', wdH: 'Пн – Пт', weH: 'Сб – Вс', call: 'Позвонить', map: 'Как добраться', logout: 'Выйти на этом телефоне',
     logoutQ: 'Выйти? Чтобы войти снова, понадобится новый QR-код от администратора.', install: 'Добавьте X-GYM на экран телефона — откроется как приложение.', installBtn: 'Добавить', iosInstall: 'Safari: Поделиться → «На экран Домой»',
     netT: 'Нет связи', net: 'Нет интернета. Подключитесь к Wi-Fi зала.', theme: 'Тема', th: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' }, rot: 'Поверните телефон вертикально',
@@ -68,6 +70,7 @@ const L = {
     histT: 'History', visitsM: (n) => `Visits: ${n}`, pays: 'Payments', wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], auto: 'auto check-out',
     nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
+    insT: 'Install the app', insS: 'Install X-GYM on your phone first, open it from the home screen and scan the QR — you sign in once.', insBtn: 'Install', insA: 'Android: Chrome → ⋮ → “Install app”', insI: 'iPhone: Safari → “Share” → “Add to Home Screen”', insSkip: 'Continue in the browser',
     profT: 'Profile', lang: 'Language', phone: 'Phone', bday: 'Birthday', gym: 'Gym', hours: 'Opening hours', wdH: 'Mon – Fri', weH: 'Sat – Sun', call: 'Call', map: 'Directions', logout: 'Sign out on this phone',
     logoutQ: 'Sign out? To sign in again you will need a new QR code from reception.', install: 'Add X-GYM to your home screen — it opens like an app.', installBtn: 'Add', iosInstall: 'Safari: Share → “Add to Home Screen”',
     netT: 'No connection', net: 'No internet. Connect to the gym Wi-Fi.', theme: 'Theme', th: { system: 'System', light: 'Light', dark: 'Dark' }, rot: 'Turn your phone upright',
@@ -120,7 +123,24 @@ const todayStr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belg
 const notices = (list) => (list || []).map(x => `<div class="notice"><span class="em">${esc(x.icon || '📌')}</span><span><b>${specialWhen(x, lang, todayStr())} · ${esc(specialTitle(x, lang))}</b><br>${esc(specialHours(x, lang))}${specialNote(x) ? ' · ' + esc(specialNote(x)) : ''}</span></div>`).join('');
 
 // ---------- экраны ----------
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIosDev = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installScreen() {
+  const ios = isIosDev();
+  app.innerHTML = `<div class="scr login"><div class="hero"></div><div class="body">
+    ${GLOGO('glow')}
+    <h1>${t.insT}</h1><p>${t.insS}</p>
+    ${!ios && st.deferredInstall ? `<button class="bigbtn" id="ib">${ic('down')}${t.insBtn}</button>` : ''}
+    <div class="insteps"><div>${ic('phone')}<span>${ios ? t.insI : t.insA}</span></div></div>
+    <button class="bigbtn out" id="isk">${t.insSkip}</button>
+    <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+  </div></div>`;
+  $$('.lsw button').forEach(b => b.onclick = () => { setLang(b.dataset.l); installScreen(); });
+  $('#ib') && ($('#ib').onclick = async () => { const d = st.deferredInstall; st.deferredInstall = null; d.prompt(); const r = await d.userChoice.catch(() => ({})); if (r.outcome !== 'accepted') installScreen(); });
+  $('#isk').onclick = () => { st.skipInstall = true; loginScreen(); };
+}
 function loginScreen(msg) {
+  if (!isStandalone() && !st.skipInstall && /[?&]install\b/.test(location.search)) return installScreen();
   app.innerHTML = `<div class="scr login"><div class="hero"></div><div class="body">
     ${GLOGO('glow')}
     <h1>${t.loginT}</h1><p>${t.loginS}</p>
@@ -415,7 +435,8 @@ async function route() {
   ({ home, history, profile, gym }[st.tab] || home)();
 }
 window.addEventListener('hashchange', route);
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); st.deferredInstall = e; if (st.tab === 'home' && st.me) home(); });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); st.deferredInstall = e; if (st.tab === 'home' && st.me) home(); else if (!st.token && $('.insteps')) installScreen(); });
+window.addEventListener('appinstalled', () => { st.deferredInstall = null; if (!st.token && $('.insteps')) installScreen(); });
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && st.token && st.me) { await refresh().catch(() => {}); route(); } });
 
 // Старт: ссылка из QR (?a= — вход, ?d= — дверь), открытая обычной камерой телефона

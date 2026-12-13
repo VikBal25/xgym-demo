@@ -289,3 +289,4 @@ body{background:var(--d0);color:var(--fg)}
 .hero-x{z-index:1}
 .hero h1.slogan2{max-width:100%;white-space:nowrap}.hero{overflow-x:clip}
 .hlogo{display:inline-flex;align-items:center;gap:10px}.demob{font:700 10px/1 var(--body);letter-spacing:.12em;padding:4px 7px;border-radius:6px;background:var(--lime);color:#111;align-self:center}
+.appb .apphow{display:flex;flex-direction:column;gap:4px;margin-top:14px;opacity:.75;font-size:13px;line-height:1.4}

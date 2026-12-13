@@ -747,7 +747,7 @@ async function pageAdmins(selId, main = $('#main')) {
       <div class="cardw" style="position:sticky;top:0"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
         ${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}
         <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #efefea">
-          <button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši')}</button>` : ''}</div></div>
+          ${!sel.is_owner || S.me.is_owner ? `<button class="b w" id="aed">${ic('edit')}${L('Изменить имя', 'Izmeni ime')}</button>` : ''}<button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši')}</button>` : ''}</div></div>
     </div>`;
   $$('[data-pm]').forEach(b => b.onclick = async () => {
     b.classList.toggle('on');
@@ -758,6 +758,18 @@ async function pageAdmins(selId, main = $('#main')) {
   $('#adel') && ($('#adel').onclick = async () => {
     if (!confirm(L(`Удалить администратора «${sel.name}»? Он больше не сможет войти. История его действий и оплат сохранится.`, `Obrisati administratora „${sel.name}“? Više neće moći da se prijavi. Istorija njegovih radnji i uplata ostaje.`))) return;
     try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan')); location.hash = '#/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
+  });
+  $('#aed') && ($('#aed').onclick = () => {
+    const m = modal(`<div class="mh"><div><h2>${L('Изменить имя', 'Izmeni ime')}</h2><small>${esc(sel.username)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb"><div class="grid-f"><label class="fld">${t.adm.name}<input class="inp" id="en" value="${esc(sel.name)}"></label><label class="fld">${t.adm.role}<input class="inp" id="er" value="${esc(sel.role || '')}"></label></div><button class="b k big" id="eok">${ic('check')}${t.bar.save}</button></div>`);
+    $('#eok', m).onclick = async () => {
+      const name = $('#en', m).value.trim(); if (!name) return $('#en', m).focus();
+      try {
+        await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { name, role: $('#er', m).value.trim() } });
+        if (sel.id === S.me.id) { S.me = await api('/api/admin/me'); const me = $('.me'); if (me) { me.children[0].textContent = initials(S.me.name); me.children[1].textContent = S.me.name; } }
+        toast(t.adm.saved); m.close(); pageAdmins(sel.id, main);
+      } catch (e) { toast(errMsg(e), 'bad'); }
+    };
   });
   $('#pw').onclick = () => {
     const m = modal(`<div class="mh"><div><h2>${t.adm.setPass}</h2><small>${esc(sel.name)}</small></div><button class="x" data-close>${ic('x')}</button></div>

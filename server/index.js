@@ -702,8 +702,10 @@ A('PUT', '/api/admin/admins/:id', 'admins', ({ params, body, admin }) => {
   const a = q1('SELECT * FROM admins WHERE id = ?', +params.id);
   if (!a) fail(404, 'not_found');
   if (a.is_owner && (body.active === false)) fail(400, 'owner_locked');
+  if (a.is_owner && !admin.is_owner && (body.name !== undefined || body.role !== undefined || body.password)) fail(403, 'forbidden');
+  if (body.name !== undefined && !String(body.name).trim()) fail(400, 'name_required');
   const perms = body.perms ? body.perms.filter(p => ALL_PERMS.includes(p)) : JSON.parse(a.perms);
-  run('UPDATE admins SET name = ?, role = ?, perms = ?, active = ? WHERE id = ?', String(body.name ?? a.name), String(body.role ?? a.role), JSON.stringify(perms), body.active === undefined ? a.active : (body.active ? 1 : 0), a.id);
+  run('UPDATE admins SET name = ?, role = ?, perms = ?, active = ? WHERE id = ?', String(body.name ?? a.name).trim().slice(0, 60), String(body.role ?? a.role).trim().slice(0, 60), JSON.stringify(perms), body.active === undefined ? a.active : (body.active ? 1 : 0), a.id);
   if (body.password) { if (String(body.password).length < 6) fail(400, 'password_short'); const h = hashPassword(String(body.password)); run('UPDATE admins SET pass_hash = ?, pass_salt = ? WHERE id = ?', h.hash, h.salt, a.id); }
   if (body.active === false) run('DELETE FROM sessions WHERE admin_id = ?', a.id);
   audit(admin.id, 'admin.update', `${a.name}${body.perms ? ' · prava' : ''}${body.password ? ' · lozinka' : ''}${body.active === false ? ' · isključen' : ''}`);
