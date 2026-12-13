@@ -236,7 +236,7 @@ function seed(db) {
   }
   for (let c = 1; c <= N; c++) for (let k = 0; k < 2; k++) {
     const day = addDays(td, -(1 + Math.floor(r() * 10)));
-    const p1 = prods[Math.floor(r() * prods.length)], p2 = prods[Math.floor(r() * prods.length)];
+    const i1 = Math.floor(r() * prods.length), i2 = (i1 + 1 + Math.floor(r() * (prods.length - 1))) % prods.length, p1 = prods[i1], p2 = prods[i2];
     const sid = insSale.run(`${day} ${hm(17 + Math.floor(r() * 3), Math.floor(r() * 60))}`, 1, c, p1[1] + p2[1], 'cash').lastInsertRowid;
     insItem.run(sid, prods.indexOf(p1) + 1, 1, p1[1], p1[2]); insItem.run(sid, prods.indexOf(p2) + 1, 1, p2[1], p2[2]);
   }
