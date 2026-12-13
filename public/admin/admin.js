@@ -856,3 +856,5 @@ async function boot() {
   render();
 }
 boot();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => {});

@@ -280,6 +280,7 @@ C('GET', '/api/app/history', ({ client, query }) => {
     month,
     visits: qa("SELECT checkin_at, checkout_at, auto_closed FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at DESC", client.id, month),
     payments: qa('SELECT p.created_at, p.amount, p.start_date, p.end_date, pl.name_sr, pl.name_ru, pl.name_en FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id WHERE p.client_id = ? ORDER BY p.created_at DESC LIMIT 12', client.id),
+    bar: qa("SELECT s.created_at, s.total, (SELECT group_concat(pr.name || ' ×' || it.qty, ', ') FROM sale_items it JOIN products pr ON pr.id = it.product_id WHERE it.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND substr(s.created_at, 1, 7) = ? ORDER BY s.created_at DESC", client.id, month),
   };
 });
 C('POST', '/api/app/scan', ({ client, body }) => {

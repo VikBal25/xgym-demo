@@ -234,6 +234,12 @@ function seed(db) {
       items.forEach(x => insItem.run(sid, x.id, x.qty, x.price, x.cost));
     }
   }
+  for (let c = 1; c <= N; c++) for (let k = 0; k < 2; k++) {
+    const day = addDays(td, -(1 + Math.floor(r() * 10)));
+    const p1 = prods[Math.floor(r() * prods.length)], p2 = prods[Math.floor(r() * prods.length)];
+    const sid = insSale.run(`${day} ${hm(17 + Math.floor(r() * 3), Math.floor(r() * 60))}`, 1, c, p1[1] + p2[1], 'cash').lastInsertRowid;
+    insItem.run(sid, prods.indexOf(p1) + 1, 1, p1[1], p1[2]); insItem.run(sid, prods.indexOf(p2) + 1, 1, p2[1], p2[2]);
+  }
   const insAudit = db.prepare('INSERT INTO audit(created_at, admin_id, action, details) VALUES(?,?,?,?)');
   insAudit.run(addDays(td, -40) + ' 09:03:00', 1, 'admin.create', 'Ana S.');
   insAudit.run(addDays(td, -2) + ' 21:12:00', 2, 'bar.stock', 'Voda 0,5 l · +48');
