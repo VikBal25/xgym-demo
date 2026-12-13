@@ -1,0 +1,16 @@
+{
+  "name": "xgym-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "X-GYM demo: site, admin program and client PWA on one server",
+  "scripts": {
+    "start": "node server/index.js",
+    "seed": "node server/index.js --reset"
+  },
+  "engines": { "node": ">=22.13" },
+  "devDependencies": {
+    "jsqr": "1.4.0",
+    "qrcode-generator": "1.4.4"
+  }
+}

@@ -1,0 +1,433 @@
+// Приложение клиента X-GYM (PWA). Вход — одноразовым QR с экрана ресепшена, без SMS и паролей.
+import { ic, IG, FB, $, $$, esc, hm, dmy, api, toast, GLOGO } from '/shared/ui.js';
+import { specialTitle, specialHours, specialWhen, specialNote } from '/shared/special.js';
+
+const L = {
+  sr: {
+    loginT: 'Prijava u klupsku karticu', loginS: 'Skenirajte QR kod koji će vam administrator pokazati na ekranu recepcije.',
+    steps: ['Administrator klikne „Daj pristup“', 'Skenirate QR sa njegovog ekrana', 'Kartica ostaje u telefonu'], loginBtn: 'Skeniraj QR za prijavu',
+    loginNote: 'Bez SMS-a i lozinki. Kod je jednokratan i važi 10 minuta. Novi telefon — administrator daje novi kod.',
+    hi: ['Dobro jutro,', 'Dobar dan,', 'Dobro veče,'], active: 'Aktivna', expired: 'Istekla', expiring: 'Ističe', until: (d) => `Važi do ${d}`, left: (n) => `Ostalo ${n} ${n === 1 ? 'dan' : 'dana'}`, of: (n) => `od ${n}`,
+    noMem: 'Nema aktivne članarine', expS: 'Produžite članarinu na recepciji', scanIn: 'Skeniraj QR — ulaz', scanOut: 'Skeniraj QR — izlaz',
+    inGym: 'U teretani', since: (t) => `od ${t} · ne zaboravite izlaz`, mVisits: 'Dolazaka ovog meseca', mTime: 'Vreme u teretani', h: 'h', min: 'min',
+    last: 'Poslednji dolasci', all: 'Sve', noVisits: 'Još nema dolazaka', tabs: ['Kartica', 'Istorija', 'Profil', 'Teretana'],
+    scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
+    photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod na ekranu i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
+    camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
+    inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
+    deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
+    badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
+    actT: 'Dobrodošli u X‑GYM!', actS: 'Kartica je sačuvana u telefonu. Sledeći put samo skenirajte kod na ulazu.', codeUsed: 'Ovaj kod je već iskorišćen. Zamolite administratora za novi.', codeExp: 'Kod je istekao. Zamolite administratora za novi.', codeBad: 'Kod nije ispravan.',
+    needLogin: 'Prvo se prijavite: administrator će vam pokazati QR kod.',
+    histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, pays: 'Uplate', wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
+    months: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'], auto: 'auto-izlaz',
+    nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
+    profT: 'Profil', lang: 'Jezik', phone: 'Telefon', bday: 'Rođendan', gym: 'Teretana', hours: 'Radno vreme', wdH: 'Pon – Pet', weH: 'Sub – Ned', call: 'Pozovi', map: 'Kako do nas', logout: 'Odjava sa ovog telefona',
+    logoutQ: 'Odjaviti se? Za ponovnu prijavu treba vam novi QR kod od administratora.', install: 'Dodajte X-GYM na početni ekran — otvara se kao aplikacija.', installBtn: 'Dodaj', iosInstall: 'Safari: Podeli → „Dodaj na početni ekran“',
+    netT: 'Nema veze', net: 'Nema interneta. Povežite se na Wi-Fi teretane.', theme: 'Tema', th: { system: 'Sistem', light: 'Svetla', dark: 'Tamna' }, rot: 'Okrenite telefon uspravno',
+  },
+  ru: {
+    loginT: 'Вход в клубную карту', loginS: 'Отсканируйте QR-код, который администратор покажет на экране ресепшена.',
+    steps: ['Администратор нажимает «Выдать доступ»', 'Вы сканируете QR с его экрана', 'Карта сохраняется в телефоне'], loginBtn: 'Сканировать QR для входа',
+    loginNote: 'Без SMS и паролей. Код одноразовый и действует 10 минут. Новый телефон — администратор выдаст новый код.',
+    hi: ['Доброе утро,', 'Добрый день,', 'Добрый вечер,'], active: 'Активен', expired: 'Истёк', expiring: 'Истекает', until: (d) => `Действует до ${d}`, left: (n) => `Осталось ${n} ${pl(n, 'день', 'дня', 'дней')}`, of: (n) => `из ${n}`,
+    noMem: 'Нет активного абонемента', expS: 'Продлите абонемент на ресепшене', scanIn: 'Сканировать QR — вход', scanOut: 'Сканировать QR — выход',
+    inGym: 'Вы в зале', since: (t) => `с ${t} · не забудьте отметить выход`, mVisits: 'Посещений в этом месяце', mTime: 'Время в зале', h: 'ч', min: 'мин',
+    last: 'Последние посещения', all: 'Все', noVisits: 'Посещений пока нет', tabs: ['Карта', 'История', 'Профиль', 'Зал'],
+    scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
+    photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код на экране и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
+    camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
+    inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
+    deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
+    badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
+    actT: 'Добро пожаловать в X‑GYM!', actS: 'Карта сохранена в телефоне. В следующий раз просто сканируйте код у входа.', codeUsed: 'Этот код уже использован. Попросите администратора выдать новый.', codeExp: 'Код истёк. Попросите администратора выдать новый.', codeBad: 'Код не подходит.',
+    needLogin: 'Сначала войдите: администратор покажет вам QR-код.',
+    histT: 'История', visitsM: (n) => `Посещений: ${n}`, pays: 'Оплаты', wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+    months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], auto: 'авто-выход',
+    nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
+    profT: 'Профиль', lang: 'Язык', phone: 'Телефон', bday: 'День рождения', gym: 'Зал', hours: 'Время работы', wdH: 'Пн – Пт', weH: 'Сб – Вс', call: 'Позвонить', map: 'Как добраться', logout: 'Выйти на этом телефоне',
+    logoutQ: 'Выйти? Чтобы войти снова, понадобится новый QR-код от администратора.', install: 'Добавьте X-GYM на экран телефона — откроется как приложение.', installBtn: 'Добавить', iosInstall: 'Safari: Поделиться → «На экран Домой»',
+    netT: 'Нет связи', net: 'Нет интернета. Подключитесь к Wi-Fi зала.', theme: 'Тема', th: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' }, rot: 'Поверните телефон вертикально',
+  },
+  en: {
+    loginT: 'Sign in to your club card', loginS: 'Scan the QR code the receptionist shows you on their screen.',
+    steps: ['Reception clicks “Give access”', 'You scan the QR on their screen', 'Your card stays on the phone'], loginBtn: 'Scan QR to sign in',
+    loginNote: 'No SMS, no passwords. The code is single-use and valid for 10 minutes. New phone — reception gives you a new code.',
+    hi: ['Good morning,', 'Good afternoon,', 'Good evening,'], active: 'Active', expired: 'Expired', expiring: 'Expiring', until: (d) => `Valid until ${d}`, left: (n) => `${n} day${n === 1 ? '' : 's'} left`, of: (n) => `of ${n}`,
+    noMem: 'No active membership', expS: 'Renew your membership at reception', scanIn: 'Scan QR — check in', scanOut: 'Scan QR — check out',
+    inGym: 'You are in the gym', since: (t) => `since ${t} · don't forget to check out`, mVisits: 'Visits this month', mTime: 'Time in the gym', h: 'h', min: 'min',
+    last: 'Recent visits', all: 'All', noVisits: 'No visits yet', tabs: ['Card', 'History', 'Profile', 'Gym'],
+    scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
+    photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code on the screen and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
+    camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
+    inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
+    deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
+    badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
+    actT: 'Welcome to X‑GYM!', actS: 'Your card is saved on this phone. Next time just scan the code at the entrance.', codeUsed: 'This code was already used. Ask reception for a new one.', codeExp: 'The code has expired. Ask reception for a new one.', codeBad: 'Invalid code.',
+    needLogin: 'Please sign in first: reception will show you a QR code.',
+    histT: 'History', visitsM: (n) => `Visits: ${n}`, pays: 'Payments', wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+    months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], auto: 'auto check-out',
+    nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
+    profT: 'Profile', lang: 'Language', phone: 'Phone', bday: 'Birthday', gym: 'Gym', hours: 'Opening hours', wdH: 'Mon – Fri', weH: 'Sat – Sun', call: 'Call', map: 'Directions', logout: 'Sign out on this phone',
+    logoutQ: 'Sign out? To sign in again you will need a new QR code from reception.', install: 'Add X-GYM to your home screen — it opens like an app.', installBtn: 'Add', iosInstall: 'Safari: Share → “Add to Home Screen”',
+    netT: 'No connection', net: 'No internet. Connect to the gym Wi-Fi.', theme: 'Theme', th: { system: 'System', light: 'Light', dark: 'Dark' }, rot: 'Turn your phone upright',
+  },
+};
+function pl(n, one, few, many) { const a = Math.abs(n) % 100, b = a % 10; if (a > 10 && a < 20) return many; if (b > 1 && b < 5) return few; if (b === 1) return one; return many; }
+const guessLang = () => { const n = (navigator.language || 'sr').slice(0, 2); return n === 'ru' || n === 'uk' || n === 'be' ? 'ru' : n === 'sr' || n === 'hr' || n === 'bs' ? 'sr' : 'en'; };
+let lang = L[localStorage.xg_lang] ? localStorage.xg_lang : guessLang();
+let t = L[lang];
+const app = $('#app');
+const st = { token: localStorage.xg_token || null, me: null, tab: 'home', month: null, deferredInstall: null };
+const call = (path, opts = {}) => api(path, { ...opts, token: st.token });
+const dur = (m) => m >= 60 ? `${Math.floor(m / 60)} ${t.h} ${String(m % 60).padStart(2, '0')}` : `${m} ${t.min}`;
+const minsSince = (ts) => { const now = new Date(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z'); return Math.max(0, Math.round((now - new Date(ts.replace(' ', 'T') + 'Z')) / 60000)); };
+const setLang = (l) => { lang = l; t = L[l]; localStorage.xg_lang = l; document.documentElement.lang = l; drawRot(); if (st.token) call('/api/app/lang', { method: 'POST', body: { lang: l } }).catch(() => {}); };
+document.documentElement.lang = lang;
+
+// ---------- тема: системная / светлая / тёмная ----------
+const themePref = () => { try { return localStorage.xg_theme || 'system'; } catch { return 'system'; } };
+const sysLight = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const p = themePref(), v = p === 'system' ? (sysLight.matches ? 'light' : 'dark') : p;
+  document.documentElement.dataset.theme = v;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', v === 'light' ? '#f3f3ef' : '#0b0b0c');
+}
+applyTheme();
+sysLight.addEventListener('change', applyTheme);
+
+// ---------- только вертикальная ориентация ----------
+// В установленном приложении ориентацию фиксирует manifest; в браузере — пробуем заблокировать и показываем подсказку
+const drawRot = () => {};
+const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+function lockPortrait() {
+  const land = isPhone && innerWidth > innerHeight;
+  const a = screen.orientation ? screen.orientation.angle : (window.orientation ?? 0);
+  document.documentElement.style.setProperty('--W', innerWidth + 'px'); document.documentElement.style.setProperty('--H', innerHeight + 'px');
+  document.documentElement.classList.toggle('rotl', land && (a === 90 || a === -270));
+  document.documentElement.classList.toggle('rotr', land && !(a === 90 || a === -270));
+}
+try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
+lockPortrait();
+addEventListener('resize', lockPortrait);
+screen.orientation?.addEventListener?.('change', lockPortrait);
+
+// ---------- секундомер «в зале» ----------
+const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const belgradeNowMs = () => Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z');
+const secsSince = (ts) => Math.max(0, Math.floor((belgradeNowMs() - Date.parse(ts.replace(' ', 'T') + 'Z')) / 1000));
+const todayStr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date());
+const notices = (list) => (list || []).map(x => `<div class="notice"><span class="em">${esc(x.icon || '📌')}</span><span><b>${specialWhen(x, lang, todayStr())} · ${esc(specialTitle(x, lang))}</b><br>${esc(specialHours(x, lang))}${specialNote(x) ? ' · ' + esc(specialNote(x)) : ''}</span></div>`).join('');
+
+// ---------- экраны ----------
+function loginScreen(msg) {
+  app.innerHTML = `<div class="scr login"><div class="hero"></div><div class="body">
+    ${GLOGO('glow')}
+    <h1>${t.loginT}</h1><p>${t.loginS}</p>
+    ${msg ? `<div class="note" style="color:var(--red)">${ic('bell')}<span>${esc(msg)}</span></div>` : ''}
+    <div class="steps">${t.steps.map((s, i) => `<div><b>${i + 1}</b><span>${s}</span></div>`).join('')}</div>
+    <button class="bigbtn" id="sc">${ic('scan')}${t.loginBtn}</button>
+    <div class="note">${ic('shield')}<span>${t.loginNote}</span></div>
+    <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+  </div></div>`;
+  $('#sc').onclick = () => scanner('login');
+  $$('.lsw button').forEach(b => b.onclick = () => { setLang(b.dataset.l); loginScreen(msg); });
+}
+
+function tabbar() {
+  return `<nav class="tabbar">
+    <a href="#home" class="${st.tab === 'home' ? 'on' : ''}">${ic('card')}${t.tabs[0]}</a>
+    <a href="#history" class="${st.tab === 'history' ? 'on' : ''}">${ic('hist')}${t.tabs[1]}</a>
+    <a class="fab" id="fab" aria-label="QR">${ic('scan')}</a>
+    <a href="#gym" class="${st.tab === 'gym' ? 'on' : ''}">${ic('pin')}${t.tabs[3]}</a>
+    <a href="#profile" class="${st.tab === 'profile' ? 'on' : ''}">${ic('user')}${t.tabs[2]}</a></nav>`;
+}
+const avaHtml = (c, cls = '') => `<span class="ava ${cls}" ${c.has_photo ? `style="background-image:url(${st.photo || ''})"` : ''}>${c.has_photo ? '' : esc((c.first_name[0] + (c.last_name?.[0] || '')).toUpperCase())}</span>`;
+async function loadPhoto() {
+  if (!st.me?.client.has_photo || st.photo) return;
+  const r = await fetch('/api/app/photo', { headers: { Authorization: 'Bearer ' + st.token } }).catch(() => null);
+  if (r?.ok) { st.photo = URL.createObjectURL(await r.blob()); $$('.ava').forEach(a => { a.style.backgroundImage = `url(${st.photo})`; a.textContent = ''; }); }
+}
+
+async function home() {
+  const d = st.me;
+  const c = d.client;
+  const hour = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Belgrade', hour: '2-digit', hour12: false }).format(new Date());
+  const hi = t.hi[hour < 12 ? 0 : hour < 18 ? 1 : 2];
+  const ok = c.status === 'active' || c.status === 'expiring';
+  const cls = ok ? (c.status === 'expiring' ? 'wn' : '') : 'exp';
+  const pct = ok ? Math.max(3, Math.min(100, c.days_left / (c.plan?.days || 30) * 100)) : 0;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  app.innerHTML = `<div class="scr">
+    <div class="top"><div><div class="hi">${hi}</div><h2>${esc(c.first_name)}</h2></div>${avaHtml(c)}</div>
+    <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${ok ? t[c.status] : t.expired}</span></div>
+      <div class="type">${esc(c.plan?.name || t.noMem)}</div>
+      <div class="until">${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}</div>
+      ${ok ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${t.of(c.plan?.days || '')}</span></div>` : ''}</div>
+    ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
+    ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
+    <button class="bigbtn ${c.in_gym ? 'out' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
+    <div class="row2"><div class="box"><div class="k">${t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
+    ${!standalone ? `<div class="install">${ic('phone')}<span>${t.install}${isIos ? `<br><b>${t.iosInstall}</b>` : ''}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
+    <div class="sec-h"><h3>${t.last}</h3><a href="#history">${t.all} →</a></div>
+    <div class="vl">${d.last.length ? d.last.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
+  </div>${tabbar()}`;
+  $('#sb').onclick = () => scanner('door');
+  $('#fab').onclick = () => scanner('door');
+  $('#inst') && ($('#inst').onclick = async () => { st.deferredInstall.prompt(); st.deferredInstall = null; });
+  if (c.in_gym) {
+    let n = 0;
+    const iv = setInterval(async () => {
+      const el = $('#tmr'); if (!el) return clearInterval(iv);
+      el.textContent = hms(secsSince(c.in_gym.since));
+      // раз в 20 секунд сверяемся с сервером: если визит закрыт (вышел, закрыл администратор или зал), таймер останавливается
+      if (++n % 20 === 0 && document.visibilityState === 'visible') {
+        try { await refresh(); const now = st.me.client || st.me; if (!now.in_gym || now.in_gym.visit_id !== c.in_gym.visit_id) { clearInterval(iv); route(); } } catch {}
+      }
+    }, 1000);
+  }
+  loadPhoto();
+}
+function visitRow(v) {
+  const d = v.checkin_at.slice(0, 10);
+  const wd = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const m = v.checkout_at ? Math.round((new Date(v.checkout_at.replace(' ', 'T')) - new Date(v.checkin_at.replace(' ', 'T'))) / 60000) : null;
+  return `<div class="vi"><span class="d"><b>${+d.slice(8)}</b><small>${t.wd[wd]}</small></span><span class="t">${hm(v.checkin_at)} → ${v.checkout_at ? hm(v.checkout_at) : '…'}${v.auto_closed ? ` <small style="color:var(--dm)">· ${t.auto}</small>` : ''}</span><span class="m">${m != null ? dur(m) : '●'}</span></div>`;
+}
+
+async function history() {
+  const month = st.month || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()).slice(0, 7);
+  st.month = month;
+  const d = await call(`/api/app/history?month=${month}`);
+  const [y, m] = month.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const off = (first.getUTCDay() + 6) % 7;
+  const vd = new Set(d.visits.map(v => +v.checkin_at.slice(8, 10)));
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date());
+  const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 15)); st.month = x.toISOString().slice(0, 7); history(); };
+  app.innerHTML = `<div class="scr"><div class="top"><h2>${t.histT}</h2><span class="pill ok" style="background:rgba(212,245,60,.14);color:var(--acc)">${t.visitsM(d.visits.length)}</span></div>
+    <div class="mon"><button id="pm">‹</button><b>${t.months[m - 1]} ${y}</b><button id="nm" ${month >= today.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+    <div class="calm">${t.wd.map(w => `<span>${w}</span>`).join('')}${'<i class="e"></i>'.repeat(off)}${Array.from({ length: days }, (_, i) => { const ds = `${month}-${String(i + 1).padStart(2, '0')}`; return `<i class="${vd.has(i + 1) ? 'v' : ''} ${ds === today ? 't' : ''}">${i + 1}</i>`; }).join('')}</div>
+    <div class="vl">${d.visits.length ? d.visits.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
+    ${d.payments.length ? `<div class="sec-h"><h3>${t.pays}</h3></div><div class="vl">${d.payments.map(p => `<div class="vi"><span class="t"><b style="color:var(--fg)">${esc(p['name_' + lang] || p.name_sr || '')}</b><br><small style="color:var(--dm)">${dmy(p.start_date)} → ${dmy(p.end_date)}</small></span><span class="m" style="color:var(--fg)">${String(p.amount).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} din</span></div>`).join('')}</div>` : ''}
+  </div>${tabbar()}`;
+  $('#pm').onclick = () => shift(-1);
+  $('#nm').onclick = () => month < today.slice(0, 7) && shift(1);
+  $('#fab').onclick = () => scanner('door');
+}
+
+function gym() {
+  const g = st.me.gym, h = st.me.hours;
+  app.innerHTML = `<div class="scr"><div class="top">${GLOGO('app-b glow')}<span class="ns">Novi Sad</span></div>
+    <div style="border-radius:22px;height:200px;background:url(/shared/img/g1.jpg) center/cover"></div>
+    ${notices(st.me.specials)}
+    <div class="list">
+      <div class="li">${ic('pin')}<span>${esc(g['address_' + lang] || g.address_sr)}</span></div>
+      <div class="li">${ic('clock')}<span>${t.hours}<small>${t.wdH} ${h.weekdays.join(' – ')} · ${t.weH} ${h.weekend.join(' – ')}</small></span></div>
+      <a href="tel:${esc(g.phone_raw)}">${ic('phone')}<span>${t.call}<small>${esc(g.phone)}</small></span><span class="end">›</span></a>
+      <a href="${esc(g.maps)}" target="_blank" rel="noopener">${ic('arrow')}<span>${t.map}<small>Google Maps</small></span><span class="end">›</span></a></div>
+    <div class="soc2"><a href="${esc(g.instagram)}" target="_blank" rel="noopener">${IG} Instagram</a><a href="${esc(g.facebook)}" target="_blank" rel="noopener">${FB} Facebook</a></div>
+  </div>${tabbar()}`;
+  $('#fab').onclick = () => scanner('door');
+}
+
+function profile() {
+  const c = st.me.client;
+  app.innerHTML = `<div class="scr"><div class="prof">${avaHtml(c)}<h2>${esc(c.name)}</h2></div>
+    <div class="list"><div class="li">${ic('phone')}<span>${t.phone}<small>${esc(c.phone)}</small></span></div>
+      ${c.birthday ? `<div class="li">${ic('gift')}<span>${t.bday}<small>${dmy(c.birthday)}</small></span></div>` : ''}
+      <div class="li">${ic('globe')}<span>${t.lang}</span><span class="end"><span class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</span></span></div>
+      <div class="li col">${ic('sun')}<span>${t.theme}</span><span class="end"><span class="thsw">${['system', 'light', 'dark'].map(k => `<button data-th="${k}" class="${k === themePref() ? 'on' : ''}">${t.th[k]}</button>`).join('')}</span></span></div></div>
+    <h3 class="sec">${t.nT}</h3><div class="list" id="ntf"><div class="li">${ic('bell')}<span>${t.nT}<small>…</small></span></div></div>
+    <div class="list"><a id="lo" style="color:var(--red)">${ic('logout')}<span>${t.logout}</span></a></div>
+  </div>${tabbar()}`;
+  $$('.lsw button').forEach(b => b.onclick = async () => { setLang(b.dataset.l); await refresh(); profile(); });
+  $$('.thsw button').forEach(b => b.onclick = () => { try { localStorage.xg_theme = b.dataset.th; } catch {} applyTheme(); profile(); });
+  notifBlock();
+  $('#lo').onclick = async () => { if (!confirm(t.logoutQ)) return; await call('/api/app/logout', { method: 'POST' }).catch(() => {}); localStorage.removeItem('xg_token'); st.token = null; st.me = null; loginScreen(); };
+  $('#fab').onclick = () => scanner('door');
+  loadPhoto();
+}
+
+// ---------- push-уведомления: разрешение, вкл/выкл, выбор типов ----------
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && isSecureContext;
+const b64ToU8 = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, ch => ch.charCodeAt(0)); };
+async function pushSub() { const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+async function notifBlock() {
+  const box = $('#ntf'); if (!box) return;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (!pushOk()) { box.innerHTML = `<div class="li">${ic('bell')}<span>${t.nT}<small>${isIos && !standalone ? t.nIos : t.nNo}</small></span></div>`; return; }
+  const [p, sub] = await Promise.all([call('/api/app/push').catch(() => null), pushSub().catch(() => null)]);
+  if (!p) return;
+  const perm = Notification.permission;
+  const on = !!sub && perm === 'granted';
+  const tg = (id, v, dis) => `<button class="tg ${v ? 'on' : ''}" id="${id}" role="switch" aria-checked="${v}" ${dis ? 'disabled' : ''}><i></i></button>`;
+  box.innerHTML = `<div class="li">${ic('bell')}<span>${t.nOn}<small>${perm === 'denied' ? t.nDenied : on ? '' : t.nOnS}</small></span><span class="end">${tg('n0', on, perm === 'denied')}</span></div>
+    ${on ? `<div class="li">${ic('card')}<span>${t.nExp}</span><span class="end">${tg('n1', p.expiry)}</span></div>
+    <div class="li">${ic('gift')}<span>${t.nBday}</span><span class="end">${tg('n2', p.bday)}</span></div>
+    <a id="n3">${ic('arrow')}<span>${t.nTest}</span></a>` : ''}`;
+  $('#n0').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      if (on) { await call('/api/app/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); toast(t.nOff); }
+      else {
+        if (await Notification.requestPermission() !== 'granted') return notifBlock();
+        const reg = await navigator.serviceWorker.ready;
+        const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(p.key) });
+        await call('/api/app/push/subscribe', { method: 'POST', body: { sub: s.toJSON() } });
+      }
+    } catch (err) { toast(t.nNo, 'bad'); }
+    notifBlock();
+  };
+  const save = () => call('/api/app/push/prefs', { method: 'POST', body: { expiry: $('#n1').classList.contains('on'), bday: $('#n2').classList.contains('on') } }).catch(() => {});
+  ['#n1', '#n2'].forEach(id => $(id) && ($(id).onclick = (e) => { const b = e.currentTarget; b.classList.toggle('on'); b.setAttribute('aria-checked', b.classList.contains('on')); save(); }));
+  $('#n3') && ($('#n3').onclick = async () => {
+    const types = [$('#n1').classList.contains('on') && 'expiry', $('#n2').classList.contains('on') && 'bday'].filter(Boolean);
+    for (const ty of (types.length ? types : ['expiry'])) await call(`/api/app/push/test?type=${ty}&lang=${lang}`, { method: 'POST' }).catch(() => {});
+    toast(t.nSent);
+  });
+}
+
+// ---------- сканер QR (камера телефона в приложении) ----------
+let stream = null;
+function stopScan() { stream?.getTracks().forEach(tr => tr.stop()); stream = null; $('.scan')?.remove(); }
+async function scanner(mode) {
+  stopScan();
+  const el = document.createElement('div');
+  el.className = 'scan';
+  el.innerHTML = `<video playsinline muted></video><div class="shade"></div><div class="frame"><i></i><i></i><i></i><i></i><i class="line"></i></div>
+    <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small></div><button class="x" aria-label="close">${ic('x')}</button>`;
+  document.body.appendChild(el);
+  $('.x', el).onclick = stopScan;
+  // Живая камера в браузере работает только по HTTPS. Если её нет (например, iPhone по адресу http://…),
+  // QR снимается обычной фотокамерой телефона и распознаётся прямо на устройстве.
+  const fallback = () => {
+    el.insertAdjacentHTML('beforeend', `<div class="err"><h2>${t.photoT}</h2><p>${t.photoS}</p>
+      <label class="bigbtn" id="ph">${ic('scan')}<span>${t.photo}</span><input type="file" accept="image/*" capture="environment" hidden></label>
+      <p class="pherr" id="phm" hidden></p><label style="font-size:13px;color:var(--dm)">${t.manual}</label><input class="inp" id="mu" placeholder="https://…" autocomplete="off"><button class="bigbtn lime" id="mg">${t.go}</button><button class="bigbtn out" id="mx">${ic('x')}</button></div>`);
+    $('#mg', el).onclick = () => { const v = $('#mu', el).value.trim(); if (v) { stopScan(); handleCode(v, mode); } };
+    $('#mx', el).onclick = stopScan;
+    $('#ph input', el).onchange = async (e) => {
+      const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+      const m = $('#phm', el); m.hidden = false; m.classList.remove('bad'); m.textContent = t.photoWait;
+      const text = await qrFromPhoto(f).catch(() => null);
+      if (text) { navigator.vibrate?.(60); stopScan(); return handleCode(text, mode); }
+      m.classList.add('bad'); m.textContent = t.photoErr;
+    };
+  };
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return fallback();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+  } catch { return fallback(); }
+  const v = $('video', el);
+  v.srcObject = stream;
+  await v.play().catch(() => {});
+  const cnv = document.createElement('canvas');
+  const ctx = cnv.getContext('2d', { willReadFrequently: true });
+  const detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+  const loop = async () => {
+    if (!stream) return;
+    if (v.readyState >= 2) {
+      let text = null;
+      try {
+        if (detector) { const r = await detector.detect(v); text = r[0]?.rawValue; }
+        else {
+          const s = Math.min(v.videoWidth, v.videoHeight), w = Math.min(640, s);
+          cnv.width = cnv.height = w;
+          ctx.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, w, w);
+          text = window.jsQR(ctx.getImageData(0, 0, w, w).data, w, w, { inversionAttempts: 'dontInvert' })?.data;
+        }
+      } catch {}
+      if (text) { navigator.vibrate?.(60); stopScan(); return handleCode(text, mode); }
+    }
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+// распознать QR на фотографии: пробуем несколько масштабов, т.к. jsQR чувствителен к размеру
+async function qrFromPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const cnv = document.createElement('canvas'), ctx = cnv.getContext('2d', { willReadFrequently: true });
+    for (const max of [1000, 700, 1400, 500]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      cnv.width = w; cnv.height = h; ctx.drawImage(img, 0, 0, w, h);
+      const r = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (r?.data) return r.data;
+    }
+    return null;
+  } finally { URL.revokeObjectURL(url); }
+}
+function parseCode(text) {
+  try { const u = new URL(text, location.origin); return { a: u.searchParams.get('a'), d: u.searchParams.get('d') }; } catch { return {}; }
+}
+async function handleCode(text, mode) {
+  const { a, d } = parseCode(text);
+  if (a) return activate(a);
+  if (d) { if (!st.token) return loginScreen(t.needLogin); return doorScan(d); }
+  result('bad', ic('x'), t.badDoorT, t.badDoor);
+}
+
+// ---------- действия ----------
+async function activate(code) {
+  try {
+    const r = await api('/api/app/activate', { method: 'POST', body: { code } });
+    st.token = r.token; localStorage.xg_token = r.token;
+    if (r.client.lang && L[r.client.lang] && !localStorage.xg_lang) setLang(r.client.lang);
+    await refresh();
+    result('ok', ic('check'), t.actT, t.actS);
+  } catch (e) {
+    const msg = e.code === 'code_used' ? t.codeUsed : e.code === 'code_expired' ? t.codeExp : e.status ? t.codeBad : t.net;
+    if (st.token) result('bad', ic('x'), t.codeBad, msg); else loginScreen(msg);
+  }
+}
+async function doorScan(k) {
+  try {
+    const r = await call('/api/app/scan', { method: 'POST', body: { k } });
+    await refresh();
+    if (r.result === 'in') result('ok', ic('check'), t.inT, t.inS(r.days_left));
+    else if (r.result === 'out') result('out', ic('logout'), t.outT, t.outS, dur(r.minutes));
+    else if (r.result === 'already_in') result('ok', ic('check'), t.already, t.alreadyS);
+    else result('bad', ic('lock'), t.deniedT, r.reason === 'expired' ? t.deniedS(dmy(r.end_date)) : t.noneS);
+  } catch (e) {
+    if (e.status === 401) { localStorage.removeItem('xg_token'); st.token = null; return loginScreen(t.needLogin); }
+    result('bad', ic('x'), e.code === 'door_invalid' ? t.badDoorT : t.netT, e.code === 'door_invalid' ? t.badDoor : t.net);
+  }
+}
+function result(kind, icon, title, text, big) {
+  const el = document.createElement('div');
+  el.className = 'res r-' + kind;
+  el.innerHTML = `<div class="ring">${icon}</div><h1>${esc(title)}</h1>${big ? `<div class="big">${big}</div>` : ''}<p>${esc(text)}</p><button class="bigbtn lime">${t.ok}</button>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); route(); };
+  $('button', el).onclick = close;
+  if (kind !== 'bad') setTimeout(() => el.isConnected && close(), 6000);
+}
+
+async function refresh() { st.me = await call(`/api/app/me?lang=${lang}`); }
+async function route() {
+  if (!st.token) return loginScreen();
+  st.tab = (location.hash.slice(1) || 'home');
+  try { if (!st.me) await refresh(); }
+  catch (e) { if (e.status === 401) { localStorage.removeItem('xg_token'); st.token = null; return loginScreen(); } app.innerHTML = `<div class="scr"><div class="empty">${t.net}</div></div>`; return; }
+  ({ home, history, profile, gym }[st.tab] || home)();
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); st.deferredInstall = e; if (st.tab === 'home' && st.me) home(); });
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && st.token && st.me) { await refresh().catch(() => {}); route(); } });
+
+// Старт: ссылка из QR (?a= — вход, ?d= — дверь), открытая обычной камерой телефона
+(async function start() {
+  const q = new URLSearchParams(location.search);
+  const a = q.get('a'), d = q.get('d');
+  if (a || d) history_clean();
+  if (a) return activate(a);
+  if (d) { if (!st.token) return loginScreen(t.needLogin); await route(); return doorScan(d); }
+  route();
+})();
+function history_clean() { window.history.replaceState(null, '', location.pathname + location.hash); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});

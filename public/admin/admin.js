@@ -1,0 +1,847 @@
+// Программа администратора X-GYM (работает в браузере на компьютере ресепшена).
+import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO } from '/shared/ui.js';
+import { T } from './i18n.js';
+import { PRESETS, ICONS } from '/shared/special.js';
+
+const L = (ru, sr) => (lang === 'sr' ? sr : ru);
+let lang = ['ru', 'sr'].includes(localStorage.xg_admin_lang) ? localStorage.xg_admin_lang : 'ru';
+let t = T[lang];
+const S = { me: null, info: null, live: false, es: null, pageId: 0, timers: [], accessFor: null, photoVer: Date.now() };
+const can = (p) => S.me && (S.me.is_owner || S.me.perms.includes(p));
+const root = $('#root');
+
+// ---------- общие куски ----------
+const avatar = (c, cls = '') => c.has_photo
+  ? `<span class="av ${cls}" style="background-image:url(/api/admin/clients/${c.id}/photo?v=${S.photoVer})"></span>`
+  : `<span class="av ${cls}">${esc(initials(c.name || `${c.first_name} ${c.last_name || ''}`))}</span>`;
+const statusPill = (c) => {
+  const cls = { active: 'ok', expiring: 'warn', expired: 'bad', none: 'bad', future: 'frz' }[c.status];
+  const txt = c.status === 'active' || c.status === 'expiring' ? `${t.st[c.status]} · ${t.daysLeft(c.days_left)}` : c.status === 'future' ? t.st.future + dmy(c.start_date) : t.st[c.status];
+  return `<span class="pill ${cls}">${esc(txt)}</span>`;
+};
+const planNameById = (id) => { const p = S.info?.plans.find(p => p.id === id); return p ? p.name[lang] || p.name.sr : ''; };
+const longDate = (d) => `${+d.slice(8, 10)} ${t.months[+d.slice(5, 7) - 1]}`;
+const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const dur = (m) => m == null ? '—' : (m >= 60 ? `${Math.floor(m / 60)} ${t.vis.h} ${String(m % 60).padStart(2, '0')}` : `${m} ${t.vis.mins}`);
+const errMsg = (e) => e.status === 403 ? t.err.forbidden : e.status ? `${t.err.generic}: ${e.code}` : t.err.net;
+const later = (fn, ms) => { const id = setTimeout(fn, ms); S.timers.push(id); return id; };
+const every = (fn, ms) => { const id = setInterval(fn, ms); S.timers.push(id); return id; };
+function localToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()); }
+function localNow() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); }
+
+function modal(html, { wide = false, cls = '' } = {}) {
+  const d = document.createElement('div');
+  d.className = 'dim';
+  d.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${cls}">${html}</div>`;
+  const close = () => { d.remove(); document.removeEventListener('keydown', onKey); d.onclose?.(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  d.addEventListener('mousedown', (e) => { if (e.target === d) close(); });
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', () => d.isConnected && close(), { once: true });
+  document.body.appendChild(d);
+  $$('[data-close]', d).forEach(b => b.onclick = close);
+  d.close = close;
+  return d;
+}
+
+// ---------- оболочка ----------
+const NAV = [
+  ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
+  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['admins', 'lock', 'admins', 'admins'],
+];
+const SUN = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+// тема программы: светлая / тёмная (запоминается на этом компьютере)
+const admTheme = () => { try { return localStorage.xg_admin_theme || 'light'; } catch { return 'light'; } };
+const applyAdmTheme = () => { document.documentElement.dataset.theme = admTheme(); const b = document.getElementById('athm'); if (b) b.innerHTML = admTheme() === 'dark' ? SUN : MOON; };
+applyAdmTheme();
+const navOk = (perm) => !perm || perm.split('|').some(can);
+function shell() {
+  root.innerHTML = `
+  <header class="tb">
+    ${LOGO()}<span class="role">${esc(S.me.role || t.admin)}</span>
+    <div class="srch">${ic('search')}<input id="gs" placeholder="${esc(t.search)}" autocomplete="off"><kbd>F2</kbd><div class="sres" id="gsr" hidden></div></div>
+    <span class="sp"></span>
+    <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
+    <span class="clk" id="clk"></span>
+    <div class="lsw">${['sr', 'ru'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    <button class="athm" id="athm" title="${lang === 'sr' ? 'Svetla / tamna tema' : 'Светлая / тёмная тема'}">${admTheme() === 'dark' ? SUN : MOON}</button>
+    <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
+  </header>
+  <div class="body">
+    <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
+      <span class="gap"></span>${can('settings') ? `<a href="#/settings" data-r="settings">${ic('gear')}<span class="tip">${esc(t.nav.settings)}</span></a>` : ''}</nav>
+    <main class="main" id="main"></main>
+  </div>`;
+  $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
+  $('#athm').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); };
+  $('#logout').onclick = async () => { await api('/api/admin/logout', { method: 'POST' }).catch(() => {}); S.es?.close(); S.me = null; location.hash = '#/'; boot(); };
+  const tick = () => { const d = new Date(); const td = localToday(); $('#clk') && ($('#clk').innerHTML = `<small>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)}</small>${localNow()}`); };
+  tick(); setInterval(tick, 15000);
+  globalSearch();
+}
+function setLive(v) { S.live = v; const el = $('#live'); if (el) { el.className = 'live ' + (v ? '' : 'off'); el.innerHTML = `<i></i>${v ? t.live : t.offline}`; } }
+
+function globalSearch() {
+  const inp = $('#gs'), box = $('#gsr');
+  let timer, items = [], sel = 0;
+  const draw = () => {
+    box.hidden = !items.length;
+    box.innerHTML = items.map((c, i) => `<a href="#/client/${c.id}" class="${i === sel ? 'on' : ''}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}${c.card_no ? ' · #' + esc(c.card_no) : ''}</small></span>${statusPill(c)}</a>`).join('');
+  };
+  inp.oninput = () => {
+    clearTimeout(timer);
+    const q = inp.value.trim();
+    if (!q) { items = []; draw(); return; }
+    timer = setTimeout(async () => { const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=8`).catch(() => ({ clients: [] })); items = r.clients; sel = 0; draw(); }, 150);
+  };
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); draw(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); }
+    if (e.key === 'Enter' && items[sel]) { location.hash = `#/client/${items[sel].id}`; inp.value = ''; items = []; draw(); inp.blur(); }
+    if (e.key === 'Escape') { inp.value = ''; items = []; draw(); inp.blur(); }
+  };
+  inp.onblur = () => setTimeout(() => { items = []; draw(); }, 200);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); $('#gs')?.focus(); } });
+
+// ---------- живые события (вход/выход с двери) ----------
+function connectEvents() {
+  S.es?.close();
+  const es = new EventSource('/api/admin/events');
+  S.es = es;
+  es.onopen = () => setLive(true);
+  es.onerror = () => setLive(false);
+  es.addEventListener('visit', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.source === 'door' && d.name) {
+      if (d.type === 'in') toast(t.ev.in(esc(d.name)));
+      if (d.type === 'out') toast(t.ev.out(esc(d.name)));
+      if (d.type === 'denied') toast(t.ev.denied(esc(d.name)), 'bad');
+    }
+    S.lastEventId = d.id;
+    onLive?.(d);
+  });
+  es.addEventListener('activated', (e) => {
+    const d = JSON.parse(e.data);
+    toast(t.ev.act(esc(d.name)));
+    if (S.accessFor === d.client_id) $('#accOk')?.removeAttribute('hidden');
+  });
+  es.addEventListener('settings', () => api('/api/public/info').then(i => S.info = i).catch(() => {}));
+}
+let onLive = null;
+
+// ---------- маршрутизация ----------
+async function render() {
+  S.timers.forEach(id => { clearTimeout(id); clearInterval(id); });
+  S.timers = []; onLive = null;
+  const id = ++S.pageId;
+  const h = location.hash.replace(/^#\/?/, '').split('?')[0];
+  const [p, a, b] = h.split('/');
+  $$('.rail a').forEach(el => el.classList.toggle('on', el.dataset.r === (p === 'client' ? 'clients' : p || '')));
+  const main = $('#main');
+  main.scrollTop = 0;
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => pageAdmins(+a || null), settings: pageSettings };
+  const fn = pages[p] || pageHome;
+  try { await fn(main, () => id === S.pageId); }
+  catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
+}
+window.addEventListener('hashchange', () => S.me && render());
+
+// ---------- вход ----------
+function pageLogin() {
+  root.innerHTML = `<div class="login"><div class="pic"></div><form class="f" id="lf">
+    ${LOGO()}<h1>${t.login.title}</h1><p>${t.login.sub}</p>
+    <label class="fld">${t.login.user}<input class="inp" name="u" autocomplete="username" autofocus></label>
+    <label class="fld">${t.login.pass}<input class="inp" name="p" type="password" autocomplete="current-password"></label>
+    <div class="er" id="le"></div>
+    <button class="b lm big">${ic('login')}${t.login.btn}</button>
+    <div class="demo">${t.login.demo}</div>
+    <div class="lsw" style="align-self:flex-start">${['sr', 'ru'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+  </form></div>`;
+  $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; pageLogin(); });
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api('/api/admin/login', { method: 'POST', body: { username: f.u.value, password: f.p.value } }); boot(); }
+    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : errMsg(err); }
+  };
+}
+
+// ---------- главное меню ----------
+async function pageHome(main, alive) {
+  const d = await api('/api/admin/dashboard');
+  if (!alive()) return;
+  const td = localToday(), now = localNow();
+  const open = now >= d.today_hours[0] && now < d.today_hours[1];
+  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => `<a href="${href}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}">${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
+  main.innerHTML = `<div class="home">
+    <div class="hello"><div><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p></div>
+      ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}</div>
+    <div class="hk">
+      <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
+      <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
+      <div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">din</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>
+      <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
+    </div>
+    <div class="tiles">
+      ${tile('#/visits', 'scan', 'visits', 'big', d.in_gym, 'checkin')}
+      ${tile('#/new', 'add', 'new', 'or', '', 'clients')}
+      ${tile('#/clients', 'users', 'clients', '', d.total_clients)}
+      ${tile('#/clients?f=expiring', 'clock', 'exp', '', d.expiring)}
+      ${tile('#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || '')}
+      ${tile('#/bar', 'cup', 'bar', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
+      ${tile('#/stats', 'chart', 'stats', '', '', 'stats')}
+      ${tile('#/door', 'qr', 'door', '', '', 'checkin')}
+      ${can('admins') ? tile('#/admins', 'lock', 'admins') : can('settings') ? tile('#/settings', 'gear', 'settings') : ''}
+    </div></div>`;
+  onLive = () => later(() => alive() && pageHome(main, alive), 300);
+}
+
+// ---------- посещаемость ----------
+async function pageVisits(main, alive) {
+  if (!can('checkin')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
+  main.innerHTML = `<div class="ph1"><h1><small>${t.vis.sub}, ${longDate(localToday())}</small>${t.vis.title}</h1>
+      <div class="acts"><span class="pill ok" style="padding:9px 14px;font-size:13px" id="vc"></span></div></div>
+    <div class="g12">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="cardw"><div class="ch"><h3>${t.vis.manualT}</h3><small>${t.vis.manualS}</small></div>
+          <div style="padding:0 20px 14px;position:relative"><input class="inp" id="ms" placeholder="${esc(t.search)}" style="padding-left:44px" autocomplete="off"><span style="position:absolute;left:34px;top:12px;color:#8b8b93">${ic('search')}</span></div>
+          <div class="tbl" id="mr"></div></div>
+        <div class="cardw tbl"><div class="ch"><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><div id="ing"></div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a></div></div></div>
+        ${can('payments') ? `<div class="cardw" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.vis.guest}</h3>
+          <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
+        <div class="cardw"><div class="ch"><h3>${t.vis.feed}</h3></div><div id="feed"></div></div>
+      </div></div>`;
+  let fresh = new Set();
+  const load = async () => {
+    const d = await api('/api/admin/visits/live');
+    if (!alive()) return;
+    $('#vc').textContent = `${t.hk.visits}: ${d.visits_today}`;
+    $('#ic').textContent = d.in_gym.length;
+    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
+      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 56px 76px 100px 96px">
+        <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.source === 'admin' ? `<small>${t.vis.manual}</small>` : ''}</span></a>
+        <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
+        <span>${v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
+        <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
+    $('#feed').innerHTML = d.events.length ? d.events.slice(0, 30).map(v => {
+      const type = v.status === 'denied' ? 'denied' : (v.checkout_at && v.checkout_at.slice(0, 10) === localToday() ? 'out' : 'in');
+      const time = type === 'out' ? v.checkout_at : v.checkin_at;
+      const tag = type === 'denied' ? `<span class="pill bad">${t.vis.denied} · ${t.vis['reason' + (v.reason === 'none' ? 'None' : v.reason === 'future' ? 'Future' : 'Expired')]}</span>`
+        : type === 'out' ? `<span class="pill" style="background:var(--pill0)">${t.vis.out}${v.auto_closed ? ' · ' + t.vis.auto : ''} · ${dur(v.minutes)}</span>` : `<span class="pill ok">${t.vis.in}${v.source === 'admin' ? ' · ' + t.vis.manual : ' · QR'}</span>`;
+      return `<div class="ev ${type} ${fresh.has(v.id) ? 'new' : ''}"><span class="t">${hm(time)}</span>${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}
+        <a href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}"><b>${esc(v.name)}</b></a><span class="tag">${tag}</span></div>`;
+    }).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
+    fresh = new Set();
+    $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
+  };
+  await load();
+  onLive = (d) => { fresh.add(d.id); load(); };
+  // секундомер «время в зале» — тикает каждую секунду
+  every(() => $$('#ing .tmr').forEach(el => { el.textContent = hms(+el.dataset.s + Math.floor((Date.now() - +el.dataset.t) / 1000)); }), 1000);
+  every(load, 60000);
+  // QR двери (сменяющийся)
+  const door = async () => {
+    const d = await api('/api/admin/door').catch(() => null);
+    if (!alive() || !d) return;
+    $('#dq').innerHTML = qrSvg(d.mode === 'static' ? d.static_url : d.rotating_url);
+    later(door, (d.mode === 'static' ? 300 : d.expires_in) * 1000 + 200);
+  };
+  door();
+  // ручная отметка
+  let tm;
+  $('#ms').oninput = () => {
+    clearTimeout(tm);
+    const q = $('#ms').value.trim();
+    if (!q) { $('#mr').innerHTML = ''; return; }
+    tm = setTimeout(async () => {
+      const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=6`);
+      $('#mr').innerHTML = r.clients.map(c => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto 130px">
+        <a class="who" href="#/client/${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></span></a>${statusPill(c)}
+        <span style="text-align:right">${c.in_gym ? `<button class="b w sm" data-tg="${c.id}">${ic('logout')}${t.vis.out}</button>` : `<button class="b ${c.status === 'expired' || c.status === 'none' ? 'r' : 'k'} sm" data-tg="${c.id}">${ic('login')}${t.vis.in}</button>`}</span></div>`).join('') || `<div class="empty">—</div>`;
+      $$('[data-tg]').forEach(b => b.onclick = async () => {
+        const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: +b.dataset.tg } }).catch(e => { toast(errMsg(e), 'bad'); return null; });
+        if (!r) return;
+        if (r.result === 'denied') toast(`${t.vis.denied}: ${t.vis['reason' + (r.reason === 'none' ? 'None' : r.reason === 'future' ? 'Future' : 'Expired')]}`, 'bad');
+        $('#ms').value = ''; $('#mr').innerHTML = ''; load();
+      });
+    }, 150);
+  };
+  $('#gb') && ($('#gb').onclick = async () => {
+    await api('/api/admin/guest', { method: 'POST', body: { name: $('#gn').value } }).then(() => { $('#gn').value = ''; load(); }).catch(e => toast(errMsg(e), 'bad'));
+  });
+}
+
+// Экран двери (планшет у входа) и печатная версия
+async function pageDoor(main, alive) {
+  const print = location.hash.includes('print');
+  const el = document.createElement('div');
+  el.className = 'doorfs';
+  document.body.appendChild(el);
+  const cleanup = () => el.remove();
+  window.addEventListener('hashchange', cleanup, { once: true });
+  const draw = async () => {
+    const d = await api('/api/admin/door');
+    if (!alive()) return cleanup();
+    const sec = d.mode === 'static' || print ? null : d.expires_in;
+    el.innerHTML = `<a class="close b w sm" href="#/visits">${ic('x')}</a>${LOGO()}<h1>${t.doorfs.title}</h1>
+      <div class="q">${qrSvg(print || d.mode === 'static' ? d.static_url : d.rotating_url)}</div>
+      ${sec ? `<div class="bar"><i id="pb" style="width:${sec / d.rotate_sec * 100}%"></i></div><p>${t.doorfs.sub} · ${t.doorfs.next} <b id="sc">${sec}</b> ${t.doorfs.sec}</p>` : `<p>${print ? t.doorfs.print : t.doorfs.sub}</p>`}`;
+    if (sec) {
+      let s = sec;
+      const iv = setInterval(() => { s--; if (!alive() || s < 0) return clearInterval(iv); $('#sc', el) && ($('#sc', el).textContent = s); $('#pb', el) && ($('#pb', el).style.width = `${s / d.rotate_sec * 100}%`); }, 1000);
+      S.timers.push(iv);
+      later(draw, sec * 1000 + 150);
+    }
+  };
+  main.innerHTML = '';
+  await draw();
+}
+
+// ---------- клиенты ----------
+async function pageClients(main, alive) {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  let filter = params.get('f') || 'all', q = '';
+  main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
+    <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <div class="cardw tbl" id="ct"></div>`;
+  $('#imp') && ($('#imp').onclick = () => importDialog(load));
+  const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
+  const load = async () => {
+    const r = await api(`/api/admin/clients?filter=${filter}&q=${encodeURIComponent(q)}&limit=300`);
+    if (!alive()) return;
+    $$('#fl button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span></div>` +
+      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
+        <span class="mono">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span></a>`).join('') || `<div class="empty">—</div>`);
+  };
+  $$('#fl button').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
+  let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = $('#cq').value.trim(); load(); }, 180); };
+  await load();
+}
+
+// ---------- импорт клиентов (CSV / Excel → CSV, выгрузка из Access) ----------
+const IMP_FIELDS = ['first_name', 'last_name', 'phone', 'birthday', 'end_date', 'start_date', 'plan', 'card_no', 'address', 'note'];
+const IMP_LBL = { first_name: ['Имя (или имя и фамилия)', 'Ime (ili ime i prezime)'], last_name: ['Фамилия', 'Prezime'], phone: ['Телефон', 'Telefon'], birthday: ['Дата рождения', 'Datum rođenja'], end_date: ['Абонемент до', 'Članarina do'], start_date: ['Абонемент с', 'Članarina od'], plan: ['Абонемент (название)', 'Članarina (naziv)'], card_no: ['Номер карты', 'Broj kartice'], address: ['Адрес', 'Adresa'], note: ['Заметка', 'Napomena'] };
+const IMP_GUESS = { first_name: /^(ime|имя|first|name|фио|клиент|član|clan)/i, last_name: /^(prezime|фамилия|last|surname)/i, phone: /(tel|phone|телеф|mob)/i, birthday: /(rođ|rod|рожд|birth|dob)/i, end_date: /(\bdo$|\bдо$|ističe|istice|end|оконч|действ|važi|vazi|expir)/i, start_date: /(\bod$|^с$|start|начал|počet)/i, plan: /(članarin|clanarin|абонем|plan|tip|тип|paket)/i, card_no: /(kartic|карт|card)/i, address: /(adres|адрес|address)/i, note: /(napom|замет|прим|note|коммент)/i };
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/)[0] || '';
+  const d = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === d) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); if (row.some(c => c.trim())) rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  row.push(cell); if (row.some(c => c.trim())) rows.push(row);
+  return rows;
+}
+function importDialog(reload) {
+  const m = modal(`<div class="mh"><div><h2>${L('Импорт клиентов', 'Uvoz članova')}</h2><small>${L('Файл CSV или Excel, сохранённый как CSV (в том числе выгрузка из старой программы Access)', 'CSV fajl ili Excel sačuvan kao CSV (i izvoz iz stare Access baze)')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb" id="imb"><label class="b w big" style="cursor:pointer">${ic('down')}${L('Выбрать файл', 'Izaberi fajl')}<input type="file" accept=".csv,.txt,text/csv" hidden id="impf"></label>
+      <div class="mnote">${L('Первая строка — названия колонок. Телефон обязателен. Клиенты с уже существующим телефоном пропускаются, чтобы не было дублей.', 'Prvi red — nazivi kolona. Telefon je obavezan. Članovi sa već postojećim telefonom se preskaču, da ne bude duplikata.')}</div></div>`, { wide: true });
+  $('#impf', m).onchange = async (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
+    const buf = await f.arrayBuffer();
+    let text = new TextDecoder('utf-8').decode(buf);
+    if (text.includes('�')) text = new TextDecoder('windows-1250').decode(buf);
+    const rows = parseCSV(text);
+    if (rows.length < 2) { toast(L('В файле нет данных', 'Fajl je prazan'), 'bad'); return; }
+    const head = rows[0].map(h => h.trim()), data = rows.slice(1);
+    const map = {}; IMP_FIELDS.forEach(k => { map[k] = head.findIndex((h, j) => IMP_GUESS[k].test(h) && !Object.values(map).includes(j)); });
+    const opts = (k) => `<option value="-1">—</option>` + head.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h || '#' + (i + 1))}</option>`).join('');
+    const build = () => data.map(r => Object.fromEntries(IMP_FIELDS.map(k => [k, map[k] >= 0 ? (r[map[k]] || '').trim() : ''])));
+    $('#imb', m).innerHTML = `<div class="mnote"><b>${esc(f.name)}</b> · ${L('строк', 'redova')}: ${data.length}</div>
+      <div class="grid-f">${IMP_FIELDS.map(k => `<label class="fld">${IMP_LBL[k][lang === 'sr' ? 1 : 0]}<select class="inp" data-map="${k}">${opts(k)}</select></label>`).join('')}</div>
+      <div class="cardw tbl" style="max-height:220px;overflow:auto" id="impv"></div>
+      <div class="mnote" id="impr"></div>
+      <button class="b o big" id="impgo">${ic('check')}${L('Импортировать', 'Uvezi')}</button>`;
+    const preview = async () => {
+      const b = build();
+      $('#impv', m).innerHTML = b.slice(0, 5).map(r => `<div class="tr" style="grid-template-columns:1.4fr 1fr 1fr 1fr;min-height:38px;font-size:13px"><b>${esc(r.first_name)} ${esc(r.last_name)}</b><span class="mono">${esc(r.phone)}</span><span class="mono">${esc(r.birthday)}</span><span class="mono">${esc(r.end_date)}</span></div>`).join('');
+      try {
+        const r = await api('/api/admin/clients/import', { method: 'POST', body: { rows: b, dry: true } });
+        $('#impr', m).innerHTML = L(`Будет добавлено: <b>${r.added}</b> · уже есть в базе: ${r.dup} · без имени или телефона: ${r.bad}`, `Biće dodato: <b>${r.added}</b> · već postoji: ${r.dup} · bez imena ili telefona: ${r.bad}`);
+        $('#impgo', m).disabled = !r.added;
+      } catch (e) { $('#impr', m).textContent = errMsg(e); }
+    };
+    $$('[data-map]', m).forEach(s => s.onchange = () => { map[s.dataset.map] = +s.value; preview(); });
+    $('#impgo', m).onclick = async () => {
+      $('#impgo', m).disabled = true;
+      try { const r = await api('/api/admin/clients/import', { method: 'POST', body: { rows: build() } }); toast(L(`Добавлено клиентов: ${r.added}`, `Dodato članova: ${r.added}`)); m.close(); reload(); }
+      catch (e) { toast(errMsg(e), 'bad'); $('#impgo', m).disabled = false; }
+    };
+    preview();
+  };
+}
+
+// ---------- регистрация / редактирование ----------
+async function pageForm(id, main = $('#main')) {
+  if (!can('clients')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
+  const c = id ? (await api(`/api/admin/clients/${id}`)).client : null;
+  const memPlans = S.info.plans.filter(p => p.kind === 'membership');
+  const st = { plan: c ? null : memPlans[0]?.id, method: 'cash', photo: null, stream: null };
+  const td = localToday();
+  main.innerHTML = `<div class="ph1"><h1><small>${c ? `<a href="#/client/${c.id}">${esc(c.name)}</a>` : t.reg.crumb}</small>${c ? t.reg.edit : t.reg.title}</h1>
+    <div class="acts"><a class="b w" href="${c ? '#/client/' + c.id : '#/clients'}">${t.reg.cancel}</a><button class="b o big" id="save">${ic('check')}${c ? t.reg.saveEdit : t.reg.save}</button></div></div>
+    <div class="g21" style="grid-template-columns:340px minmax(0,1fr) ${c ? '' : '380px'}">
+      <div class="cam"><div class="ch"><h3>${t.reg.photo}</h3>${ic('cam')}</div>
+        <div class="view" id="cv">${c?.has_photo ? `<img src="/api/admin/clients/${c.id}/photo?v=${S.photoVer}">` : `<div class="hint">${ic('cam')}<br>${t.reg.camHint}</div>`}</div>
+        <button class="b lm" id="cb">${ic('cam')}${t.reg.camStart}</button>
+        <label class="b w" style="background:#1c1c1f;border-color:#26262a;color:#fff;cursor:pointer">${ic('img')}${t.reg.upload}<input type="file" accept="image/*" id="cf" hidden></label>
+      </div>
+      <div class="cardw" style="padding:20px"><h3 style="font:600 19px var(--head);text-transform:uppercase;margin-bottom:14px">${t.reg.data}</h3>
+        <form class="grid-f" id="rf" autocomplete="off">
+          <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
+          <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
+          <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" placeholder="06x xxx xx xx" value="${esc(c?.phone || '')}"></label>
+          <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
+          <label class="fld full"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" value="${esc(c?.address || '')}"></label>
+          <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
+          <label class="fld">${t.reg.lang}<select class="inp" name="lang">${[['sr', 'Srpski'], ['ru', 'Русский'], ['en', 'English']].map(([v, n]) => `<option value="${v}" ${(c?.lang || 'sr') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${c ? '' : `<label class="fld full"><span>${t.reg.card} <em>${t.reg.opt}</em></span><input class="inp" name="card_no"></label>`}
+          <label class="fld full"><span>${t.reg.note} <em>${t.reg.opt}</em></span><textarea class="inp" name="note">${esc(c?.note || '')}</textarea></label>
+          <div class="full" style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
+            ${c ? '' : `<label class="chk"><input type="checkbox" name="consent_data">${t.reg.c1}</label>`}
+            <label class="chk"><input type="checkbox" name="consent_bday" ${c ? (c.consent_bday ? 'checked' : '') : 'checked'}>${t.reg.c3}</label>
+            ${c ? '' : `<label class="chk"><input type="checkbox" name="give_access" checked>${t.reg.c2}</label>`}
+          </div>
+          <div class="full" id="dup"></div>
+          <div class="full er" id="fe" style="color:#c62828;font-weight:600;font-size:14px"></div>
+        </form></div>
+      ${c ? '' : `<div class="cardw" style="padding:20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.reg.plan}</h3>
+        <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days}</small></span><span class="pr">${din(p.price)} din</span></button>`).join('')}
+          <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button></div>
+        ${can('payments') ? `<div class="sum" id="ps"></div>` : ''}</div>`}
+    </div>`;
+  const form = $('#rf');
+  // абонемент
+  const drawPlan = () => {
+    $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
+    const p = memPlans.find(p => p.id === st.plan);
+    if ($('#ps')) $('#ps').innerHTML = p ? `<div><span>${t.reg.toPay}</span><br><span>${t.reg.from}: ${dmy(td)} → ${dmy(addDaysLocal(td, p.days - 1))}</span></div><b>${din(p.price)} din</b>` : `<div><span>${t.reg.noPlan}</span></div><b>0</b>`;
+  };
+  $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p ? +b.dataset.p : null; drawPlan(); });
+  if (!c) drawPlan();
+  // камера
+  const stopCam = () => { st.stream?.getTracks().forEach(tr => tr.stop()); st.stream = null; };
+  window.addEventListener('hashchange', stopCam, { once: true });
+  const setPhoto = (url) => { st.photo = url; $('#cv').classList.add('done'); $('#cv').innerHTML = `<img src="${url}">`; $('#cb').innerHTML = `${ic('cam')}${t.reg.retake}`; };
+  $('#cb').onclick = async () => {
+    if (st.stream) { // сделать снимок
+      const v = $('#cv video'); const s = Math.min(v.videoWidth, v.videoHeight); const cnv = document.createElement('canvas'); cnv.width = cnv.height = 480;
+      cnv.getContext('2d').drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 480, 480);
+      stopCam(); setPhoto(cnv.toDataURL('image/jpeg', 0.86)); return;
+    }
+    try {
+      st.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+      $('#cv').classList.remove('done');
+      $('#cv').innerHTML = '<video autoplay playsinline muted></video>';
+      $('#cv video').srcObject = st.stream;
+      $('#cb').innerHTML = `${ic('cam')}${t.reg.shot}`;
+    } catch { $('#cv').innerHTML = `<div class="hint">${t.reg.camNo}</div>`; }
+  };
+  $('#cf').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image(); img.onload = () => { const s = Math.min(img.width, img.height); const cnv = document.createElement('canvas'); cnv.width = cnv.height = 480; cnv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 480, 480); setPhoto(cnv.toDataURL('image/jpeg', 0.86)); URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(f);
+  };
+  // проверка дублей
+  let dt;
+  const dupCheck = () => { clearTimeout(dt); dt = setTimeout(async () => {
+    const b = { phone: form.phone.value, first_name: form.first_name.value, last_name: form.last_name.value };
+    if (!b.phone && !b.first_name) { $('#dup').innerHTML = ''; return; }
+    const r = await api('/api/admin/clients/check-dup', { method: 'POST', body: b }).catch(() => ({ matches: [] }));
+    const m = r.matches.filter(x => x.id !== c?.id);
+    $('#dup').innerHTML = m.length ? `<div class="dup wb">${ic('bell')}<span>${t.reg.dupWarn} ${m.map(x => `<a href="#/client/${x.id}">${esc(x.name)} · ${esc(x.phone)}</a>`).join(', ')}</span></div>` : `<div class="dup okb">${ic('check')}<span>${t.reg.dupOk}</span></div>`;
+  }, 300); };
+  ['phone', 'first_name', 'last_name'].forEach(n => form[n].addEventListener('input', dupCheck));
+  // сохранение
+  $('#save').onclick = async () => {
+    const f = form; $$('.inp', f).forEach(i => i.classList.remove('err'));
+    const e = (n, m) => { f[n]?.classList.add('err'); $('#fe').textContent = m; };
+    if (!f.first_name.value.trim()) return e('first_name', t.reg.errFirst);
+    if (f.phone.value.replace(/\D/g, '').length < 6) return e('phone', t.reg.errPhone);
+    if (!c && !f.consent_data.checked) return e('consent_data', t.reg.errConsent);
+    const body = { first_name: f.first_name.value, last_name: f.last_name.value, phone: f.phone.value, birthday: f.birthday.value || null, address: f.address.value, note: f.note.value,
+      lang: f.lang.value, consent_bday: f.consent_bday.checked, photo: st.photo || undefined };
+    $('#save').disabled = true;
+    try {
+      if (c) { await api(`/api/admin/clients/${c.id}`, { method: 'PUT', body }); S.photoVer = Date.now(); toast(t.reg.saved); location.hash = `#/client/${c.id}`; return; }
+      Object.assign(body, { consent_data: true, card_no: f.card_no.value || null, plan_id: can('payments') ? st.plan : null, method: st.method });
+      const r = await api('/api/admin/clients', { method: 'POST', body });
+      stopCam(); toast(t.reg.saved);
+      location.hash = `#/client/${r.id}`;
+      if (f.give_access.checked) setTimeout(() => openAccess(r.client), 400);
+    } catch (err) { $('#fe').textContent = errMsg(err); $('#save').disabled = false; }
+  };
+}
+function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+
+// ---------- карточка клиента ----------
+const AUD = {
+  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
+    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
+  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
+    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
+};
+async function pageClient(id, main = $('#main')) {
+  const d = await api(`/api/admin/clients/${id}`);
+  const c = d.client;
+  const td = localToday();
+  const mcls = c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
+  const total = c.plan?.days || 30;
+  const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
+  // календарь посещений: 17 недель
+  const start = addDaysLocal(td, -(7 * 16 + ((new Date(td + 'T12:00:00Z').getUTCDay() + 6) % 7)));
+  const vd = new Set(d.visit_days);
+  let cal = '';
+  for (let i = 0; i < 7 * 17; i++) { const col = Math.floor(i / 7), row = i % 7; const day = addDaysLocal(start, col * 7 + row); cal += `<i style="grid-column:${col + 1};grid-row:${row + 1}" class="${day > td ? 'f' : vd.has(day) ? 'v' : ''} ${day === td ? 't' : ''}" title="${dmy(day)}"></i>`; }
+  main.innerHTML = `<div class="ph1"><h1><small><a href="#/clients">${t.cc.crumb}</a> › ${esc(c.name)}</small>${esc(c.name)}</h1>
+    <div class="acts">${can('clients') ? `<a class="b w" href="#/client/${c.id}/edit">${ic('edit')}${t.cc.edit}</a><button class="b w" id="acc">${ic('qr')}${t.cc.access}</button>` : ''}
+      ${can('checkin') ? `<button class="b ${c.in_gym ? 'w' : 'k'}" id="tg">${ic(c.in_gym ? 'logout' : 'login')}${c.in_gym ? t.cc.checkout : t.cc.checkin}</button>` : ''}
+      ${can('payments') ? `<button class="b o" id="rn">${ic('cash')}${t.cc.renew}</button>` : ''}</div></div>
+    <div class="g21">
+      <div class="cardw"><div class="prof"><div class="ph" style="${c.has_photo ? `background-image:url(/api/admin/clients/${c.id}/photo?v=${S.photoVer});color:transparent` : ''}">${esc(initials(c.name))}</div>
+        <h2>${esc(c.name)}</h2>${statusPill(c)}${c.in_gym ? `<span class="pill ok">● ${t.cc.inGym(hm(c.in_gym.since))}</span>` : ''}</div>
+        <dl class="kv"><dt>${t.cc.phone}</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>
+          <dt>${t.cc.bday}</dt><dd>${c.birthday ? dmy(c.birthday) : '—'}</dd>
+          ${c.address ? `<dt>${t.cc.addr}</dt><dd>${esc(c.address)}</dd>` : ''}
+          <dt>${t.cc.since}</dt><dd>${dmy(c.created_at.slice(0, 10))}</dd>
+          ${c.card_no ? `<dt>${t.cc.card}</dt><dd>#${esc(c.card_no)}</dd>` : ''}
+          <dt>${t.cc.app}</dt><dd>${d.device ? `<span class="pill ok">${t.cc.appOn}</span>` : `<span class="pill" style="background:var(--pill0)">${t.cc.appOff}</span>`}</dd>
+          ${c.note ? `<dt>${t.cc.note}</dt><dd style="font-weight:500">${esc(c.note)}</dd>` : ''}</dl></div>
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="mem ${mcls}"><div class="type">${esc(c.plan ? planNameById(c.plan_id) : t.cc.noMem)}</div>
+          <div class="until">${c.end_date ? `${t.cc.until} ${dmy(c.end_date)}` : ''}${c.status === 'expired' ? ' · ' + t.cc.expiredAgo(c.expired_days) : ''}</div>
+          ${c.status === 'active' || c.status === 'expiring' ? `<div class="big">${c.days_left}<small>${t.cc.left}</small></div><div class="bar"><i style="width:${pct}%"></i></div>` : ''}
+          <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}</div></div>
+        <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
+        <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
+        <div class="cardw tbl"><div class="ch"><h3>${t.cc.pays}</h3></div>
+          ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
+            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(lang === 'ru' ? p.name_ru : p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
+              <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>
+        ${d.log.length ? `<div class="cardw tbl"><div class="ch"><h3>${t.cc.log}</h3></div>${d.log.map(l => `<div class="tr" style="grid-template-columns:130px 160px minmax(0,1fr);min-height:42px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${esc(AUD[lang][l.action] || l.action)}</b><span>${esc(l.details.replace(/^.*?#\d+ · ?/, ''))} · <span class="muted">${esc(l.admin_name || '')}</span></span></div>`).join('')}</div>` : ''}
+      </div></div>`;
+  const reload = () => pageClient(id, main);
+  $('#acc') && ($('#acc').onclick = () => openAccess(c));
+  $('#tg') && ($('#tg').onclick = async () => { const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id } }).catch(e => (toast(errMsg(e), 'bad'), null)); if (r?.result === 'denied') toast(`${t.vis.denied}: ${t.vis.reasonExpired}`, 'bad'); reload(); });
+  [$('#rn'), $('#rn2')].forEach(b => b && (b.onclick = () => openRenew(c, reload)));
+  $('#tm') && ($('#tm').onclick = () => openTerm(c, reload));
+  $$('[data-del]').forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
+}
+
+function openRenew(c, done) {
+  const plans = S.info.plans.filter(p => p.kind === 'membership');
+  let plan = plans.find(p => p.id === c.plan_id) || plans[0], method = 'cash';
+  const td = localToday();
+  const start = c.end_date && c.end_date >= td ? addDaysLocal(c.end_date, 1) : td;
+  const m = modal(`<div class="mh"><div><h2>${t.cc.renewT}</h2><small>${esc(c.name)} · ${t.cc.renewS(dmy(start))}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days} · ${dmy(start)} → ${dmy(addDaysLocal(start, p.days - 1))}</small></span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>
+      <div style="display:flex;gap:10px;align-items:end"><label class="fld" style="flex:1">${t.reg.amount}<input class="inp" id="ra" type="number" min="0"></label></div>
+      <button class="b o big" id="rok">${ic('check')}${t.cc.pay}</button></div>`);
+  const draw = () => { $$('.plan', m).forEach(b => b.classList.toggle('on', +b.dataset.p === plan.id)); $('#ra', m).value = plan.price; };
+  $$('.plan', m).forEach(b => b.onclick = () => { plan = plans.find(p => p.id === +b.dataset.p); draw(); });
+  draw();
+  $('#rok', m).onclick = async () => {
+    try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} din`); m.close(); done(); }
+    catch (e) { toast(errMsg(e), 'bad'); }
+  };
+}
+function openTerm(c, done) {
+  const m = modal(`<div class="mh"><div><h2>${t.cc.termT}</h2><small>${t.cc.termS}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="grid-f"><label class="fld">${t.cc.termDays}<input class="inp" id="td" type="number" value="7"></label>
+      <label class="fld">${t.cc.termEnd}<input class="inp" id="te" type="date" value=""></label></div>
+      <div class="muted" style="font-size:13px">${t.cc.until}: <b>${dmy(c.end_date)}</b> → <b id="tn"></b></div>
+      <label class="fld">${t.cc.reason}<input class="inp" id="tr" placeholder="${esc(t.cc.reasonPh)}"></label>
+      <button class="b k big" id="tok">${ic('check')}${t.cc.apply}</button></div>`);
+  const upd = () => { $('#tn', m).textContent = dmy($('#te', m).value || addDaysLocal(c.end_date, +$('#td', m).value || 0)); };
+  $('#td', m).oninput = () => { $('#te', m).value = ''; upd(); }; $('#te', m).oninput = upd; upd();
+  $('#tok', m).onclick = async () => {
+    if (!$('#tr', m).value.trim()) { $('#tr', m).classList.add('err'); $('#tr', m).focus(); return; }
+    try { await api(`/api/admin/clients/${c.id}/term`, { method: 'POST', body: { days: +$('#td', m).value || 0, end_date: $('#te', m).value || undefined, reason: $('#tr', m).value } }); m.close(); done(); }
+    catch (e) { toast(errMsg(e), 'bad'); }
+  };
+}
+
+// Выдача доступа в приложение: одноразовый QR на экране ресепшена
+async function openAccess(c) {
+  const m = modal(`<div class="acc"><div class="l"><h2>${t.acc.title}</h2><small>${esc(c.name)}</small><div class="qr" id="aq"><span class="spin" style="color:#111;margin:120px auto;display:block"></span></div><div class="tmr" id="at"></div></div>
+    <div class="r"><h3>${t.acc.show}</h3>
+      ${[t.acc.s1, t.acc.s2, t.acc.s3].map((s, i) => `<div class="stp"><b>${i + 1}</b><span>${s}</span></div>`).join('')}
+      <div class="done-ok" id="accOk" hidden>${ic('check')}${t.acc.ok}</div>
+      <div class="mnote">${ic('shield')}<span>${t.acc.note}</span></div>
+      <div class="muted" style="font-size:12px;word-break:break-all">${t.acc.link}: <a id="al" target="_blank" style="text-decoration:underline"></a></div>
+      <div class="acts" style="margin-top:auto"><button class="b w" id="an">${ic('qr')}${t.acc.newCode}</button><button class="b k" style="margin-left:auto" data-close>${ic('check')}${t.acc.done}</button></div></div></div>`, { wide: true });
+  S.accessFor = c.id;
+  let iv;
+  m.onclose = () => { S.accessFor = null; clearInterval(iv); };
+  const issue = async () => {
+    clearInterval(iv);
+    const r = await api(`/api/admin/clients/${c.id}/access`, { method: 'POST' }).catch(e => (toast(errMsg(e), 'bad'), null));
+    if (!r) return;
+    $('#aq', m).innerHTML = qrSvg(r.url);
+    $('#al', m).href = r.url; $('#al', m).textContent = r.url;
+    let left = r.ttl_sec;
+    const tick = () => { const el = $('#at', m); if (!el) return clearInterval(iv); el.className = 'tmr ' + (left <= 0 ? 'exp' : ''); el.innerHTML = left > 0 ? `${ic('clock', 'ic tiny')} ${t.acc.left} ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : t.acc.expired; left--; };
+    tick(); iv = setInterval(tick, 1000);
+  };
+  $('#an', m).onclick = issue;
+  issue();
+}
+
+// ---------- мини-бар ----------
+async function pageBar(main, alive) {
+  const cart = new Map();
+  let client = null;
+  const load = async () => {
+    const d = await api('/api/admin/products');
+    if (!alive()) return;
+    const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
+    main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
+      <div class="acts">${can('bar_manage') ? `<button class="b w" id="np">${ic('add')}${t.bar.add}</button>` : ''}${can('export') ? `<a class="b xl" href="/api/admin/export/bar">${ic('down')}Excel</a>` : ''}</div></div>
+      <div class="kp"><div class="kpi bk"><div class="k">${t.bar.today}</div><div class="v">${din(d.today.s)}<small>din</small></div><div class="d">${d.today.n} ×</div></div>
+        <div class="kpi"><div class="k">${t.bar.month}</div><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="d">${t.bar.profit} ${din(d.month.profit)} din</div></div></div>
+      <div class="g12">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod" data-p="${p.id}">${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
+          <div class="cardw tbl"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
+            <div class="tr th" style="grid-template-columns:minmax(0,1fr) 90px 90px 90px 90px 170px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
+            ${d.products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 90px 90px 90px 90px 170px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
+              <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
+              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:16px;position:sticky;top:0">
+          ${can('bar_sell') ? `<div class="cardw cart"><div class="ch"><h3>${t.bar.cart}</h3>${cart.size ? `<button class="b w sm" id="clr">${ic('x', 'ic tiny')}</button>` : ''}</div>
+            ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}">+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
+            <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
+              <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
+              <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
+              <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
+          <div class="cardw tbl"><div class="ch"><h3>${t.bar.recent}</h3></div>${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${dmy(s.created_at.slice(0, 10)).slice(0, 5)} ${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <b>${esc(s.first_name)}</b>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
+        </div></div>`;
+    const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
+    $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; x.qty++; cart.set(p.id, x); load(); });
+    $$('[data-pl]').forEach(b => b.onclick = () => { cart.get(+b.dataset.pl).qty++; load(); });
+    $$('[data-m]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.m); if (--x.qty <= 0) cart.delete(x.p.id); load(); });
+    $('#clr') && ($('#clr').onclick = () => { cart.clear(); client = null; load(); });
+    $('#sell') && ($('#sell').onclick = async () => {
+      try { const r = await api('/api/admin/sales', { method: 'POST', body: { items: [...cart.values()].map(x => ({ id: x.p.id, qty: x.qty })), client_id: client?.id } }); toast(t.bar.sold(din(r.total))); cart.clear(); client = null; load(); }
+      catch (e) { toast(errMsg(e), 'bad'); }
+    });
+    // клиент для чека
+    const bc = $('#bc');
+    if (bc) { let tm; bc.oninput = () => { client = null; clearTimeout(tm); tm = setTimeout(async () => {
+      const q = bc.value.trim(); const box = $('#bcr'); if (!q) { box.hidden = true; return; }
+      const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=5`); box.hidden = !r.clients.length;
+      box.innerHTML = r.clients.map(c => `<a data-c="${c.id}" data-n="${esc(c.name)}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></span></a>`).join('');
+      $$('#bcr a').forEach(a => a.onmousedown = () => { client = { id: +a.dataset.c, name: a.dataset.n }; bc.value = client.name; box.hidden = true; });
+    }, 150); }; }
+    $('#np') && ($('#np').onclick = () => productModal(null, load));
+    $$('[data-ed]').forEach(b => b.onclick = () => productModal(prods[b.dataset.ed], load));
+    $$('[data-rc]').forEach(b => b.onclick = () => {
+      const p = prods[b.dataset.rc];
+      const m = modal(`<div class="mh"><div><h2>${t.bar.recvT}</h2><small>${esc(p.name)} · ${t.bar.left}: ${p.stock}</small></div><button class="x" data-close>${ic('x')}</button></div>
+        <div class="mb"><label class="fld">${t.bar.qty}<input class="inp" id="rq" type="number" value="24"></label><button class="b k big" id="rok">${ic('check')}${t.bar.save}</button></div>`);
+      $('#rok', m).onclick = async () => { await api(`/api/admin/products/${p.id}/stock`, { method: 'POST', body: { qty: +$('#rq', m).value } }).catch(e => toast(errMsg(e), 'bad')); m.close(); load(); };
+    });
+  };
+  await load();
+}
+function productModal(p, done) {
+  const m = modal(`<div class="mh"><div><h2>${p ? esc(p.name) : t.bar.add}</h2></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><label class="fld">${t.bar.name}<input class="inp" id="pn" value="${esc(p?.name || '')}"></label>
+      <div class="grid-f"><label class="fld">${t.bar.price}<input class="inp" id="pp" type="number" value="${p?.price ?? ''}"></label><label class="fld">${t.bar.cost}<input class="inp" id="pc" type="number" value="${p?.cost ?? ''}"></label>
+      ${p ? '' : `<label class="fld">${t.bar.qty}<input class="inp" id="ps" type="number" value="0"></label>`}<label class="fld">${t.bar.min}<input class="inp" id="pm" type="number" value="${p?.min_stock ?? 5}"></label></div>
+      <div class="acts">${p ? `<button class="b r" id="pd">${ic('trash')}${t.bar.delete}</button>` : ''}<button class="b k big" id="pok" style="margin-left:auto">${ic('check')}${t.bar.save}</button></div></div>`);
+  $('#pok', m).onclick = async () => {
+    const body = { name: $('#pn', m).value, price: +$('#pp', m).value, cost: +$('#pc', m).value, min_stock: +$('#pm', m).value, stock: +($('#ps', m)?.value || 0) };
+    try { await api(p ? `/api/admin/products/${p.id}` : '/api/admin/products', { method: p ? 'PUT' : 'POST', body }); m.close(); done(); } catch (e) { toast(errMsg(e), 'bad'); }
+  };
+  $('#pd', m) && ($('#pd', m).onclick = async () => { await api(`/api/admin/products/${p.id}`, { method: 'DELETE' }); m.close(); done(); });
+}
+
+// ---------- статистика ----------
+async function pageStats(main, alive) {
+  const d = await api('/api/admin/stats');
+  if (!alive()) return;
+  const cur = d.months[d.months.length - 1];
+  const maxRev = Math.max(...d.months.map(m => m.fees + m.bar), 1);
+  const maxDay = Math.max(...d.per_day.map(x => x.n), 1);
+  const maxHeat = Math.max(...d.heat.flat(), 0.1);
+  const HOURS = Array.from({ length: 16 }, (_, i) => i + 8);
+  const wdNames = [1, 2, 3, 4, 5, 6, 0].map(i => t.days[i]);
+  main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1></div>
+    <div class="kp"><div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>din</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>
+      <div class="kpi lm"><div class="k">${t.stt.active}</div><div class="v">${d.active}</div><div class="d">${t.stt.expiring}: ${d.expiring.length}</div></div>
+      <div class="kpi"><div class="k">${t.stt.newc}</div><div class="v">${cur.new_clients}</div></div>
+      <div class="kpi"><div class="k">${t.stt.avg}</div><div class="v">${dur(d.avg_minutes)}</div></div></div>
+    <div class="g12">
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="cardw"><div class="ch"><h3>${t.stt.rev}</h3><small>din</small></div>
+          <div class="bars">${d.months.map(m => `<div class="c" title="${din(m.fees)} + ${din(m.bar)}"><em>${m.fees + m.bar >= 1000 ? Math.round((m.fees + m.bar) / 1000) + 'k' : ''}</em><div class="s" style="height:${(m.fees + m.bar) / maxRev * 100}%"><i class="b" style="flex:${m.bar}"></i><i class="f" style="flex:${m.fees}"></i></div><small>${t.monthsShort[+m.m.slice(5) - 1]}</small></div>`).join('')}</div>
+          <div class="lg"><span><i style="background:#111"></i>${t.stt.fees}</span><span><i style="background:var(--orange)"></i>${t.stt.bar}</span></div></div>
+        <div class="cardw"><div class="ch"><h3>${t.stt.heat}</h3><small>${t.stt.heatS}</small></div>
+          <div class="heat"><span></span>${HOURS.map(h => `<span class="hh">${h}</span>`).join('')}
+            ${[0, 1, 2, 3, 4, 5, 6].map(w => `<span>${wdNames[w]}</span>${HOURS.map(h => { const v = d.heat[w][h]; const a = v / maxHeat; return `<i title="${wdNames[w]} ${h}:00 · ${v.toFixed(1)}" style="background:${a < 0.04 ? 'var(--heat0)' : `rgba(${a > .7 ? '255,90,31' : 'var(--heatc)'},${(0.12 + a * 0.88).toFixed(2)})`}"></i>`; }).join('')}`).join('')}</div></div>
+        <div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
+          <div class="spark">${d.per_day.map(x => { const wd = new Date(x.d + 'T12:00:00Z').getUTCDay(); return `<i class="${wd === 0 || wd === 6 ? 'we' : ''}" title="${dmy(x.d)} · ${x.n}" style="height:${x.n / maxDay * 100}%"></i>`; }).join('')}</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        ${can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>
+          <div class="exp"><span>${t.stt.period}</span><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}" class="${k === 'm0' ? 'on' : ''}">${n}</button>`).join('')}</div>
+            <div class="xd"><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div>
+          <div id="xl"></div></div>` : ''}
+        <div class="cardw tbl"><div class="ch"><h3>${t.stt.bdays}</h3>${ic('gift')}</div>${d.birthdays.map(b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
+        <div class="cardw tbl"><div class="ch"><h3>${t.stt.expiring}</h3>${ic('clock')}</div>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
+        <div class="cardw tbl"><div class="ch"><h3>${t.stt.top}</h3></div>${d.top_products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 50px 80px;min-height:44px"><b>${esc(p.name)}</b><span class="mono muted">×${p.q}</span><span class="mono" style="text-align:right">${din(p.s)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>
+      </div></div>`;
+  exportPeriod();
+}
+
+// выгрузка в Excel за выбранный период
+function exportPeriod() {
+  if (!$('#xp')) return;
+  const td = localToday();
+  const set = (k) => {
+    const y = +td.slice(0, 4), m = +td.slice(5, 7);
+    const ms = (yy, mm) => { const d = new Date(Date.UTC(yy, mm - 1, 1)); return d.toISOString().slice(0, 10); };
+    const me = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
+    const r = { m0: [ms(y, m), td], m1: [ms(y, m - 1), me(y, m - 1)], m3: [ms(y, m - 2), td], y: [addDaysLocal(td, -364), td] }[k];
+    if (r) { $('#xf').value = r[0]; $('#xt').value = r[1]; }
+    $$('#xp button').forEach(b => b.classList.toggle('on', b.dataset.xp === k));
+    draw();
+  };
+  const draw = () => {
+    const f = $('#xf').value, to = $('#xt').value;
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => `<a href="/api/admin/export/${k}${k === 'clients' ? '' : `?from=${f}&to=${to}`}">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span>${ic('arrow')}</a>`).join('');
+  };
+  $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
+  ['#xf', '#xt'].forEach(id => $(id).onchange = () => { $$('#xp button').forEach(b => b.classList.toggle('on', b.dataset.xp === 'c')); draw(); });
+  set('m0');
+}
+
+// ---------- администраторы и права ----------
+async function pageAdmins(selId, main = $('#main')) {
+  if (!can('admins')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
+  const d = await api('/api/admin/admins');
+  const sel = d.admins.find(a => a.id === selId) || d.admins.find(a => !a.is_owner) || d.admins[0];
+  main.innerHTML = `<div class="ph1"><h1><small>${t.adm.sub}</small>${t.adm.title}</h1><div class="acts"><button class="b k" id="na">${ic('add')}${t.adm.add}</button></div></div>
+    <div class="g12" style="grid-template-columns:minmax(0,1fr) 500px">
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="cardw adl">${d.admins.map(a => `<a href="#/admins/${a.id}" class="${a.id === sel.id ? 'on' : ''}"><span class="av ${a.is_owner ? 'k' : a.id === sel.id ? 'l' : ''}" style="width:46px;height:46px;font-size:16px">${esc(initials(a.name))}</span>
+          <span class="x"><b>${esc(a.name)}${a.is_owner ? `<span class="own">${t.adm.owner}</span>` : ''}${a.active ? '' : ` <span class="pill bad">${t.adm.disabled}</span>`}</b><small>${esc(a.role || '')} · ${esc(a.username)}</small><small>${a.is_owner ? t.adm.ownerAll : a.perms.map(p => t.adm.P[p]).join(', ') || '—'}</small></span></a>`).join('')}</div>
+        <div class="cardw" style="padding:14px 18px;display:flex;gap:12px;align-items:center;font-size:13px;color:var(--lm)">${ic('lock')}<span>${t.adm.pwd}</span></div>
+        <div class="cardw tbl"><div class="ch"><h3>${t.adm.log}</h3><small>${t.adm.logS}</small></div>
+          ${d.audit.map(l => `<div class="tr" style="grid-template-columns:120px 100px 170px minmax(0,1fr);min-height:40px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10)).slice(0, 5)} ${hm(l.created_at)}</span><b>${esc(l.admin_name || '')}</b><span>${esc(AUD[lang][l.action] || l.action)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((l.details || '').replace(/ #\d+/, ''))}</span></div>`).join('')}</div>
+      </div>
+      <div class="cardw" style="position:sticky;top:0"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
+        ${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}
+        <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #efefea">
+          <button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši')}</button>` : ''}</div></div>
+    </div>`;
+  $$('[data-pm]').forEach(b => b.onclick = async () => {
+    b.classList.toggle('on');
+    const perms = $$('[data-pm]').filter(x => x.classList.contains('on')).map(x => x.dataset.pm);
+    await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { perms } }).then(() => toast(t.adm.saved)).catch(e => toast(errMsg(e), 'bad'));
+  });
+  $('#ao') && ($('#ao').onclick = async () => { await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { active: !sel.active } }); pageAdmins(sel.id, main); });
+  $('#adel') && ($('#adel').onclick = async () => {
+    if (!confirm(L(`Удалить администратора «${sel.name}»? Он больше не сможет войти. История его действий и оплат сохранится.`, `Obrisati administratora „${sel.name}“? Više neće moći da se prijavi. Istorija njegovih radnji i uplata ostaje.`))) return;
+    try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan')); location.hash = '#/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
+  });
+  $('#pw').onclick = () => {
+    const m = modal(`<div class="mh"><div><h2>${t.adm.setPass}</h2><small>${esc(sel.name)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb"><label class="fld">${t.adm.newPass}<input class="inp" id="np2" type="password" autocomplete="new-password"></label><button class="b k big" id="pok">${ic('check')}${t.bar.save}</button></div>`);
+    $('#pok', m).onclick = async () => { try { await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { password: $('#np2', m).value } }); toast(t.adm.saved); m.close(); } catch (e) { toast(errMsg(e), 'bad'); } };
+  };
+  $('#na').onclick = () => {
+    const m = modal(`<div class="mh"><div><h2>${t.adm.add}</h2><small>${t.adm.permsS}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb"><div class="grid-f"><label class="fld">${t.adm.name}<input class="inp" id="an"></label><label class="fld">${t.adm.role}<input class="inp" id="ar"></label>
+        <label class="fld">${t.adm.user}<input class="inp" id="au" autocomplete="off"></label><label class="fld">${t.adm.pass}<input class="inp" id="ap" type="password" autocomplete="new-password"></label></div>
+        <div class="cardw" style="border-radius:14px">${d.perms.filter(p => p !== 'admins').map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${['checkin', 'clients', 'payments', 'bar_sell'].includes(p) ? 'on' : ''}" data-np="${p}"></button></div>`).join('')}</div>
+        <button class="b k big" id="aok">${ic('check')}${t.adm.create}</button></div>`);
+    $$('[data-np]', m).forEach(b => b.onclick = () => b.classList.toggle('on'));
+    $('#aok', m).onclick = async () => {
+      try { const r = await api('/api/admin/admins', { method: 'POST', body: { name: $('#an', m).value, role: $('#ar', m).value, username: $('#au', m).value, password: $('#ap', m).value, perms: $$('[data-np].on', m).map(b => b.dataset.np) } }); m.close(); location.hash = `#/admins/${r.id}`; }
+      catch (e) { toast(errMsg(e), 'bad'); }
+    };
+  };
+}
+
+// ---------- настройки ----------
+async function pageSettings(main) {
+  if (!can('settings')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
+  const d = await api('/api/admin/settings');
+  main.innerHTML = `<div class="ph1"><h1><small>${t.set.sub}</small>${t.set.title}</h1><div class="acts"><a class="b w" href="/" target="_blank">${ic('globe')}${t.set.site}</a><button class="b o big" id="ss">${ic('check')}${t.set.save}</button></div></div>
+    <div class="g12">
+      <div class="cardw tbl"><div class="ch"><h3>${t.set.prices}</h3></div>
+        ${d.plans.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 150px 120px"><b>${esc(lang === 'ru' ? p.name_ru : p.name_sr)}</b><label class="fld" style="flex-direction:row;align-items:center"><input class="inp" type="number" data-pp="${p.id}" value="${p.price}" style="height:40px"> din</label>
+          <label class="fld" style="flex-direction:row;align-items:center"><input class="inp" type="number" data-pd="${p.id}" value="${p.days}" style="height:40px" ${p.kind === 'single' ? 'disabled' : ''}> ${t.set.days}</label></div>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="cardw" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.set.hours}</h3>
+          ${[['weekdays', t.set.wd], ['weekend', t.set.we]].map(([k, n]) => `<div style="display:flex;gap:10px;align-items:center"><span style="width:100px;font-weight:600;white-space:nowrap">${n}</span><input class="inp" type="time" data-h="${k}0" value="${d.hours[k][0]}"><span>–</span><input class="inp" type="time" data-h="${k}1" value="${d.hours[k][1]}"></div>`).join('')}
+          <label class="fld">${t.set.phone}<input class="inp" id="gp" value="${esc(d.gym.phone)}"></label></div>
+
+        <div class="cardw" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.set.door}</h3>
+          <div class="segl" id="dm">${['both', 'static', 'rotating'].map(k => `<button data-dm="${k}" class="${d.door.mode === k ? 'on' : ''}">${t.set.dm[k]}</button>`).join('')}</div></div>
+      </div></div>
+    <div class="cardw spc" style="margin-top:16px"><div class="ch" style="padding:0;border:0;align-items:flex-start"><div><h3>${t.set.spT}</h3><small>${t.set.spS}</small></div></div>
+          <div id="spl"></div>
+          <div class="spq"><span>${t.set.spQuick}:</span>${['nye', 'ny', 'xmas', 'easter', 'clean', 'repair'].map(k => `<button class="b w sm" data-q="${k}">${PRESETS[k].icon} ${esc(PRESETS[k][lang])}</button>`).join('')}<button class="b k sm" data-q="custom">${ic('add', 'ic tiny')}${t.set.spAdd}</button></div></div>`;
+  let mode = d.door.mode;
+  // особые дни
+  const td = localToday();
+  const sp = d.special_days.map(x => ({ ...x }));
+  const nextDate = (k) => {
+    const y = +td.slice(0, 4), cand = { nye: '12-31', ny: '01-01', xmas: '01-07' }[k];
+    if (!cand) return addDaysLocal(td, 1);
+    const d1 = `${y}-${cand}`; return d1 >= td ? d1 : `${y + 1}-${cand}`;
+  };
+  const drawSp = () => {
+    $('#spl').innerHTML = sp.length ? sp.map((x, i) => `<div class="spr ${x.date < td ? 'past' : ''}">
+      <select class="inp ico" data-i="${i}" data-k="icon">${ICONS.map(e => `<option ${e === x.icon ? 'selected' : ''}>${e}</option>`).join('')}</select>
+      <input class="inp" type="date" data-i="${i}" data-k="date" value="${x.date}">
+      <select class="inp" data-i="${i}" data-k="preset">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}" ${k === x.preset ? 'selected' : ''}>${esc(p[lang])}</option>`).join('')}</select>
+      <div class="segl"><button data-i="${i}" data-cl="1" class="${x.closed ? 'on' : ''}">${t.set.spClosed}</button><button data-i="${i}" data-cl="0" class="${x.closed ? '' : 'on'}">${t.set.spHours}</button></div>
+      <span class="tm ${x.closed ? 'off' : ''}"><input class="inp" type="time" data-i="${i}" data-k="open" value="${x.open}"><span>–</span><input class="inp" type="time" data-i="${i}" data-k="close" value="${x.close}"></span>
+      <button class="b w sm del" data-del="${i}" aria-label="delete">${ic('x', 'ic tiny')}</button>
+      <input class="inp txt" data-i="${i}" data-k="text" value="${esc(x.text || '')}" placeholder="${esc(t.set.spText)} — ${esc(t.set.spTextPh)}"></div>`).join('') : `<div class="empty" style="padding:14px">${t.set.spEmpty}</div>`;
+    $$('#spl [data-k]').forEach(el => el.onchange = () => { const x = sp[+el.dataset.i]; x[el.dataset.k] = el.value; if (el.dataset.k === 'preset') x.icon = PRESETS[el.value].icon; if (['preset', 'date'].includes(el.dataset.k)) { sp.sort((a, b) => a.date.localeCompare(b.date)); drawSp(); } });
+    $$('#spl [data-cl]').forEach(b => b.onclick = () => { sp[+b.dataset.i].closed = b.dataset.cl === '1'; drawSp(); });
+    $$('#spl [data-del]').forEach(b => b.onclick = () => { sp.splice(+b.dataset.del, 1); drawSp(); });
+  };
+  $$('[data-q]').forEach(b => b.onclick = () => {
+    const k = b.dataset.q;
+    sp.push({ date: nextDate(k), preset: k, icon: PRESETS[k].icon, closed: !['nye', 'repair', 'custom'].includes(k), open: '08:00', close: k === 'nye' ? '16:00' : '20:00', text: '' });
+    sp.sort((a, b) => a.date.localeCompare(b.date)); drawSp();
+  });
+  drawSp();
+  $$('[data-dm]').forEach(b => b.onclick = () => { mode = b.dataset.dm; $$('[data-dm]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#ss').onclick = async () => {
+    const body = { plans: d.plans.map(p => ({ id: p.id, price: +$(`[data-pp="${p.id}"]`).value, days: +$(`[data-pd="${p.id}"]`).value })),
+      hours: { weekdays: [$('[data-h=weekdays0]').value, $('[data-h=weekdays1]').value], weekend: [$('[data-h=weekend0]').value, $('[data-h=weekend1]').value] }, door: { mode }, gym: { phone: $('#gp').value }, special_days: sp };
+    try { await api('/api/admin/settings', { method: 'PUT', body }); S.info = await api('/api/public/info'); toast(t.set.saved); } catch (e) { toast(errMsg(e), 'bad'); }
+  };
+}
+
+// ---------- старт ----------
+async function boot() {
+  try { S.me = await api('/api/admin/me'); } catch { S.me = null; }
+  if (!S.me) return pageLogin();
+  S.info = await api('/api/public/info');
+  shell();
+  connectEvents();
+  render();
+}
+boot();
