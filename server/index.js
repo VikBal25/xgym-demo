@@ -311,16 +311,16 @@ const body_type = (q) => (q.type === 'bday' ? 'bday' : 'expiry');
 C('GET', '/api/app/photo', ({ client }) => ({ __file: path.join(PHOTOS, client.id + '.jpg') }));
 
 // ===== Программа администратора =====
-// защита от подбора пароля: не больше 5 неудачных попыток за 15 минут с одного адреса
+// защита от подбора пароля: не больше 10 неудачных попыток за 10 минут с одного адреса
 const loginFails = new Map();
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 route('POST', '/api/admin/login', ({ body, req }) => {
   const ip = clientIp(req), now = Date.now();
-  const f = (loginFails.get(ip) || []).filter(t => now - t < 15 * 60e3);
-  if (f.length >= 5) fail(429, 'too_many_attempts');
+  const f = (loginFails.get(ip) || []).filter(t => now - t < 10 * 60e3);
+  if (f.length >= 10) { console.log(`[login] заблокировано: ${ip}`); fail(429, 'too_many_attempts'); }
   const a = q1('SELECT * FROM admins WHERE username = ? AND active = 1', String(body.username || '').trim().toLowerCase());
-  if (!a || !checkPassword(String(body.password || ''), a.pass_salt, a.pass_hash)) { f.push(now); loginFails.set(ip, f); fail(401, 'bad_login'); }
-  loginFails.delete(ip);
+  if (!a || !checkPassword(String(body.password || ''), a.pass_salt, a.pass_hash)) { f.push(now); loginFails.set(ip, f); console.log(`[login] неверно: логин «${String(body.username || '').slice(0, 30)}»${a ? '' : ' (нет такого)'}, длина пароля ${String(body.password || '').length}, попытка ${f.length}/10 · ${ip}`); fail(401, 'bad_login'); }
+  loginFails.delete(ip); console.log(`[login] вход: ${a.username}`);
   const t = token();
   run('INSERT INTO sessions(token, admin_id, expires_at) VALUES(?,?,?)', sha(t), a.id, addDays(today(), 14) + ' 23:59:59');
   audit(a.id, 'login', a.name);

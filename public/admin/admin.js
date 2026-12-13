@@ -163,7 +163,7 @@ function pageLogin() {
     e.preventDefault();
     const f = e.target;
     try { await api('/api/admin/login', { method: 'POST', body: { username: f.u.value, password: f.p.value } }); boot(); }
-    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : err.status === 429 ? (lang === 'sr' ? 'Previše pokušaja. Pokušajte za 15 minuta.' : 'Слишком много попыток. Попробуйте через 15 минут.') : errMsg(err); }
+    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : err.status === 429 ? (lang === 'sr' ? 'Previše pokušaja. Pokušajte za 10 minuta.' : 'Слишком много попыток. Попробуйте через 10 минут.') : errMsg(err); }
   };
 }
 
