@@ -6,9 +6,9 @@
 
 | Часть | Ссылка |
 |---|---|
-| Сайт | LIVE_URL/ |
-| Программа администратора | LIVE_URL/admin/ — логин `admin`, пароль `xgym-demo` |
-| Приложение для телефона | LIVE_URL/app/ |
+| Сайт | https://xgym-demo.onrender.com/ |
+| Программа администратора | https://xgym-demo.onrender.com/admin/ — логин `admin`, пароль `xgym-demo` |
+| Приложение для телефона | https://xgym-demo.onrender.com/app/ |
 
 Как войти в приложение: в программе откройте карточку клиента → «Выдать доступ» и отсканируйте QR телефоном.
 
