@@ -156,7 +156,6 @@ function pageLogin() {
     <label class="fld">${t.login.pass}<input class="inp" name="p" type="password" autocomplete="current-password"></label>
     <div class="er" id="le"></div>
     <button class="b lm big">${ic('login')}${t.login.btn}</button>
-    <div class="demo">${t.login.demo}</div>
     <div class="lsw" style="align-self:flex-start">${['sr', 'ru'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </form></div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; pageLogin(); });
@@ -164,7 +163,7 @@ function pageLogin() {
     e.preventDefault();
     const f = e.target;
     try { await api('/api/admin/login', { method: 'POST', body: { username: f.u.value, password: f.p.value } }); boot(); }
-    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : errMsg(err); }
+    catch (err) { $('#le').textContent = err.status === 401 ? t.login.bad : err.status === 429 ? (lang === 'sr' ? 'Previše pokušaja. Pokušajte za 15 minuta.' : 'Слишком много попыток. Попробуйте через 15 минут.') : errMsg(err); }
   };
 }
 

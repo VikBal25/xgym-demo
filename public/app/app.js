@@ -125,9 +125,7 @@ function loginScreen(msg) {
     ${GLOGO('glow')}
     <h1>${t.loginT}</h1><p>${t.loginS}</p>
     ${msg ? `<div class="note" style="color:var(--red)">${ic('bell')}<span>${esc(msg)}</span></div>` : ''}
-    <div class="steps">${t.steps.map((s, i) => `<div><b>${i + 1}</b><span>${s}</span></div>`).join('')}</div>
     <button class="bigbtn" id="sc">${ic('scan')}${t.loginBtn}</button>
-    <div class="note">${ic('shield')}<span>${t.loginNote}</span></div>
     <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </div></div>`;
   $('#sc').onclick = () => scanner('login');

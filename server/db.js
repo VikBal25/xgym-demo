@@ -79,10 +79,13 @@ function rng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// Демо-учётные записи. Это тестовые значения только для демо-версии (см. README.md).
+// Учётные записи. На сервере пароли задаются переменными окружения ADMIN_PASSWORD и ANA_PASSWORD;
+// запасные значения ниже действуют только при локальном запуске без них.
+// На хостинге (Render) без заданного пароля вход закрыт случайным паролем, демо-пароль там не работает.
+const pw = (env, local) => process.env[env] || (process.env.RENDER ? crypto.randomBytes(18).toString('base64url') : local);
 export const DEMO_ADMINS = [
-  { username: 'admin', password: 'xgym-demo', name: 'Miljan R.', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
-  { username: 'ana', password: 'ana-demo', name: 'Ana S.', role: 'Administrator smene', is_owner: 0, perms: ['checkin', 'clients', 'payments', 'term', 'bar_sell'] },
+  { username: 'admin', password: pw('ADMIN_PASSWORD', 'xgym-demo'), name: 'Miljan R.', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
+  { username: 'ana', password: pw('ANA_PASSWORD', 'ana-demo'), name: 'Ana S.', role: 'Administrator smene', is_owner: 0, perms: ['checkin', 'clients', 'payments', 'term', 'bar_sell'] },
 ];
 
 function seed(db) {

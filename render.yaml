@@ -11,3 +11,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
+      - key: ADMIN_PASSWORD   # пароль главного администратора: Render создаёт случайный, смотреть в Environment
+        generateValue: true
+      - key: ANA_PASSWORD     # пароль администратора смены
+        generateValue: true
