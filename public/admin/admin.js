@@ -29,6 +29,38 @@ const errMsg = (e) => e.status === 403 ? t.err.forbidden : e.status ? (typeof t.
 const later = (fn, ms) => { const id = setTimeout(fn, ms); S.timers.push(id); return id; };
 const every = (fn, ms) => { const id = setInterval(fn, ms); S.timers.push(id); return id; };
 function localToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()); }
+let HRS = null;
+async function loadHours() { try { HRS = await api('/api/public/info'); } catch {} drawGh(); }
+const hMin = (s) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+function hoursOn(d) {
+  const sp = (HRS.specials || []).find(x => x.date === d);
+  if (sp) return sp.closed ? null : [sp.open, sp.close];
+  const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+  return (wd === 0 || wd === 6) ? HRS.hours.weekend : HRS.hours.weekdays;
+}
+const plusDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+function drawGh() {
+  const el = document.getElementById('gh'); if (!el || !HRS?.hours) return;
+  const td = localToday(), now = hMin(localNow()), h = hoursOn(td);
+  const dur = (m) => m < 60 ? `${m} ${L('мин', 'min', 'min')}` : `${Math.floor(m / 60)} ${L('ч', 'h', 'h')}${m % 60 ? ` ${m % 60} ${L('мин', 'min', 'min')}` : ''}`;
+  let cls, main, sub;
+  if (h && now >= hMin(h[0]) && now < hMin(h[1])) {
+    const left = hMin(h[1]) - now;
+    cls = left <= 15 ? 'r' : left <= 60 ? 'o' : 'g';
+    main = dur(left);
+    sub = `${L('до закрытия', 'do zatvaranja', 'until closing')} · ${h[1]}`;
+  } else {
+    let when = null;
+    if (h && now < hMin(h[0])) when = `${L('сегодня', 'danas', 'today')} ${h[0]}`;
+    else for (let i = 1; i <= 14 && !when; i++) { const d = plusDays(td, i), x = hoursOn(d); if (x) when = `${i === 1 ? L('завтра', 'sutra', 'tomorrow') : t.days[new Date(d + 'T12:00:00Z').getUTCDay()].toLowerCase()} ${x[0]}`; }
+    cls = 'c'; main = L('Закрыто', 'Zatvoreno', 'Closed');
+    sub = when ? `${L('откроется', 'otvara se', 'opens')} ${when}` : '';
+  }
+  el.hidden = false;
+  el.className = `gh ${cls}`;
+  el.title = `${L('Время работы сегодня', 'Radno vreme danas', 'Opening hours today')}: ${h ? h.join(' – ') : L('закрыто', 'zatvoreno', 'closed')}`;
+  el.innerHTML = `${ic('clock')}<span><b>${main}</b><small>${sub}</small></span>`;
+}
 function localNow() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); }
 
 function modal(html, { wide = false, cls = '' } = {}) {
@@ -64,7 +96,9 @@ const zoomPref = () => { try { const v = localStorage.xg_admin_zoom; return v &&
 function autoZoom() { const w = innerWidth, h = innerHeight; return Math.max(0.72, Math.min(1.3, Math.min(w / 1440, h / 820))); }
 function applyZoom() {
   const p = zoomPref(), z = p === 'auto' ? autoZoom() : p / 100;
-  document.documentElement.style.setProperty('--z', z.toFixed(3));
+  const de = document.documentElement, ew = innerWidth / z;
+  de.style.setProperty('--z', z.toFixed(3));
+  for (const n of [1500, 1300, 1280, 1250, 1100, 1050, 980]) de.classList.toggle('w' + n, ew <= n);
   const b = document.getElementById('azm'); if (b) b.textContent = `${Math.round(z * 100)}%`;
 }
 applyZoom();
@@ -83,7 +117,7 @@ function shell() {
     <div class="srch">${ic('search')}<input id="gs" placeholder="${esc(t.search)}" autocomplete="off"><kbd>F2</kbd><div class="sres" id="gsr" hidden></div></div>
     <span class="sp"></span>
     <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
-    <span class="clk" id="clk"></span>
+    <span class="clk" id="clk"></span><span class="gh" id="gh" hidden></span>
     <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
     <div class="zmw"><button class="athm zm" id="azm" title="${L('Масштаб программы', 'Veličina prikaza', 'Display scale')}"></button><div class="zmm" id="zmm" hidden>${ZOOMS.map(z => `<button data-z="${z}">${z === 'auto' ? L('Авто', 'Auto', 'Auto') : z + '%'}</button>`).join('')}</div></div>
     <button class="athm" id="afs" title="${L('Полный экран', 'Ceo ekran', 'Full screen')}">${fsOn() ? FS_OUT : FS_IN}</button>
@@ -105,8 +139,9 @@ function shell() {
   $$('[data-z]', zmm).forEach(b => b.onclick = () => { try { localStorage.xg_admin_zoom = b.dataset.z; } catch {} applyZoom(); zdraw(); zmm.hidden = true; });
   document.addEventListener('click', (e) => { if (!e.target.closest('.zmw')) zmm.hidden = true; });
   $('#logout').onclick = async () => { await api('/api/admin/logout', { method: 'POST' }).catch(() => {}); S.es?.close(); S.me = null; location.hash = '#/'; boot(); };
-  const tick = () => { const d = new Date(); const td = localToday(); $('#clk') && ($('#clk').innerHTML = `<small>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)}</small>${localNow()}`); };
+  const tick = () => { drawGh(); const d = new Date(); const td = localToday(); $('#clk') && ($('#clk').innerHTML = `<small>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)}</small>${localNow()}`); };
   tick(); setInterval(tick, 15000);
+  loadHours(); clearInterval(S.ghIv); S.ghIv = setInterval(loadHours, 300000);
   globalSearch();
 }
 function setLive(v) { S.live = v; const el = $('#live'); if (el) { el.className = 'live ' + (v ? '' : 'off'); el.innerHTML = `<i></i>${v ? t.live : t.offline}`; } }
@@ -495,7 +530,7 @@ async function pageForm(id, main = $('#main')) {
   const td = localToday();
   main.innerHTML = `<div class="ph1"><h1><small>${c ? `<a href="#/client/${c.id}">${esc(c.name)}</a>` : t.reg.crumb}</small>${c ? t.reg.edit : t.reg.title}</h1>
     <div class="acts"><a class="b w" href="${c ? '#/client/' + c.id : '#/clients'}">${t.reg.cancel}</a><button class="b o big" id="save">${ic('check')}${c ? t.reg.saveEdit : t.reg.save}</button></div></div>
-    <div class="g21" style="grid-template-columns:340px minmax(0,1fr) ${c ? '' : '380px'}">
+    <div class="regg ${c ? 'ed' : ''}">
       <div class="cam"><div class="ch"><h3>${t.reg.photo}</h3>${ic('cam')}</div>
         <div class="view" id="cv">${c?.has_photo ? `<img src="/api/admin/clients/${c.id}/photo?v=${S.photoVer}">` : `<div class="hint">${ic('cam')}<br>${t.reg.camHint}</div>`}</div>
         <button class="b lm" id="cb">${ic('cam')}${t.reg.camStart}</button>
@@ -695,7 +730,7 @@ async function pageClient(id, main = $('#main')) {
           ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
-        <div class="cardw tbl"><div class="ch"><h3>${t.cc.pays}</h3></div>
+        <div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
           ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
             d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
               <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>
@@ -812,11 +847,11 @@ async function pageBar(main, alive) {
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
+          <div class="cardw tbl stk"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
             <div class="tr th" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
             ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
-              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
+              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:16px;position:sticky;top:0">
           ${can('bar_sell') ? `<div class="cardw cart"><div class="ch"><h3>${t.bar.cart}</h3>${cart.size ? `<button class="b w sm" id="clr">${ic('x', 'ic tiny')}</button>` : ''}</div>
