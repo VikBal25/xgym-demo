@@ -26,6 +26,20 @@ export function checkPassword(password, salt, hash) {
 }
 export const token = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const SECRET = crypto.createHash('sha256').update('xgym|' + (process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'local-demo') + '|' + (process.env.ANA_PASSWORD || '')).digest();
+export const derive = (label) => crypto.createHmac('sha256', SECRET).update(label).digest();
+export function signToken(data) {
+  const body = Buffer.from(JSON.stringify(data)).toString('base64url');
+  return body + '.' + crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+}
+export function readToken(t) {
+  const [body, sig] = String(t || '').split('.');
+  if (!body || !sig) return null;
+  const want = crypto.createHmac('sha256', SECRET).update(body).digest();
+  const got = Buffer.from(sig, 'base64url');
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  try { return JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return null; }
+}
 /** Короткий код без похожих символов (0/O, 1/l) */
 export function shortCode(n = 8) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

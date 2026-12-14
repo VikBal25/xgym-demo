@@ -361,3 +361,71 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 /* выделенные строки не выходят за скруглённые углы блока */
 .cardw,.segl,.sres,.kpi,.home .dk{overflow:clip}
 .cardw[style*="position:sticky"]{max-height:calc(100dvh - 110px);overflow-y:auto}
+.bcal{margin-top:16px}
+.bcal .ch{align-items:flex-start;gap:16px;flex-wrap:wrap}
+.calnav{display:flex;gap:8px;align-items:center;margin-left:auto}
+.calnav .inp{height:36px;width:auto;padding:0 10px;text-transform:capitalize}
+.calnav .b.sm{width:36px;height:36px;padding:0;justify-content:center;font-size:18px}
+.calb{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0;border-top:1px solid #efefea}
+.calg{padding:16px 20px;border-right:1px solid #efefea}
+.calw,.cald{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.calw span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--lm);text-align:center;padding-bottom:6px}
+.dc{position:relative;height:64px;border-radius:12px;border:1px solid #ececE6;background:#fafaf7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:#111}
+.dc small{font-size:11.5px;font-weight:700;line-height:1;min-height:12px;font-variant-numeric:tabular-nums;color:#3f5200}
+.dc b{font:600 17px/1 var(--head)}
+.dc.has{background:rgba(212,245,60,var(--a));border-color:rgba(160,190,20,.45)}
+.dc.td{box-shadow:inset 0 0 0 2px var(--orange)}
+.dc.sel{background:#111;border-color:#111;color:#fff}.dc.sel small{color:var(--lime)}
+.dc:disabled{opacity:.35;cursor:default}
+.dc:not(:disabled):hover{border-color:#111}
+.calt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #efefea;font-size:13px;color:var(--lm)}
+.calt span{text-transform:capitalize}.calt b{font:600 22px var(--head);color:#111}
+.cdl{display:flex;flex-direction:column;max-height:520px;overflow:auto}
+.cdh{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid #efefea;position:sticky;top:0;background:inherit;z-index:1}
+.cdh b{font-size:15px}.cdh .mono{font-weight:700}
+.cdr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 20px;border-bottom:1px solid #f3f3ee;font-size:13.5px}
+.cdr small{display:block;color:var(--lm);font-size:12px;margin-top:2px}
+.cdr a b{text-decoration:underline;text-decoration-color:rgba(0,0,0,.2)}
+.cdl .empty{padding:30px 20px}
+:root[data-theme=dark] .calb,:root[data-theme=dark] .calg,:root[data-theme=dark] .calt,:root[data-theme=dark] .cdh,:root[data-theme=dark] .cdr{border-color:#232327}
+:root[data-theme=dark] .dc{background:#1c1c1f;border-color:#2a2a2f;color:#f2f2ef}
+:root[data-theme=dark] .dc small{color:var(--lime)}
+:root[data-theme=dark] .dc.has{background:rgba(212,245,60,calc(var(--a) * .35));border-color:rgba(212,245,60,.3)}
+:root[data-theme=dark] .dc.sel{background:var(--lime);color:#111;border-color:var(--lime)}:root[data-theme=dark] .dc.sel small{color:#111}
+:root[data-theme=dark] .dc:not(:disabled):hover{border-color:var(--lime)}
+:root[data-theme=dark] .calt b{color:#f2f2ef}
+.sres{min-width:min(460px,90vw)}
+.sres a>span{flex:1;min-width:0}
+.sres a b,.sres a small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sres a .pill,.sres a .av{flex:none}
+.fld.adr{position:relative}
+.fld.adr .sres{top:auto;margin-top:4px;position:absolute;left:0;right:0;top:100%}
+.sres a{cursor:pointer}.sres a .ic{width:18px;height:18px;color:var(--orange);flex:none}
+.sres-f{padding:6px 14px;font-size:11px;color:#9a9a92;border-top:1px solid #f0f0ec;text-align:right}
+.inp.err{border-color:var(--red);background:#fff5f4;box-shadow:0 0 0 3px rgba(255,59,48,.14)}
+.ferr{display:block;color:#c62828;font-size:12.5px;font-weight:600;margin-top:2px}
+.chk.err{color:#c62828;outline:2px solid rgba(255,59,48,.5);outline-offset:4px;border-radius:8px}
+:root[data-theme=dark] .inp.err{background:rgba(255,59,48,.08)}
+:root[data-theme=dark] .chk.err,:root[data-theme=dark] .ferr{color:#ff7b72}
+.perm{padding:8px 20px;font-size:13.5px}
+.audwk{display:flex;justify-content:space-between;align-items:center;padding:9px 20px;background:#f6f6f2;border-top:1px solid #efefea;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--lm)}
+.audwk b{font-weight:700;color:#111;background:#fff;border:1px solid #e4e4df;border-radius:999px;padding:2px 9px;font-size:11px}
+.audempty{padding:14px 20px;font-size:13px;color:var(--lm);border-top:1px solid #efefea}
+button.audm{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 20px;border:0;border-top:1px solid #efefea;background:none;font-size:13.5px;font-weight:600;cursor:pointer;color:#111}
+button.audm:hover{background:#f6f8e6}button.audm .ic{width:16px;height:16px}
+:root[data-theme=dark] .audwk{background:#18181b;border-color:#232327}
+:root[data-theme=dark] .audwk b{background:#232327;border-color:#2f2f35;color:#f2f2ef}
+:root[data-theme=dark] .audempty,:root[data-theme=dark] button.audm{border-color:#232327;color:#c9c9cf}
+:root[data-theme=dark] button.audm:hover{background:#1c1c1f}
+.mem.fz{background:#dbeafe}
+.fzr{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.7);border:1px solid rgba(29,78,216,.25)}
+.fzr>.ic{color:#1d4ed8;flex:none}.fzr span{flex:1;min-width:0}.fzr b{display:block;font-size:14px}.fzr small{display:block;font-size:12.5px;color:#4b5563}
+.fzq{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fzq .b{justify-content:center}.fzq .b.on{background:#111;color:#fff;border-color:#111}
+.fzsum{font-size:14px;padding:10px 14px;border-radius:12px;background:#eff6ff;color:#1e3a8a}
+.pill.frz .ic{width:13px;height:13px;margin-right:4px;vertical-align:-2px}
+:root[data-theme=dark] .mem.fz{background:#13284a;color:#fff}
+:root[data-theme=dark] .mem.fz .bar i{background:#fff}
+:root[data-theme=dark] .fzr{background:rgba(0,0,0,.25);border-color:rgba(147,197,253,.3)}:root[data-theme=dark] .fzr>.ic{color:#93c5fd}:root[data-theme=dark] .fzr small{color:#cbd5e1}
+:root[data-theme=dark] .fzsum{background:#13284a;color:#dbeafe}
+:root[data-theme=dark] .fzq .b.on{background:var(--lime);color:#111;border-color:var(--lime)}

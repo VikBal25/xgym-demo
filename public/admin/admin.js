@@ -15,6 +15,7 @@ const avatar = (c, cls = '') => c.has_photo
   ? `<span class="av ${cls}" style="background-image:url(/api/admin/clients/${c.id}/photo?v=${S.photoVer})"></span>`
   : `<span class="av ${cls}">${esc(initials(c.name || `${c.first_name} ${c.last_name || ''}`))}</span>`;
 const statusPill = (c) => {
+  if (c.freeze?.active) return `<span class="pill frz">${ic('snow', 'ic tiny')}${esc(t.st.frozen(dmy(c.freeze.to).slice(0, 5)))}</span>`;
   const cls = { active: 'ok', expiring: 'warn', expired: 'bad', none: 'bad', future: 'frz' }[c.status];
   const txt = c.status === 'active' || c.status === 'expiring' ? `${t.st[c.status]} · ${t.daysLeft(c.days_left)}` : c.status === 'future' ? t.st.future + dmy(c.start_date) : t.st[c.status];
   return `<span class="pill ${cls}">${esc(txt)}</span>`;
@@ -23,7 +24,7 @@ const planNameById = (id) => { const p = S.info?.plans.find(p => p.id === id); r
 const longDate = (d) => `${+d.slice(8, 10)} ${t.months[+d.slice(5, 7) - 1]}`;
 const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const dur = (m) => m == null ? '—' : (m >= 60 ? `${Math.floor(m / 60)} ${t.vis.h} ${String(m % 60).padStart(2, '0')}` : `${m} ${t.vis.mins}`);
-const errMsg = (e) => e.status === 403 ? t.err.forbidden : e.status ? `${t.err.generic}: ${e.code}` : t.err.net;
+const errMsg = (e) => e.status === 403 ? t.err.forbidden : e.status ? (typeof t.err[e.code] === 'string' ? t.err[e.code] : `${t.err.generic}: ${e.code}`) : t.err.net;
 const later = (fn, ms) => { const id = setTimeout(fn, ms); S.timers.push(id); return id; };
 const every = (fn, ms) => { const id = setInterval(fn, ms); S.timers.push(id); return id; };
 function localToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()); }
@@ -402,15 +403,15 @@ async function pageForm(id, main = $('#main')) {
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
           <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
-          <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" placeholder="06x xxx xx xx" value="${esc(c?.phone || '')}"></label>
+          <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="064 123 45 67" value="${esc(c?.phone || '')}"></label>
           <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
-          <label class="fld full"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" value="${esc(c?.address || '')}"></label>
+          <label class="fld full adr"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" autocomplete="off" value="${esc(c?.address || '')}"><div class="sres" id="adr" hidden></div></label>
           <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
           <label class="fld">${t.reg.lang}<select class="inp" name="lang">${[['sr', 'Srpski'], ['ru', 'Русский'], ['en', 'English']].map(([v, n]) => `<option value="${v}" ${(c?.lang || 'sr') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           ${c ? '' : `<label class="fld full"><span>${t.reg.card} <em>${t.reg.opt}</em></span><input class="inp" name="card_no"></label>`}
           <label class="fld full"><span>${t.reg.note} <em>${t.reg.opt}</em></span><textarea class="inp" name="note">${esc(c?.note || '')}</textarea></label>
           <div class="full" style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
-            ${c ? '' : `<label class="chk"><input type="checkbox" name="consent_data">${t.reg.c1}</label>`}
+            ${c ? '' : `<label class="chk" id="cdl"><input type="checkbox" name="consent_data">${t.reg.c1}</label>`}
             <label class="chk"><input type="checkbox" name="consent_bday" ${c ? (c.consent_bday ? 'checked' : '') : 'checked'}>${t.reg.c3}</label>
             ${c ? '' : `<label class="chk"><input type="checkbox" name="give_access" checked>${t.reg.c2}</label>`}
           </div>
@@ -465,12 +466,20 @@ async function pageForm(id, main = $('#main')) {
   }, 300); };
   ['phone', 'first_name', 'last_name'].forEach(n => form[n].addEventListener('input', dupCheck));
   // сохранение
+  form.phone.addEventListener('input', () => { const v = form.phone.value, w = v.replace(/[^\d+\s()-]/g, '').replace(/(?!^)\+/g, ''); if (v !== w) form.phone.value = w; });
+  form.phone.addEventListener('blur', () => { form.phone.value = fmtPhone(form.phone.value); });
+  const clearErr = (el) => { el.classList.remove('err'); const ch = el.closest('.chk'); if (ch) { ch.classList.remove('err'); if (ch.nextElementSibling?.classList.contains('ferr')) ch.nextElementSibling.remove(); } else el.closest('.fld')?.querySelector('.ferr')?.remove(); };
+  $$('.inp, input[type=checkbox]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'input', () => clearErr(i)));
+  addrSuggest(form.address, $('#adr'));
   $('#save').onclick = async () => {
-    const f = form; $$('.inp', f).forEach(i => i.classList.remove('err'));
-    const e = (n, m) => { f[n]?.classList.add('err'); $('#fe').textContent = m; };
-    if (!f.first_name.value.trim()) return e('first_name', t.reg.errFirst);
-    if (f.phone.value.replace(/\D/g, '').length < 6) return e('phone', t.reg.errPhone);
-    if (!c && !f.consent_data.checked) return e('consent_data', t.reg.errConsent);
+    const f = form; $$('.inp, input[type=checkbox]', f).forEach(clearErr); $('#fe').textContent = '';
+    const bad = [];
+    const e = (n, m) => { const el = f[n]; if (!el) return; bad.push(el); const box = el.closest('.chk') || el.closest('.fld'); if (el.type === 'checkbox') box.classList.add('err'); else el.classList.add('err'); box.insertAdjacentHTML(el.type === 'checkbox' ? 'afterend' : 'beforeend', `<small class="ferr">${esc(m)}</small>`); };
+    if (!f.first_name.value.trim()) e('first_name', t.reg.errFirst);
+    if (!phoneValid(f.phone.value)) e('phone', t.reg.errPhone);
+    if (!c && !f.consent_data.checked) e('consent_data', t.reg.errConsent);
+    if (bad.length) { $('#fe').textContent = t.reg.errForm; bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (bad[0].type !== 'checkbox') bad[0].focus({ preventScroll: true }); return; }
+    f.phone.value = fmtPhone(f.phone.value);
     const body = { first_name: f.first_name.value, last_name: f.last_name.value, phone: f.phone.value, birthday: f.birthday.value || null, address: f.address.value, note: f.note.value,
       lang: f.lang.value, consent_bday: f.consent_bday.checked, photo: st.photo || undefined };
     $('#save').disabled = true;
@@ -484,22 +493,77 @@ async function pageForm(id, main = $('#main')) {
     } catch (err) { $('#fe').textContent = errMsg(err); $('#save').disabled = false; }
   };
 }
+const normPhoneJs = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0');
+const phoneValid = (p) => { const n = normPhoneJs(p); return /^0\d{8,9}$/.test(n) || /^\+\d{8,15}$/.test(n); };
+function fmtPhone(p) {
+  const n = normPhoneJs(p);
+  if (/^0\d{9}$/.test(n)) return `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6, 8)} ${n.slice(8)}`;
+  if (/^0\d{8}$/.test(n)) return `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
+  return String(p || '').trim();
+}
+const CYR = { А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Ђ: 'Đ', Е: 'E', Ж: 'Ž', З: 'Z', И: 'I', Ј: 'J', К: 'K', Л: 'L', Љ: 'Lj', М: 'M', Н: 'N', Њ: 'Nj', О: 'O', П: 'P', Р: 'R', С: 'S', Т: 'T', Ћ: 'Ć', У: 'U', Ф: 'F', Х: 'H', Ц: 'C', Ч: 'Č', Џ: 'Dž', Ш: 'Š' };
+const toLat = (s) => String(s || '').replace(/[\u0400-\u04FF]/g, (ch) => { const u = ch.toUpperCase(), r = CYR[u]; if (!r) return ch; return ch === u ? r : r.toLowerCase(); });
+function addrSuggest(inp, box) {
+  if (!inp || !box) return;
+  let tm, items = [], sel = -1, ctl;
+  const draw = () => { box.hidden = !items.length; box.innerHTML = items.map((x, i) => `<a class="${i === sel ? 'on' : ''}" data-i="${i}">${ic('pin')}<span><b>${esc(x.a)}</b><small>${esc(x.b)}</small></span></a>`).join('') + (items.length ? `<div class="sres-f">${t.reg.addrHint}</div>` : ''); $$('a', box).forEach(a => a.onmousedown = (ev) => { ev.preventDefault(); pick(+a.dataset.i); }); };
+  const pick = (i) => { const x = items[i]; if (!x) return; inp.value = x.a + (x.city ? ', ' + x.city : ''); items = []; draw(); inp.dispatchEvent(new Event('change')); };
+  inp.addEventListener('input', () => {
+    clearTimeout(tm); const q = inp.value.trim();
+    if (q.length < 3) { items = []; draw(); return; }
+    tm = setTimeout(async () => {
+      try {
+        ctl?.abort(); ctl = new AbortController();
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&bbox=19.55,45.12,20.05,45.38&layer=street&layer=house`, { signal: ctl.signal }).then(r => r.json());
+        const num = (q.match(/\b(\d+[a-zA-Z]?)\s*$/) || [])[1];
+        const seen = new Set();
+        items = r.features.map(f => f.properties).map(p => {
+          const street = toLat(p.street || p.name || ''), hn = p.housenumber || (num && !p.housenumber ? num : '');
+          const city = toLat(p.city || p.town || p.village || '');
+          return { a: `${street}${hn ? ' ' + hn : ''}`, b: [toLat(p.district || p.locality || ''), city, p.postcode].filter(Boolean).join(' · '), city };
+        }).filter(x => x.a.trim() && !seen.has(x.a + x.city) && seen.add(x.a + x.city)).slice(0, 6);
+        sel = -1; if (document.activeElement === inp) draw();
+      } catch {}
+    }, 300);
+  });
+  inp.addEventListener('keydown', (ev) => {
+    if (box.hidden) return;
+    if (ev.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); draw(); ev.preventDefault(); }
+    else if (ev.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); ev.preventDefault(); }
+    else if (ev.key === 'Enter' && sel >= 0) { pick(sel); ev.preventDefault(); }
+    else if (ev.key === 'Escape') { items = []; draw(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { items = []; draw(); }, 150));
+}
+async function auditWeeks(box, w = 0) {
+  if (!box) return;
+  const r = await api(`/api/admin/audit?week=${w}`).catch(() => null);
+  if (!r || !box.isConnected) return;
+  box.querySelector('.audm')?.remove();
+  const short = (d) => dmy(d).slice(0, 5);
+  box.insertAdjacentHTML('beforeend', `<div class="audwk"><span>${short(r.from)} – ${dmy(r.to)}</span><b>${r.items.length}</b></div>` +
+    (r.items.length ? r.items.map(l => `<div class="tr" style="grid-template-columns:120px 100px 170px minmax(0,1fr);min-height:40px;font-size:13px"><span class="mono muted">${short(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${l.admin_name ? esc(l.admin_name) : `<span class="muted">${L('Клиент', 'Član', 'Member')}</span>`}</b><span>${esc(AUD[lang][l.action] || l.action)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((l.details || '').replace(/ #\d+/, ''))}</span></div>`).join('') : `<div class="audempty">${t.adm.logEmpty}</div>`) +
+    (r.more ? `<button class="audm" type="button">${ic('down')}${t.adm.logMore(short(r.prev.from), dmy(r.prev.to))}</button>` : `<div class="audempty audm">${t.adm.logEnd}</div>`));
+  const m = box.querySelector('button.audm');
+  if (m) m.onclick = () => { m.disabled = true; auditWeeks(box, w + 1); };
+}
 function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
 // ---------- карточка клиента ----------
 const AUD = {
-  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
+  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
     login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
-  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
+  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
     login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
-  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
+  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
     login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
 };
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
   const c = d.client;
   const td = localToday();
-  const mcls = c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
+  const mcls = c.freeze?.active ? 'fz' : c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
+  const canFrz = can('term') && c.end_date && (c.status === 'active' || c.status === 'expiring');
   const total = c.plan?.days || 30;
   const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
   // календарь посещений: 17 недель
@@ -525,7 +589,8 @@ async function pageClient(id, main = $('#main')) {
         <div class="mem ${mcls}"><div class="type">${esc(c.plan ? planNameById(c.plan_id) : t.cc.noMem)}</div>
           <div class="until">${c.end_date ? `${t.cc.until} ${dmy(c.end_date)}` : ''}${c.status === 'expired' ? ' · ' + t.cc.expiredAgo(c.expired_days) : ''}</div>
           ${c.status === 'active' || c.status === 'expiring' ? `<div class="big">${c.days_left}<small>${t.cc.left}</small></div><div class="bar"><i style="width:${pct}%"></i></div>` : ''}
-          <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}</div></div>
+          <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}${canFrz && !c.freeze ? `<button class="b w sm" id="fzb">${ic('snow')}${t.cc.frz}</button>` : ''}</div>
+          ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.cc.pays}</h3></div>
@@ -539,6 +604,8 @@ async function pageClient(id, main = $('#main')) {
   $('#tg') && ($('#tg').onclick = async () => { const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id } }).catch(e => (toast(errMsg(e), 'bad'), null)); if (r?.result === 'denied') toast(`${t.vis.denied}: ${t.vis.reasonExpired}`, 'bad'); reload(); });
   [$('#rn'), $('#rn2')].forEach(b => b && (b.onclick = () => openRenew(c, reload)));
   $('#tm') && ($('#tm').onclick = () => openTerm(c, reload));
+  $('#fzb') && ($('#fzb').onclick = () => openFreeze(c, reload));
+  $('#ufz') && ($('#ufz').onclick = async () => { if (!confirm(t.cc.unfrzQ)) return; try { await api(`/api/admin/clients/${c.id}/unfreeze`, { method: 'POST' }); toast(t.cc.unfrzDone); reload(); } catch (e) { toast(errMsg(e), 'bad'); } });
   $$('[data-del]').forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
 }
 
@@ -557,6 +624,32 @@ function openRenew(c, done) {
   $('#rok', m).onclick = async () => {
     try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} din`); m.close(); done(); }
     catch (e) { toast(errMsg(e), 'bad'); }
+  };
+}
+function openFreeze(c, done) {
+  const td = localToday();
+  const m = modal(`<div class="mh"><div><h2>${t.cc.frzT}</h2><small>${esc(c.name)} · ${t.cc.until} ${dmy(c.end_date)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="muted" style="font-size:13px;line-height:1.45">${t.cc.frzS}</div>
+      <div class="fzq">${[7, 14, 30].map((n, i) => `<button class="b w" data-q="${n}">${t.cc.frzQ[i]}</button>`).join('')}</div>
+      <div class="grid-f"><label class="fld">${t.cc.frzFrom}<input class="inp" id="ff" type="date" min="${td}" max="${c.end_date}" value="${td}"></label>
+        <label class="fld">${t.cc.frzTo}<input class="inp" id="ft" type="date" min="${td}" value="${addDaysLocal(td, 6)}"></label></div>
+      <div class="fzsum" id="fs"></div>
+      <label class="fld">${t.cc.frzReason}<input class="inp" id="fr" maxlength="60" placeholder="${esc(t.cc.frzReasonPh)}"></label>
+      <button class="b k big" id="fok">${ic('snow')}${t.cc.frz}</button></div>`);
+  const f = $('#ff', m), to = $('#ft', m);
+  const days = () => f.value && to.value && to.value >= f.value ? Math.round((Date.parse(to.value) - Date.parse(f.value)) / 864e5) + 1 : 0;
+  const upd = () => {
+    to.min = f.value || td; const n = days();
+    $$('[data-q]', m).forEach(b => b.classList.toggle('on', +b.dataset.q === n));
+    $('#fs', m).innerHTML = n ? t.cc.frzNew(`<b>${dmy(addDaysLocal(c.end_date, n))}</b>`, n) : `<span style="color:#c62828">${t.err.freeze_dates}</span>`;
+    $('#fok', m).disabled = !n || n > 90;
+  };
+  $$('[data-q]', m).forEach(b => b.onclick = () => { to.value = addDaysLocal(f.value || td, +b.dataset.q - 1); upd(); });
+  f.oninput = () => { if (to.value < f.value) to.value = f.value; upd(); }; to.oninput = upd; upd();
+  $('#fok', m).onclick = async () => {
+    $('#fok', m).disabled = true;
+    try { await api(`/api/admin/clients/${c.id}/freeze`, { method: 'POST', body: { from: f.value, to: to.value, reason: $('#fr', m).value } }); toast(t.cc.frzDone); m.close(); done(); }
+    catch (e) { toast(errMsg(e), 'bad'); $('#fok', m).disabled = false; }
   };
 }
 function openTerm(c, done) {
@@ -604,6 +697,7 @@ async function openAccess(c) {
 // ---------- мини-бар ----------
 async function pageBar(main, alive) {
   const cart = new Map();
+  const cal = { month: localToday().slice(0, 7), sel: localToday() };
   let client = null;
   const load = async () => {
     const d = await api('/api/admin/products');
@@ -630,7 +724,9 @@ async function pageBar(main, alive) {
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
               <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
           <div class="cardw tbl"><div class="ch"><h3>${t.bar.recent}</h3></div>${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${dmy(s.created_at.slice(0, 10)).slice(0, 5)} ${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <b>${esc(s.first_name)}</b>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
-        </div></div>`;
+        </div></div>
+      <div class="cardw bcal" id="bcal"></div>`;
+    barCal($('#bcal'), cal);
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
     $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; x.qty++; cart.set(p.id, x); load(); });
     $$('[data-pl]').forEach(b => b.onclick = () => { cart.get(+b.dataset.pl).qty++; load(); });
@@ -658,6 +754,39 @@ async function pageBar(main, alive) {
     });
   };
   await load();
+}
+const LOC = { ru: 'ru-RU', sr: 'sr-Latn-RS', en: 'en-GB' };
+async function barCal(box, cal) {
+  if (!box) return;
+  const [y, m] = cal.month.split('-').map(Number);
+  const [d, day] = await Promise.all([api(`/api/admin/bar/calendar?month=${cal.month}`), api(`/api/admin/bar/day?date=${cal.sel}`)]);
+  if (!box.isConnected) return;
+  const by = Object.fromEntries(d.days.map(x => [x.d, x]));
+  const max = Math.max(1, ...d.days.map(x => x.total));
+  const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const td = localToday(), mName = (i) => new Intl.DateTimeFormat(LOC[lang], { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2020, i, 15)));
+  const years = []; for (let k = 2024; k <= +td.slice(0, 4); k++) years.push(k);
+  const cells = [];
+  for (let k = 0; k < first; k++) cells.push('<i></i>');
+  for (let k = 1; k <= dim; k++) {
+    const ds = `${cal.month}-${String(k).padStart(2, '0')}`, x = by[ds];
+    cells.push(`<button class="dc ${ds === cal.sel ? 'sel' : ''} ${ds === td ? 'td' : ''} ${x ? 'has' : ''}" data-d="${ds}" ${ds > td ? 'disabled' : ''} style="${x ? `--a:${(0.18 + 0.62 * x.total / max).toFixed(2)}` : ''}"><small>${x ? din(x.total) : ''}</small><b>${k}</b></button>`);
+  }
+  const wd = [1, 2, 3, 4, 5, 6, 0].map(i => `<span>${t.days[i]}</span>`).join('');
+  const dayTotal = day.sales.reduce((a, s) => a + s.total, 0);
+  box.innerHTML = `<div class="ch"><div><h3>${t.bar.cal}</h3><small>${t.bar.calS}</small></div>
+    <div class="calnav"><button class="b w sm" id="cpv">‹</button><select class="inp" id="cmo">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${mName(i)}</option>`).join('')}</select><select class="inp" id="cye">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="b w sm" id="cnx" ${cal.month >= td.slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
+    <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
+      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} din</b><small>${t.bar.profit} ${din(d.profit)} din · ${d.n} ${t.bar.checks}</small></div></div>
+    <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} din</span></div>
+      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a href="#/client/${s.client_id}"><b>${esc(s.first_name)} ${esc(s.last_name || '')}</b></a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
+  const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
+  const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 1)); go(x.toISOString().slice(0, 7)); };
+  $('#cpv', box).onclick = () => shift(-1);
+  $('#cnx', box).onclick = () => shift(1);
+  const pick = () => { let mo = `${$('#cye', box).value}-${String($('#cmo', box).value).padStart(2, '0')}`; if (mo > td.slice(0, 7)) mo = td.slice(0, 7); go(mo); };
+  $('#cmo', box).onchange = pick; $('#cye', box).onchange = pick;
+  $$('.dc[data-d]', box).forEach(b => b.onclick = () => { cal.sel = b.dataset.d; barCal(box, cal); });
 }
 function productModal(p, done) {
   const m = modal(`<div class="mh"><div><h2>${p ? esc(p.name) : t.bar.add}</h2></div><button class="x" data-close>${ic('x')}</button></div>
@@ -744,13 +873,14 @@ async function pageAdmins(selId, main = $('#main')) {
           <span class="x"><b>${esc(a.name)}${a.is_owner ? `<span class="own">${t.adm.owner}</span>` : ''}${a.active ? '' : ` <span class="pill bad">${t.adm.disabled}</span>`}</b><small>${esc(a.role || '')} · ${esc(a.username)}</small><small>${a.is_owner ? t.adm.ownerAll : a.perms.map(p => t.adm.P[p]).join(', ') || '—'}</small></span></a>`).join('')}</div>
         <div class="cardw" style="padding:14px 18px;display:flex;gap:12px;align-items:center;font-size:13px;color:var(--lm)">${ic('lock')}<span>${t.adm.pwd}</span></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.adm.log}</h3><small>${t.adm.logS}</small></div>
-          ${d.audit.map(l => `<div class="tr" style="grid-template-columns:120px 100px 170px minmax(0,1fr);min-height:40px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10)).slice(0, 5)} ${hm(l.created_at)}</span><b>${esc(l.admin_name || '')}</b><span>${esc(AUD[lang][l.action] || l.action)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((l.details || '').replace(/ #\d+/, ''))}</span></div>`).join('')}</div>
+          <div id="audw"></div></div>
       </div>
       <div class="cardw" style="position:sticky;top:0"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
         ${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}
         <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #efefea">
           ${!sel.is_owner || S.me.is_owner ? `<button class="b w" id="aed">${ic('edit')}${L('Изменить имя', 'Izmeni ime', 'Edit name')}</button>` : ''}<button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši', 'Delete')}</button>` : ''}</div></div>
     </div>`;
+  auditWeeks($('#audw'));
   $$('[data-pm]').forEach(b => b.onclick = async () => {
     b.classList.toggle('on');
     const perms = $$('[data-pm]').filter(x => x.classList.contains('on')).map(x => x.dataset.pm);

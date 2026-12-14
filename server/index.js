@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openDb, getSetting, setSetting, ALL_PERMS } from './db.js';
 import { makeVapid, sendPush } from './push.js';
-import { nowLocal, today, addDays, daysBetween, weekday, minutesBetween, hashPassword, checkPassword, token, sha, shortCode } from './util.js';
+import { nowLocal, today, addDays, daysBetween, weekday, minutesBetween, hashPassword, checkPassword, token, sha, shortCode, signToken, readToken, derive } from './util.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
@@ -41,7 +41,8 @@ const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); 
 const fmtDin = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' din';
 const clientName = (c) => c ? `${c.first_name}${c.last_name ? ' ' + c.last_name : ''}` : '';
 const shortName = (c) => c ? `${c.first_name}${c.last_name ? ' ' + c.last_name[0] + '.' : ''}` : '';
-const normPhone = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^\+381/, '0').replace(/^381/, '0');
+const normPhone = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0');
+const phoneOk = (p) => { const n = normPhone(p); return /^0\d{8,9}$/.test(n) || /^\+\d{8,15}$/.test(n); };
 
 // Особые дни (праздники, санитарный день, сокращённый день) перекрывают обычный график
 const specialDays = () => getSetting(db, 'special_days') || [];
@@ -56,8 +57,50 @@ function hoursFor(date) {
 }
 const isOpen = (h, now) => !!h && now >= h[0] && now < h[1];
 const secondsBetween = (a, b) => Math.max(0, Math.round((Date.parse(b.replace(' ', 'T') + 'Z') - Date.parse(a.replace(' ', 'T') + 'Z')) / 1000));
+db.exec('CREATE TABLE IF NOT EXISTS freezes (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, by_client INTEGER NOT NULL DEFAULT 0, admin_id INTEGER, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0)');
+const SELF_FREEZE_MAX = 14;
+const freezeOf = (cid, td = today()) => q1('SELECT * FROM freezes WHERE client_id = ? AND cancelled = 0 AND to_date >= ? ORDER BY from_date LIMIT 1', cid, td);
+const freezeDto = (f, td = today()) => f ? { id: f.id, from: f.from_date, to: f.to_date, days: f.days, reason: f.reason, by_client: !!f.by_client, active: f.from_date <= td } : null;
+function selfFreezeUsed(c) {
+  return q1('SELECT COALESCE(SUM(days), 0) n FROM freezes WHERE client_id = ? AND by_client = 1 AND cancelled = 0 AND from_date >= ?', c.id, c.start_date || '0000').n;
+}
+function addFreeze(c, from, to, reason, adminId, byClient) {
+  const td = today();
+  if (!c.end_date || c.end_date < td) fail(400, 'no_membership');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from < td || to < from) fail(400, 'freeze_dates');
+  if (from > c.end_date) fail(400, 'freeze_after_end');
+  if (freezeOf(c.id, td)) fail(400, 'freeze_exists');
+  const days = daysBetween(from, to) + 1;
+  if (days > 90) fail(400, 'freeze_too_long');
+  if (byClient && selfFreezeUsed(c) + days > SELF_FREEZE_MAX) fail(400, 'freeze_limit');
+  const end = addDays(c.end_date, days);
+  tx(() => {
+    run('INSERT INTO freezes(client_id, from_date, to_date, days, reason, by_client, admin_id, created_at) VALUES(?,?,?,?,?,?,?,?)', c.id, from, to, days, String(reason || '').trim().slice(0, 120) || null, byClient ? 1 : 0, adminId || null, nowLocal());
+    run('UPDATE clients SET end_date = ? WHERE id = ?', end, c.id);
+    audit(adminId || null, 'client.freeze', `${clientName(c)} #${c.id} · ${from} → ${to} · ${days} · ${c.end_date} → ${end}${reason ? ' · ' + String(reason).trim().slice(0, 60) : ''}${byClient ? ' · app' : ''}`);
+  });
+  broadcast('freeze', { client_id: c.id, name: shortName(c) });
+}
+function endFreeze(c, adminId, why) {
+  const td = today(), f = freezeOf(c.id, td);
+  if (!f) fail(400, 'no_freeze');
+  const unused = f.from_date > td ? f.days : daysBetween(td, f.to_date) + 1;
+  const end = addDays(c.end_date, -unused);
+  tx(() => {
+    if (f.from_date >= td) run('UPDATE freezes SET cancelled = 1 WHERE id = ?', f.id);
+    else run('UPDATE freezes SET to_date = ?, days = ? WHERE id = ?', addDays(td, -1), f.days - unused, f.id);
+    run('UPDATE clients SET end_date = ? WHERE id = ?', end, c.id);
+    audit(adminId || null, 'client.unfreeze', `${clientName(c)} #${c.id} · −${unused} · ${c.end_date} → ${end}${why ? ' · ' + why : ''}`);
+  });
+  broadcast('freeze', { client_id: c.id, name: shortName(c) });
+}
 function membership(c, td = today()) {
   if (!c.end_date) return { status: 'none', days_left: 0 };
+  const fr = freezeDto(freezeOf(c.id, td), td);
+  const r = membershipBase(c, td);
+  return fr ? { ...r, freeze: fr } : r;
+}
+function membershipBase(c, td) {
   if (c.start_date && c.start_date > td) return { status: 'future', days_left: daysBetween(td, c.end_date) + 1 };
   const left = daysBetween(td, c.end_date) + 1; // включая сегодня
   if (left <= 0) return { status: 'expired', days_left: 0, expired_days: -left + 1 };
@@ -111,15 +154,19 @@ setInterval(autoClose, 60000);
 // ---------- push-уведомления: «абонемент заканчивается через 3 дня» и поздравление с днём рождения ----------
 db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS push_log (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);`);
-for (const col of ['push_expiry', 'push_bday']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
-if (!getSetting(db, 'vapid')) setSetting(db, 'vapid', makeVapid());
-const VAPID = getSetting(db, 'vapid');
+for (const col of ['push_expiry', 'push_bday', 'push_close']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
+const VAPID = makeVapid(derive('vapid'));
 const PUSH_HOUR = '10:00'; // ежедневная рассылка в 10:00 по времени Белграда
 const PUSH_TXT = {
   expiry: {
     sr: (c, d) => ({ title: 'Članarina ističe za 3 dana', body: `${c.first_name}, članarina važi do ${d}. Produžite je na recepciji — vidimo se na treningu!` }),
     ru: (c, d) => ({ title: 'Абонемент заканчивается через 3 дня', body: `${c.first_name}, абонемент действует до ${d}. Продлите его на ресепшене — ждём на тренировке!` }),
     en: (c, d) => ({ title: 'Membership ends in 3 days', body: `${c.first_name}, your membership is valid until ${d}. Renew it at the front desk — see you at training!` }),
+  },
+  close: {
+    sr: (c, d, n) => ({ title: `Teretana se zatvara za ${n} min`, body: `${c.first_name}, imate vremena da se presvučete i istuširate. Ne zaboravite da skenirate izlaz.` }),
+    ru: (c, d, n) => ({ title: `Зал закроется через ${n} мин`, body: `${c.first_name}, успейте переодеться и принять душ. Не забудьте отсканировать выход.` }),
+    en: (c, d, n) => ({ title: `The gym closes in ${n} min`, body: `${c.first_name}, there is time to change and shower. Don't forget to scan out.` }),
   },
   bday: {
     sr: (c) => ({ title: `Srećan rođendan, ${c.first_name}! 🎉`, body: 'Ceo X-GYM tim vam želi zdravlje, snagu i nove lične rekorde.' }),
@@ -128,7 +175,7 @@ const PUSH_TXT = {
   },
 };
 const dm = (d) => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : '';
-function pushText(type, c, lang) { const L = PUSH_TXT[type][lang] ? lang : 'sr'; return { ...PUSH_TXT[type][L](c, dm(c.end_date)), type, url: '/app/' }; }
+function pushText(type, c, lang, n = 30) { const L = PUSH_TXT[type][lang] ? lang : 'sr'; return { ...PUSH_TXT[type][L](c, dm(c.end_date), n), type, url: '/app/' }; }
 async function pushToClient(c, data) {
   let sent = 0;
   for (const sub of qa('SELECT * FROM push_subs WHERE client_id = ?', c.id)) {
@@ -158,18 +205,38 @@ async function pushDaily() {
 }
 setTimeout(pushDaily, 5000);
 setInterval(pushDaily, 60000);
+const CLOSE_WARN = 30;
+async function pushClosing() {
+  const now = nowLocal(), td = today(), h = hoursFor(td);
+  if (!h) return;
+  const left = minutesBetween(now, `${td} ${h[1]}:00`);
+  if (left <= 0 || left > CLOSE_WARN) return;
+  const rows = qa("SELECT c.* FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND substr(v.checkin_at, 1, 10) = ? AND c.push_close = 1", td);
+  for (const c of rows) {
+    const key = `close:${c.id}:${td}`;
+    if (q1('SELECT 1 FROM push_log WHERE key = ?', key)) continue;
+    if (!q1('SELECT 1 FROM push_subs WHERE client_id = ?', c.id)) continue;
+    run('INSERT INTO push_log(key, sent_at) VALUES(?, ?)', key, now);
+    await pushToClient(c, pushText('close', c, c.lang, left));
+  }
+}
+setInterval(pushClosing, 60000);
 
 // ---------- авторизация ----------
 function parseCookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
 }
+for (const [tb, col] of [['admins', 'sess_ver'], ['clients', 'app_gen']]) { try { db.exec(`ALTER TABLE ${tb} ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`); } catch {} }
+db.exec('CREATE TABLE IF NOT EXISTS revoked (hash TEXT PRIMARY KEY, at TEXT NOT NULL)');
+const ADMIN_DAYS = 365;
+const adminCookie = (req, a) => `xg_admin=${signToken({ k: 'a', id: a.id, u: a.username, v: a.sess_ver || 0, at: Date.now() })}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${ADMIN_DAYS * 86400}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
 function adminFromReq(req) {
   const t = parseCookies(req).xg_admin;
-  if (!t) return null;
-  const s = q1('SELECT * FROM sessions WHERE token = ?', sha(t));
-  if (!s || s.expires_at < nowLocal()) return null;
-  const a = q1('SELECT * FROM admins WHERE id = ? AND active = 1', s.admin_id);
-  if (!a) return null;
+  const p = readToken(t);
+  if (!p || p.k !== 'a' || Date.now() - p.at > ADMIN_DAYS * 864e5) return null;
+  if (q1('SELECT 1 FROM revoked WHERE hash = ?', sha(t))) return null;
+  const a = q1('SELECT * FROM admins WHERE id = ? AND active = 1 AND deleted = 0', p.id);
+  if (!a || a.username !== p.u || (a.sess_ver || 0) > p.v) return null;
   a.permList = a.is_owner ? ALL_PERMS : JSON.parse(a.perms);
   return a;
 }
@@ -179,10 +246,15 @@ function clientFromReq(req) {
   const h = req.headers.authorization || '';
   const t = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!t) return null;
-  const d = q1('SELECT * FROM devices WHERE token_hash = ? AND active = 1', sha(t));
-  if (!d) return null;
-  run('UPDATE devices SET last_seen = ? WHERE token_hash = ?', nowLocal(), d.token_hash);
-  return q1('SELECT * FROM clients WHERE id = ?', d.client_id);
+  const p = readToken(t);
+  if (!p || p.k !== 'c') return null;
+  const c = q1('SELECT * FROM clients WHERE id = ?', p.id);
+  if (!c || p.g < (c.app_gen || 0) || q1('SELECT 1 FROM revoked WHERE hash = ?', sha(t))) return null;
+  if (p.g > (c.app_gen || 0)) { run('UPDATE clients SET app_gen = ? WHERE id = ?', p.g, c.id); c.app_gen = p.g; }
+  const th = sha(t);
+  if (q1('SELECT 1 FROM devices WHERE token_hash = ?', th)) run('UPDATE devices SET last_seen = ?, active = 1 WHERE token_hash = ?', nowLocal(), th);
+  else { run('UPDATE devices SET active = 0 WHERE client_id = ?', c.id); run('INSERT INTO devices(token_hash, client_id, created_at, last_seen, user_agent) VALUES(?,?,?,?,?)', th, c.id, nowLocal(), nowLocal(), String(req.headers['user-agent'] || '').slice(0, 200)); }
+  return c;
 }
 const baseUrl = (req) => PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 
@@ -211,6 +283,8 @@ function toggleVisit(client, source, adminId) {
     broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source });
     return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now) };
   }
+  const fz = freezeOf(client.id);
+  if (fz && fz.from_date <= today()) { endFreeze(client, adminId, 'visit'); client = q1('SELECT * FROM clients WHERE id = ?', client.id); }
   const m = membership(client);
   if (m.status === 'expired' || m.status === 'none' || m.status === 'future') {
     const id = run("INSERT INTO visits(client_id, status, checkin_at, checkout_at, source, reason) VALUES(?, 'denied', ?, ?, ?, ?)", client.id, now, now, source, m.status).lastInsertRowid;
@@ -253,8 +327,10 @@ route('POST', '/api/app/activate', ({ body, req }) => {
   if (!a) fail(404, 'code_invalid');
   if (a.used_at) fail(410, 'code_used');
   if (a.expires_at < nowLocal()) fail(410, 'code_expired');
-  const t = token();
+  const gen = (q1('SELECT app_gen FROM clients WHERE id = ?', a.client_id)?.app_gen || 0) + 1;
+  const t = signToken({ k: 'c', id: a.client_id, g: gen, at: Date.now() });
   tx(() => {
+    run('UPDATE clients SET app_gen = ? WHERE id = ?', gen, a.client_id);
     run('UPDATE access_codes SET used_at = ? WHERE code = ?', nowLocal(), code);
     run('UPDATE devices SET active = 0 WHERE client_id = ?', a.client_id); // один аккаунт — один телефон
     run('INSERT INTO devices(token_hash, client_id, created_at, last_seen, user_agent) VALUES(?,?,?,?,?)', sha(t), a.client_id, nowLocal(), nowLocal(), String(req.headers['user-agent'] || '').slice(0, 200));
@@ -288,9 +364,20 @@ C('POST', '/api/app/scan', ({ client, body }) => {
   const r = toggleVisit(client, 'door');
   return { ...r, client: clientDto(client, client.lang) };
 });
+C('GET', '/api/app/freeze', ({ client }) => ({ max: SELF_FREEZE_MAX, used: selfFreezeUsed(client), freeze: freezeDto(freezeOf(client.id)) }));
+C('POST', '/api/app/freeze', ({ client, body }) => {
+  const days = +body.days === 14 ? 14 : 7, td = today();
+  const from = body.from === 'tomorrow' ? addDays(td, 1) : td;
+  addFreeze(client, from, addDays(from, days - 1), ['ill', 'trip', 'other'].includes(body.reason) ? { ill: 'bolest', trip: 'putovanje', other: 'drugo' }[body.reason] : '', null, true);
+  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', client.id), client.lang) };
+});
+C('POST', '/api/app/unfreeze', ({ client }) => {
+  endFreeze(client, null, 'app');
+  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', client.id), client.lang) };
+});
 C('POST', '/api/app/lang', ({ client, body }) => { if (['ru', 'sr', 'en'].includes(body.lang)) run('UPDATE clients SET lang = ? WHERE id = ?', body.lang, client.id); return { ok: true }; });
-C('POST', '/api/app/logout', ({ req }) => { run('UPDATE devices SET active = 0 WHERE token_hash = ?', sha(req.headers.authorization.slice(7))); return { ok: true }; });
-C('GET', '/api/app/push', ({ client }) => ({ key: VAPID.pub, expiry: !!client.push_expiry, bday: !!client.push_bday, devices: q1('SELECT COUNT(*) n FROM push_subs WHERE client_id = ?', client.id).n }));
+C('POST', '/api/app/logout', ({ req, client }) => { const h = sha(req.headers.authorization.slice(7)); run('UPDATE devices SET active = 0 WHERE token_hash = ?', h); run('INSERT OR IGNORE INTO revoked(hash, at) VALUES(?, ?)', h, nowLocal()); run('DELETE FROM push_subs WHERE client_id = ?', client.id); return { ok: true }; });
+C('GET', '/api/app/push', ({ client }) => ({ key: VAPID.pub, expiry: !!client.push_expiry, bday: !!client.push_bday, close: !!client.push_close, devices: q1('SELECT COUNT(*) n FROM push_subs WHERE client_id = ?', client.id).n }));
 C('POST', '/api/app/push/subscribe', ({ client, body }) => {
   const s = body.sub || {};
   if (!/^https:\/\//.test(String(s.endpoint || '')) || !s.keys?.p256dh || !s.keys?.auth) fail(400, 'bad_subscription');
@@ -300,7 +387,7 @@ C('POST', '/api/app/push/subscribe', ({ client, body }) => {
 });
 C('POST', '/api/app/push/unsubscribe', ({ client, body }) => { run('DELETE FROM push_subs WHERE client_id = ? AND endpoint = ?', client.id, String(body.endpoint || '')); return { ok: true }; });
 C('POST', '/api/app/push/prefs', ({ client, body }) => {
-  run('UPDATE clients SET push_expiry = ?, push_bday = ? WHERE id = ?', body.expiry ? 1 : 0, body.bday ? 1 : 0, client.id);
+  run('UPDATE clients SET push_expiry = ?, push_bday = ?, push_close = ? WHERE id = ?', body.expiry ? 1 : 0, body.bday ? 1 : 0, body.close === false ? 0 : 1, client.id);
   return { ok: true };
 });
 C('POST', '/api/app/push/test', async ({ client, query }) => {
@@ -308,7 +395,7 @@ C('POST', '/api/app/push/test', async ({ client, query }) => {
   const c = type === 'expiry' ? { ...client, end_date: client.end_date || addDays(today(), 3) } : client;
   return { sent: await pushToClient(client, pushText(type, c, query.lang || client.lang)) };
 });
-const body_type = (q) => (q.type === 'bday' ? 'bday' : 'expiry');
+const body_type = (q) => (['bday', 'close'].includes(q.type) ? q.type : 'expiry');
 C('GET', '/api/app/photo', ({ client }) => ({ __file: path.join(PHOTOS, client.id + '.jpg') }));
 
 // ===== Программа администратора =====
@@ -322,13 +409,11 @@ route('POST', '/api/admin/login', ({ body, req }) => {
   const a = q1('SELECT * FROM admins WHERE username = ? AND active = 1', String(body.username || '').trim().toLowerCase());
   if (!a || !checkPassword(String(body.password || ''), a.pass_salt, a.pass_hash)) { f.push(now); loginFails.set(ip, f); console.log(`[login] неверно: логин «${String(body.username || '').slice(0, 30)}»${a ? '' : ' (нет такого)'}, длина пароля ${String(body.password || '').length}, попытка ${f.length}/10 · ${ip}`); fail(401, 'bad_login'); }
   loginFails.delete(ip); console.log(`[login] вход: ${a.username}`);
-  const t = token();
-  run('INSERT INTO sessions(token, admin_id, expires_at) VALUES(?,?,?)', sha(t), a.id, addDays(today(), 14) + ' 23:59:59');
   audit(a.id, 'login', a.name);
-  return { __cookie: `xg_admin=${t}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${14 * 86400}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`, ok: true };
+  return { __cookie: adminCookie(req, a), ok: true };
 });
 A('POST', '/api/admin/logout', null, ({ req, admin }) => {
-  run('DELETE FROM sessions WHERE token = ?', sha(parseCookies(req).xg_admin));
+  run('INSERT OR IGNORE INTO revoked(hash, at) VALUES(?, ?)', sha(parseCookies(req).xg_admin || ''), nowLocal());
   audit(admin.id, 'logout', admin.name);
   return { __cookie: 'xg_admin=; HttpOnly; Path=/; Max-Age=0', ok: true };
 });
@@ -464,7 +549,7 @@ function validateClient(b) {
   const first = String(b.first_name || '').trim();
   const phone = String(b.phone || '').trim();
   if (!first) fail(400, 'first_name_required');
-  if (normPhone(phone).length < 6) fail(400, 'phone_required');
+  if (!phoneOk(phone)) fail(400, 'phone_invalid');
   const bday = b.birthday && /^\d{4}-\d{2}-\d{2}$/.test(b.birthday) ? b.birthday : null;
   return { first, last: String(b.last_name || '').trim() || null, phone, bday, address: String(b.address || '').trim() || null, note: String(b.note || '').trim() || null };
 }
@@ -524,6 +609,18 @@ A('POST', '/api/admin/clients/:id/term', 'term', ({ params, body, admin }) => {
   audit(admin.id, 'client.term', `${clientName(c)} #${c.id} · ${diff >= 0 ? '+' : ''}${diff} · ${c.end_date} → ${end} · ${reason}`);
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
 });
+A('POST', '/api/admin/clients/:id/freeze', 'term', ({ params, body, admin }) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
+  if (!c) fail(404, 'not_found');
+  addFreeze(c, String(body.from || ''), String(body.to || ''), body.reason, admin.id, false);
+  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
+});
+A('POST', '/api/admin/clients/:id/unfreeze', 'term', ({ params, admin }) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
+  if (!c) fail(404, 'not_found');
+  endFreeze(c, admin.id);
+  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
+});
 A('POST', '/api/admin/clients/:id/access', 'clients', ({ params, admin, req }) => {
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
@@ -561,6 +658,18 @@ A('GET', '/api/admin/products', null, ({ admin }) => {
     recent: qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC LIMIT 12"),
     month: q1("SELECT COALESCE(SUM(i.qty * i.price), 0) revenue, COALESCE(SUM(i.qty * (i.price - i.cost)), 0) profit FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE substr(s.created_at, 1, 7) = ?", td.slice(0, 7)),
   };
+});
+const barRead = (admin) => { if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden'); };
+A('GET', '/api/admin/bar/calendar', null, ({ admin, query }) => {
+  barRead(admin);
+  const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
+  const days = qa("SELECT substr(s.created_at, 1, 10) d, COUNT(DISTINCT s.id) n, SUM(i.qty * i.price) total, SUM(i.qty * (i.price - i.cost)) profit FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE substr(s.created_at, 1, 7) = ? GROUP BY d", month);
+  return { month, days, total: days.reduce((a, x) => a + x.total, 0), profit: days.reduce((a, x) => a + x.profit, 0), n: days.reduce((a, x) => a + x.n, 0) };
+});
+A('GET', '/api/admin/bar/day', null, ({ admin, query }) => {
+  barRead(admin);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : today();
+  return { date, sales: qa("SELECT s.id, s.created_at, s.total, s.method, a.name admin_name, c.id client_id, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", date) };
 });
 A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   const items = (body.items || []).map(x => ({ p: q1('SELECT * FROM products WHERE id = ? AND active = 1', +x.id), qty: Math.max(1, Math.round(+x.qty || 1)) })).filter(x => x.p);
@@ -686,8 +795,21 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
 A('GET', '/api/admin/admins', 'admins', () => ({
   perms: ALL_PERMS,
   admins: qa('SELECT id, username, name, role, is_owner, perms, active, created_at FROM admins WHERE deleted = 0 ORDER BY is_owner DESC, id').map(a => ({ ...a, perms: a.is_owner ? ALL_PERMS : JSON.parse(a.perms), is_owner: !!a.is_owner, active: !!a.active })),
-  audit: qa('SELECT au.*, a.name admin_name FROM audit au LEFT JOIN admins a ON a.id = au.admin_id ORDER BY au.id DESC LIMIT 60'),
 }));
+const AUDIT_DAYS = 92;
+const pruneAudit = () => run('DELETE FROM audit WHERE created_at < ?', addDays(today(), -AUDIT_DAYS));
+pruneAudit();
+setInterval(pruneAudit, 3600e3);
+A('GET', '/api/admin/audit', 'admins', ({ query }) => {
+  const w = Math.max(0, Math.min(20, +query.week || 0)), td = today();
+  const mon = addDays(td, -((weekday(td) + 6) % 7) - 7 * w), sun = addDays(mon, 6), limit = addDays(td, -AUDIT_DAYS);
+  return {
+    week: w, from: mon, to: sun,
+    items: qa('SELECT au.*, a.name admin_name FROM audit au LEFT JOIN admins a ON a.id = au.admin_id WHERE au.created_at >= ? AND au.created_at < ? ORDER BY au.id DESC', mon, addDays(sun, 1)),
+    more: mon > limit && !!q1('SELECT 1 FROM audit WHERE created_at < ? LIMIT 1', mon),
+    prev: { from: addDays(mon, -7), to: addDays(mon, -1) },
+  };
+});
 A('POST', '/api/admin/admins', 'admins', ({ body, admin }) => {
   const username = String(body.username || '').trim().toLowerCase();
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail(400, 'username_invalid');
@@ -708,7 +830,7 @@ A('PUT', '/api/admin/admins/:id', 'admins', ({ params, body, admin }) => {
   const perms = body.perms ? body.perms.filter(p => ALL_PERMS.includes(p)) : JSON.parse(a.perms);
   run('UPDATE admins SET name = ?, role = ?, perms = ?, active = ? WHERE id = ?', String(body.name ?? a.name).trim().slice(0, 60), String(body.role ?? a.role).trim().slice(0, 60), JSON.stringify(perms), body.active === undefined ? a.active : (body.active ? 1 : 0), a.id);
   if (body.password) { if (String(body.password).length < 6) fail(400, 'password_short'); const h = hashPassword(String(body.password)); run('UPDATE admins SET pass_hash = ?, pass_salt = ? WHERE id = ?', h.hash, h.salt, a.id); }
-  if (body.active === false) run('DELETE FROM sessions WHERE admin_id = ?', a.id);
+  if (body.active === false) run('UPDATE admins SET sess_ver = sess_ver + 1 WHERE id = ?', a.id);
   audit(admin.id, 'admin.update', `${a.name}${body.perms ? ' · prava' : ''}${body.password ? ' · lozinka' : ''}${body.active === false ? ' · isključen' : ''}`);
   return { ok: true };
 });
@@ -721,7 +843,7 @@ A('DELETE', '/api/admin/admins/:id', 'admins', ({ params, admin }) => {
   if (a.is_owner || a.id === admin.id) fail(400, 'owner_locked');
   tx(() => {
     run("UPDATE admins SET deleted = 1, active = 0, username = ? WHERE id = ?", `${a.username}#del${a.id}`, a.id);
-    run('DELETE FROM sessions WHERE admin_id = ?', a.id);
+    run('UPDATE admins SET sess_ver = sess_ver + 1 WHERE id = ?', a.id);
     audit(admin.id, 'admin.delete', a.name);
   });
   return { ok: true };

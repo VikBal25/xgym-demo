@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS audit (
 
 export function openDb(file, { reset = false } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (reset && fs.existsSync(file)) fs.rmSync(file);
+  if (reset) for (const f of [file, file + '-wal', file + '-shm']) if (fs.existsSync(f)) fs.rmSync(f);
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);

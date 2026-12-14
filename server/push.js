@@ -9,7 +9,13 @@ const fromB64u = (s) => Buffer.from(String(s), 'base64url');
 const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
 
 /** Ключи VAPID: создаются один раз и хранятся в настройках базы. */
-export function makeVapid() {
+export function makeVapid(seed) {
+  if (seed) {
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(seed);
+    const p = ecdh.getPublicKey();
+    return { pub: b64u(p), priv: { kty: 'EC', crv: 'P-256', d: b64u(ecdh.getPrivateKey()), x: b64u(p.subarray(1, 33)), y: b64u(p.subarray(33, 65)) } };
+  }
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const jwk = publicKey.export({ format: 'jwk' });
   const pub = b64u(Buffer.concat([Buffer.from([4]), fromB64u(jwk.x), fromB64u(jwk.y)]));
