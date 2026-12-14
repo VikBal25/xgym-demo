@@ -184,12 +184,13 @@ async function home() {
       <div class="type">${esc(c.plan?.name || t.noMem)}</div>
       <div class="until">${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}</div>
       ${ok ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
-    ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ok && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}${t.frzBtn}</button>` : ''}
+    ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
     ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
     ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
-    <button class="bigbtn ${c.in_gym ? 'out' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
+    <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
     <div class="row2"><div class="box"><div class="k">${t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
     ${!standalone ? `<div class="install">${ic('phone')}<span>${t.install}${isIos ? `<br><b>${t.iosInstall}</b>` : ''}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
+    ${!fz && ok && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}<span>${t.frzBtn}</span></button>` : ''}
     <div class="sec-h"><h3>${t.last}</h3><a href="#history">${t.all} →</a></div>
     <div class="vl">${d.last.length ? d.last.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
   </div>${tabbar()}`;
@@ -366,7 +367,7 @@ async function scanner(mode) {
   stopScan();
   const el = document.createElement('div');
   el.className = 'scan';
-  el.innerHTML = `<video playsinline muted></video><div class="shade"></div><div class="frame"><i></i><i></i><i></i><i></i><i class="line"></i></div>
+  el.innerHTML = `<video playsinline webkit-playsinline muted autoplay disablepictureinpicture disableremoteplayback></video><div class="shade"></div><div class="frame"><i></i><i></i><i></i><i></i><i class="line"></i></div>
     <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small></div><button class="x" aria-label="close">${ic('x')}</button>`;
   document.body.appendChild(el);
   $('.x', el).onclick = stopScan;
@@ -391,6 +392,7 @@ async function scanner(mode) {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
   } catch { return fallback(); }
   const v = $('video', el);
+  v.muted = true; v.playsInline = true; v.controls = false; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
   v.srcObject = stream;
   await v.play().catch(() => {});
   const cnv = document.createElement('canvas');

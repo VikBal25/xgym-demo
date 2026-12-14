@@ -56,6 +56,24 @@ const MOON = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.
 const admTheme = () => { try { return localStorage.xg_admin_theme || 'light'; } catch { return 'light'; } };
 const applyAdmTheme = () => { document.documentElement.dataset.theme = admTheme(); const b = document.getElementById('athm'); if (b) b.innerHTML = admTheme() === 'dark' ? SUN : MOON; };
 applyAdmTheme();
+const FS_IN = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const FS_OUT = '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const ZOOMS = ['auto', 80, 90, 100, 110, 125];
+const zoomPref = () => { try { const v = localStorage.xg_admin_zoom; return v && v !== 'auto' ? +v : 'auto'; } catch { return 'auto'; } };
+function autoZoom() { const w = innerWidth, h = innerHeight; return Math.max(0.72, Math.min(1.3, Math.min(w / 1440, h / 820))); }
+function applyZoom() {
+  const p = zoomPref(), z = p === 'auto' ? autoZoom() : p / 100;
+  document.documentElement.style.setProperty('--z', z.toFixed(3));
+  const b = document.getElementById('azm'); if (b) b.textContent = `${Math.round(z * 100)}%`;
+}
+applyZoom();
+addEventListener('resize', () => { if (zoomPref() === 'auto') applyZoom(); });
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function toggleFs() {
+  if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  else (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)?.call(document.documentElement);
+}
+document.addEventListener('fullscreenchange', () => { const b = document.getElementById('afs'); if (b) b.innerHTML = fsOn() ? FS_OUT : FS_IN; applyZoom(); });
 const navOk = (perm) => !perm || perm.split('|').some(can);
 function shell() {
   root.innerHTML = `
@@ -66,6 +84,8 @@ function shell() {
     <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
     <span class="clk" id="clk"></span>
     <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    <div class="zmw"><button class="athm zm" id="azm" title="${L('Масштаб программы', 'Veličina prikaza', 'Display scale')}"></button><div class="zmm" id="zmm" hidden>${ZOOMS.map(z => `<button data-z="${z}">${z === 'auto' ? L('Авто', 'Auto', 'Auto') : z + '%'}</button>`).join('')}</div></div>
+    <button class="athm" id="afs" title="${L('Полный экран', 'Ceo ekran', 'Full screen')}">${fsOn() ? FS_OUT : FS_IN}</button>
     <button class="athm" id="athm" title="${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}">${admTheme() === 'dark' ? SUN : MOON}</button>
     <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
   </header>
@@ -76,6 +96,13 @@ function shell() {
   </div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
   $('#athm').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); };
+  $('#afs').onclick = toggleFs;
+  applyZoom();
+  const zmm = $('#zmm');
+  const zdraw = () => { const p = zoomPref(); $$('[data-z]', zmm).forEach(b => b.classList.toggle('on', String(p) === b.dataset.z)); };
+  $('#azm').onclick = (e) => { e.stopPropagation(); zmm.hidden = !zmm.hidden; zdraw(); };
+  $$('[data-z]', zmm).forEach(b => b.onclick = () => { try { localStorage.xg_admin_zoom = b.dataset.z; } catch {} applyZoom(); zdraw(); zmm.hidden = true; });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.zmw')) zmm.hidden = true; });
   $('#logout').onclick = async () => { await api('/api/admin/logout', { method: 'POST' }).catch(() => {}); S.es?.close(); S.me = null; location.hash = '#/'; boot(); };
   const tick = () => { const d = new Date(); const td = localToday(); $('#clk') && ($('#clk').innerHTML = `<small>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)}</small>${localNow()}`); };
   tick(); setInterval(tick, 15000);
@@ -284,6 +311,7 @@ async function pageDoor(main, alive) {
   document.body.appendChild(el);
   const cleanup = () => el.remove();
   window.addEventListener('hashchange', cleanup, { once: true });
+  if (print) { el.className = 'doorpr'; return doorPrint(el, alive, cleanup); }
   const draw = async () => {
     const d = await api('/api/admin/door');
     if (!alive()) return cleanup();
@@ -300,6 +328,39 @@ async function pageDoor(main, alive) {
   };
   main.innerHTML = '';
   await draw();
+}
+
+const DP = {
+  sr: { t: 'Skenirajte u aplikaciji', s: 'Prvo skeniranje — ulaz, drugo — izlaz', st: ['Otvorite aplikaciju X-GYM', 'Pritisnite „Skeniraj QR“', 'Usmerite kameru na ovaj kod'], f: 'Nemate aplikaciju? Pitajte na recepciji.', n: 'Srpski' },
+  ru: { t: 'Отсканируйте в приложении', s: 'Первый скан — вход, второй — выход', st: ['Откройте приложение X-GYM', 'Нажмите «Сканировать QR»', 'Наведите камеру на этот код'], f: 'Нет приложения? Спросите на ресепшене.', n: 'Русский' },
+  en: { t: 'Scan in the app', s: 'First scan — check-in, second — check-out', st: ['Open the X-GYM app', 'Tap “Scan QR”', 'Point the camera at this code'], f: 'No app? Ask at reception.', n: 'English' },
+};
+async function doorPrint(el, alive, cleanup) {
+  const d = await api('/api/admin/door');
+  if (!alive()) return cleanup();
+  let mode = (() => { try { return localStorage.xg_door_print || 'all'; } catch { return 'all'; } })();
+  const logo = `<span class="dplogo"><img src="/shared/xgym-emblem-black.svg" alt=""><b>GYM</b></span>`;
+  const draw = () => {
+    const main = mode === 'all' ? 'sr' : mode, rest = mode === 'all' ? ['ru', 'en'] : [];
+    const L1 = DP[main];
+    const steps = [0, 1, 2].map(i => `<div class="dpst"><span class="dpn">${i + 1}</span><div><b>${esc(L1.st[i])}</b>${rest.map(l => `<small>${esc(DP[l].st[i])}</small>`).join('')}</div></div>`).join('');
+    el.innerHTML = `<div class="dpbar"><a class="b w sm" href="#/visits">${ic('x')}</a>
+        <div class="segl">${[['all', 'SR · RU · EN'], ['sr', 'SR'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button data-pm="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <button class="b k" id="dpgo">${ic('down')}${L('Печать / PDF', 'Štampa / PDF', 'Print / PDF')}</button>
+        <span class="dphint">${L('A4 · белый фон · код не меняется', 'A4 · bela pozadina · kod se ne menja', 'A4 · white background · the code never changes')}</span></div>
+      <div class="dppage">
+        <div class="dphead">${logo}<span>Novi Sad · Tozin sokak 8</span></div>
+        <div class="dpmain"><h1>${esc(L1.t)}</h1><p class="dpsub">${esc(L1.s)}</p>
+          ${rest.map(l => `<p class="dpalt"><b>${esc(DP[l].t)}</b> · ${esc(DP[l].s)}</p>`).join('')}</div>
+        <div class="dpqr"><i></i><i></i><i></i><i></i>${qrSvg(d.static_url, { margin: 1 })}</div>
+        <div class="dpio"><span><b>1×</b> ${mode === 'all' ? 'ULAZ · ВХОД · IN' : { sr: 'ULAZ', ru: 'ВХОД', en: 'IN' }[main]}</span><span><b>2×</b> ${mode === 'all' ? 'IZLAZ · ВЫХОД · OUT' : { sr: 'IZLAZ', ru: 'ВЫХОД', en: 'OUT' }[main]}</span></div>
+        <div class="dpsteps">${steps}</div>
+        <div class="dpfoot">${[main, ...rest].map(l => esc(DP[l].f)).join(' · ')}</div>
+      </div>`;
+    $$('[data-pm]', el).forEach(b => b.onclick = () => { mode = b.dataset.pm; try { localStorage.xg_door_print = mode; } catch {} draw(); });
+    $('#dpgo', el).onclick = () => window.print();
+  };
+  draw();
 }
 
 // ---------- клиенты ----------
@@ -552,11 +613,11 @@ function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate
 // ---------- карточка клиента ----------
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
-    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
+    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
-    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
+    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
   en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
-    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
+    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
 };
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
@@ -709,16 +770,16 @@ async function pageBar(main, alive) {
         <div class="kpi"><div class="k">${t.bar.month}</div><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="d">${t.bar.profit} ${din(d.month.profit)} din</div></div></div>
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
-          ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod" data-p="${p.id}">${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
+          ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
           <div class="cardw tbl"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
-            <div class="tr th" style="grid-template-columns:minmax(0,1fr) 90px 90px 90px 90px 170px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
-            ${d.products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 90px 90px 90px 90px 170px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
+            <div class="tr th" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
+            ${d.products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
-              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
+              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:16px;position:sticky;top:0">
           ${can('bar_sell') ? `<div class="cardw cart"><div class="ch"><h3>${t.bar.cart}</h3>${cart.size ? `<button class="b w sm" id="clr">${ic('x', 'ic tiny')}</button>` : ''}</div>
-            ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}">+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
+            ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}" ${x.qty >= x.p.stock ? `disabled title="${esc(t.bar.maxQ(x.p.stock))}"` : ''}>+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
             <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
@@ -728,13 +789,13 @@ async function pageBar(main, alive) {
       <div class="cardw bcal" id="bcal"></div>`;
     barCal($('#bcal'), cal);
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
-    $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; x.qty++; cart.set(p.id, x); load(); });
-    $$('[data-pl]').forEach(b => b.onclick = () => { cart.get(+b.dataset.pl).qty++; load(); });
+    $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; x.p = p; cart.set(p.id, x); load(); });
+    $$('[data-pl]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.pl); const p = prods[x.p.id] || x.p; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; load(); });
     $$('[data-m]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.m); if (--x.qty <= 0) cart.delete(x.p.id); load(); });
     $('#clr') && ($('#clr').onclick = () => { cart.clear(); client = null; load(); });
     $('#sell') && ($('#sell').onclick = async () => {
       try { const r = await api('/api/admin/sales', { method: 'POST', body: { items: [...cart.values()].map(x => ({ id: x.p.id, qty: x.qty })), client_id: client?.id } }); toast(t.bar.sold(din(r.total))); cart.clear(); client = null; load(); }
-      catch (e) { toast(errMsg(e), 'bad'); }
+      catch (e) { toast(e.code === 'out_of_stock' && e.data?.product ? `${e.data.product}: ${t.bar.maxQ(e.data.stock)}` : errMsg(e), 'bad'); load(); }
     });
     // клиент для чека
     const bc = $('#bc');
@@ -746,11 +807,23 @@ async function pageBar(main, alive) {
     }, 150); }; }
     $('#np') && ($('#np').onclick = () => productModal(null, load));
     $$('[data-ed]').forEach(b => b.onclick = () => productModal(prods[b.dataset.ed], load));
+    $$('[data-ct]').forEach(b => b.onclick = () => {
+      const p = prods[b.dataset.ct];
+      const m = modal(`<div class="mh"><div><h2>${t.bar.countT}</h2><small>${esc(p.name)} · ${t.bar.left}: ${p.stock}</small></div><button class="x" data-close>${ic('x')}</button></div>
+        <div class="mb"><div class="muted" style="font-size:13px">${t.bar.countS}</div><label class="fld">${t.bar.countL}<input class="inp" id="cq" type="number" min="0" step="1" inputmode="numeric" value="${Math.max(0, p.stock)}"></label>
+          <label class="fld">${t.bar.countNote}<input class="inp" id="cn" maxlength="60" placeholder="${esc(t.bar.countPh)}"></label><button class="b k big" id="cok">${ic('check')}${t.bar.save}</button></div>`);
+      const q = $('#cq', m); q.select();
+      $('#cok', m).onclick = async () => {
+        const v = q.value.trim();
+        if (!/^\d+$/.test(v)) { q.classList.add('err'); q.focus(); return; }
+        try { await api(`/api/admin/products/${p.id}/stock`, { method: 'POST', body: { set: +v, note: $('#cn', m).value } }); m.close(); load(); } catch (e) { toast(errMsg(e), 'bad'); }
+      };
+    });
     $$('[data-rc]').forEach(b => b.onclick = () => {
       const p = prods[b.dataset.rc];
       const m = modal(`<div class="mh"><div><h2>${t.bar.recvT}</h2><small>${esc(p.name)} · ${t.bar.left}: ${p.stock}</small></div><button class="x" data-close>${ic('x')}</button></div>
-        <div class="mb"><label class="fld">${t.bar.qty}<input class="inp" id="rq" type="number" value="24"></label><button class="b k big" id="rok">${ic('check')}${t.bar.save}</button></div>`);
-      $('#rok', m).onclick = async () => { await api(`/api/admin/products/${p.id}/stock`, { method: 'POST', body: { qty: +$('#rq', m).value } }).catch(e => toast(errMsg(e), 'bad')); m.close(); load(); };
+        <div class="mb"><label class="fld">${t.bar.qty}<input class="inp" id="rq" type="number" min="1" step="1" value="24"></label><button class="b k big" id="rok">${ic('check')}${t.bar.save}</button></div>`);
+      $('#rok', m).onclick = async () => { const v = Math.round(+$('#rq', m).value); if (!(v > 0)) { $('#rq', m).classList.add('err'); return; } await api(`/api/admin/products/${p.id}/stock`, { method: 'POST', body: { qty: v } }).catch(e => toast(errMsg(e), 'bad')); m.close(); load(); };
     });
   };
   await load();
@@ -867,7 +940,7 @@ async function pageAdmins(selId, main = $('#main')) {
   const d = await api('/api/admin/admins');
   const sel = d.admins.find(a => a.id === selId) || d.admins.find(a => !a.is_owner) || d.admins[0];
   main.innerHTML = `<div class="ph1"><h1><small>${t.adm.sub}</small>${t.adm.title}</h1><div class="acts"><button class="b k" id="na">${ic('add')}${t.adm.add}</button></div></div>
-    <div class="g12" style="grid-template-columns:minmax(0,1fr) 500px">
+    <div class="g12 admg">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
         <div class="cardw adl">${d.admins.map(a => `<a href="#/admins/${a.id}" class="${a.id === sel.id ? 'on' : ''}"><span class="av ${a.is_owner ? 'k' : a.id === sel.id ? 'l' : ''}" style="width:46px;height:46px;font-size:16px">${esc(initials(a.name))}</span>
           <span class="x"><b>${esc(a.name)}${a.is_owner ? `<span class="own">${t.adm.owner}</span>` : ''}${a.active ? '' : ` <span class="pill bad">${t.adm.disabled}</span>`}</b><small>${esc(a.role || '')} · ${esc(a.username)}</small><small>${a.is_owner ? t.adm.ownerAll : a.perms.map(p => t.adm.P[p]).join(', ') || '—'}</small></span></a>`).join('')}</div>
@@ -875,8 +948,8 @@ async function pageAdmins(selId, main = $('#main')) {
         <div class="cardw tbl"><div class="ch"><h3>${t.adm.log}</h3><small>${t.adm.logS}</small></div>
           <div id="audw"></div></div>
       </div>
-      <div class="cardw" style="position:sticky;top:0"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
-        ${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}
+      <div class="cardw pcard"><div class="ch" style="align-items:flex-start"><div><h3>${t.adm.perms(esc(sel.name))}</h3><small>${sel.is_owner ? t.adm.ownerAll : t.adm.permsS}</small></div></div>
+        <div class="pgrid">${d.perms.map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${sel.perms.includes(p) ? 'on' : ''}" data-pm="${p}" ${sel.is_owner ? 'disabled' : ''}></button></div>`).join('')}</div>
         <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #efefea">
           ${!sel.is_owner || S.me.is_owner ? `<button class="b w" id="aed">${ic('edit')}${L('Изменить имя', 'Izmeni ime', 'Edit name')}</button>` : ''}<button class="b w" id="pw">${ic('lock')}${t.adm.setPass}</button>${sel.is_owner ? '' : `<button class="b ${sel.active ? 'r' : 'k'}" id="ao">${sel.active ? t.adm.off : t.adm.on}</button>`}${S.me.is_owner && !sel.is_owner && sel.id !== S.me.id ? `<button class="b r" id="adel">${ic('trash')}${L('Удалить', 'Obriši', 'Delete')}</button>` : ''}</div></div>
     </div>`;

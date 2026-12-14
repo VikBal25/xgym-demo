@@ -55,7 +55,7 @@ export const hm = (ts) => ts ? ts.slice(11, 16) : '—';
 export const dur = (min, h = 'ч', m = 'мин') => min == null ? '—' : (min >= 60 ? `${Math.floor(min / 60)} ${h} ${String(min % 60).padStart(2, '0')} ${m}` : `${min} ${m}`);
 export const dmy = (d) => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '—';
 
-export class ApiError extends Error { constructor(status, data) { super(data?.message || data?.error || 'error'); this.status = status; this.code = data?.error; } }
+export class ApiError extends Error { constructor(status, data) { super(data?.message || data?.error || 'error'); this.status = status; this.code = data?.error; this.data = data?.data; } }
 export async function api(path, { method = 'GET', body, token } = {}) {
   const headers = { 'X-Requested-With': 'xgym' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';

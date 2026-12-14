@@ -30,8 +30,8 @@ fs.mkdirSync(PHOTOS, { recursive: true });
 if (process.argv.includes('--reset')) for (const f of fs.readdirSync(PHOTOS)) fs.rmSync(path.join(PHOTOS, f));
 
 // ---------- помощники ----------
-class HttpError extends Error { constructor(status, code, msg) { super(msg || code); this.status = status; this.code = code; } }
-const fail = (status, code, msg) => { throw new HttpError(status, code, msg); };
+class HttpError extends Error { constructor(status, code, msg, data) { super(msg || code); this.status = status; this.code = code; this.data = data; } }
+const fail = (status, code, msg, data) => { throw new HttpError(status, code, msg, data); };
 const q1 = (sql, ...a) => db.prepare(sql).get(...a);
 const qa = (sql, ...a) => db.prepare(sql).all(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
@@ -119,7 +119,7 @@ setInterval(() => { for (const res of listeners) res.write(': ping\n\n'); }, 250
 // ---------- QR-код двери ----------
 // Статический код (распечатка у двери) и сменяющийся (планшет у двери, новый каждые N секунд).
 const secret = () => getSetting(db, 'secret');
-const hmac = (s) => crypto.createHmac('sha256', secret()).update(s).digest('base64url').slice(0, 16);
+const hmac = (s) => crypto.createHmac('sha256', derive('door')).update(s).digest('base64url').slice(0, 16);
 const staticDoorKey = () => 'S' + hmac('door-static');
 function rotatingDoorKey(offset = 0) {
   const sec = getSetting(db, 'door').rotate_sec || 30;
@@ -674,12 +674,15 @@ A('GET', '/api/admin/bar/day', null, ({ admin, query }) => {
 A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   const items = (body.items || []).map(x => ({ p: q1('SELECT * FROM products WHERE id = ? AND active = 1', +x.id), qty: Math.max(1, Math.round(+x.qty || 1)) })).filter(x => x.p);
   if (!items.length) fail(400, 'empty');
+  const need = new Map();
+  for (const x of items) need.set(x.p.id, (need.get(x.p.id) || 0) + x.qty);
+  for (const [pid, n] of need) { const p = q1('SELECT name, stock FROM products WHERE id = ?', pid); if (n > p.stock) fail(400, 'out_of_stock', null, { product: p.name, stock: Math.max(0, p.stock) }); }
   const total = items.reduce((s, x) => s + x.qty * x.p.price, 0);
   const id = tx(() => {
     const id = run('INSERT INTO sales(created_at, admin_id, client_id, total, method) VALUES(?,?,?,?,?)', nowLocal(), admin.id, body.client_id || null, total, body.method === 'card' ? 'card' : 'cash').lastInsertRowid;
     for (const x of items) {
       run('INSERT INTO sale_items(sale_id, product_id, qty, price, cost) VALUES(?,?,?,?,?)', id, x.p.id, x.qty, x.p.price, x.p.cost);
-      run('UPDATE products SET stock = stock - ? WHERE id = ?', x.qty, x.p.id);
+      if (run('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?', x.qty, x.p.id, x.qty).changes !== 1) fail(400, 'out_of_stock', null, { product: x.p.name, stock: 0 });
     }
     return id;
   });
@@ -708,8 +711,20 @@ A('DELETE', '/api/admin/products/:id', 'bar_manage', ({ params, admin }) => {
 });
 A('POST', '/api/admin/products/:id/stock', 'bar_manage', ({ params, body, admin }) => {
   const p = q1('SELECT * FROM products WHERE id = ?', +params.id);
+  if (!p) fail(400, 'invalid');
+  if (body.set !== undefined && body.set !== null && body.set !== '') {
+    const to = Math.round(+body.set);
+    if (!Number.isFinite(to) || to < 0 || to > 100000) fail(400, 'stock_invalid');
+    const diff = to - p.stock;
+    if (!diff) return { ok: true, stock: to };
+    run('UPDATE products SET stock = ? WHERE id = ?', to, p.id);
+    run('INSERT INTO stock_moves(product_id, qty, created_at, admin_id, note) VALUES(?,?,?,?,?)', p.id, diff, nowLocal(), admin.id, String(body.note || 'count').slice(0, 80));
+    audit(admin.id, 'bar.count', `${p.name} · ${p.stock} → ${to}${body.note ? ' · ' + String(body.note).slice(0, 60) : ''}`);
+    return { ok: true, stock: to };
+  }
   const qty = Math.round(+body.qty || 0);
-  if (!p || !qty) fail(400, 'invalid');
+  if (!qty || qty > 100000) fail(400, 'invalid');
+  if (p.stock + qty < 0) fail(400, 'stock_invalid');
   run('UPDATE products SET stock = stock + ? WHERE id = ?', qty, p.id);
   run('INSERT INTO stock_moves(product_id, qty, created_at, admin_id, note) VALUES(?,?,?,?,?)', p.id, qty, nowLocal(), admin.id, body.note || null);
   audit(admin.id, 'bar.stock', `${p.name} · ${qty > 0 ? '+' : ''}${qty}`);
@@ -976,7 +991,7 @@ const server = http.createServer(async (req, res) => {
     const status = e.status || 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: e.code || 'server_error', message: e.message }));
+    res.end(JSON.stringify({ error: e.code || 'server_error', message: e.message, ...(e.data ? { data: e.data } : {}) }));
   }
 });
 
