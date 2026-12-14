@@ -506,3 +506,31 @@ button.audm:hover{background:#f6f8e6}button.audm .ic{width:16px;height:16px}
 @media (max-width:1050px){.tb .live{font-size:0;gap:0}.tb .srch kbd{display:none}}
 @media print{#root{zoom:1;height:auto}}
 .zmm[hidden]{display:none}
+.ippage .dpmain{margin-top:7mm}
+.ippage .dpmain h1{font-size:30pt}
+.iprow{display:flex;gap:8mm;align-items:center;justify-content:center;width:100%;margin-top:7mm}
+.ipq{display:flex;flex-direction:column;align-items:center;gap:3mm}
+.ipq .dpqr{width:82mm;height:82mm;margin:0;padding:5mm}
+.ipq .dpqr i{width:12mm;height:12mm;border-width:1.3mm}
+.ipql{display:flex;align-items:center;gap:1.5mm;font-size:9pt;font-weight:600;color:#333;text-align:center;max-width:82mm}.ipql .ic{width:4mm;height:4mm;flex:none}
+.ipph{display:flex;gap:5mm}
+.ipph figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:2mm}
+.ipf{width:38mm;height:82mm;border:1.2mm solid #111;border-radius:6mm;overflow:hidden;background:#fff}
+.ipf img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.ipph figcaption{font:600 10pt var(--head);text-transform:uppercase;letter-spacing:.04em;color:#333}
+.ipsteps{display:grid;grid-template-columns:1fr 1fr;gap:4mm;width:100%;margin-top:auto}
+.ipsteps .dpst{padding:3mm}
+.ipsteps .dpst b{font-size:10pt}.ipsteps .dpst small{font-size:8pt}
+.ippage .iprow{margin-top:5mm}
+.ippage .ipq .dpqr{width:70mm;height:70mm}
+.ippage .ipf{width:33mm;height:70mm}
+.ippage .ipql{max-width:70mm}
+.tr.zero{background:#fff1f0;box-shadow:inset 3px 0 0 var(--red)}
+.tr.zero b{color:#b42318}
+:root[data-theme=dark] .tr.zero{background:rgba(255,59,48,.1)}
+:root[data-theme=dark] .tr.zero b{color:#ff8a80}
+a.clink{font-weight:700;color:inherit;text-decoration:underline;text-decoration-color:rgba(0,0,0,.25);text-underline-offset:2px}
+a.clink:hover{text-decoration-color:currentColor;color:#3f5200}
+:root[data-theme=dark] a.clink{text-decoration-color:rgba(255,255,255,.3)}:root[data-theme=dark] a.clink:hover{color:var(--lime)}
+.rail .ver{font:600 10px var(--body);color:#6b6b72;letter-spacing:.02em;margin-top:6px;cursor:default}
+:root:not([data-theme=dark]) .rail .ver{color:#9a9a94}

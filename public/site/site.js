@@ -222,7 +222,20 @@ function render() {
   document.documentElement.lang = lang;
   $('#site').innerHTML = isGallery ? gallery() : home();
   fitSlogan();
+  stick(true);
 }
+function stick(fresh) {
+  const h = $('.hdr'); if (!h) return;
+  if (fresh) { h.dataset.solid = h.classList.contains('solid') ? '1' : ''; h.dataset.ph = String(h.offsetHeight); }
+  const on = innerWidth > 760 && scrollY > 90;
+  if (on === h.classList.contains('stuck')) return;
+  h.classList.toggle('stuck', on);
+  if (!h.dataset.solid) h.classList.toggle('solid', on);
+  if (h.dataset.solid) document.body.style.paddingTop = on ? h.dataset.ph + 'px' : '';
+  $('.lsel.open')?.classList.remove('open');
+}
+addEventListener('scroll', () => stick(), { passive: true });
+addEventListener('resize', () => stick());
 // слоган всегда в ширину экрана: уменьшаем шрифт, пока самое длинное слово не поместится
 function fitSlogan() {
   const h = $('.hero h1.slogan2'); if (!h) return;

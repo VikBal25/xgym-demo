@@ -1,5 +1,6 @@
 // Программа администратора X-GYM (работает в браузере на компьютере ресепшена).
 import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO } from '/shared/ui.js';
+import { VERSION } from '/shared/version.js';
 import { T } from './i18n.js';
 import { PRESETS, ICONS } from '/shared/special.js';
 
@@ -91,7 +92,7 @@ function shell() {
   </header>
   <div class="body">
     <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
-      <span class="gap"></span>${can('settings') ? `<a href="#/settings" data-r="settings">${ic('gear')}<span class="tip">${esc(t.nav.settings)}</span></a>` : ''}</nav>
+      <span class="gap"></span>${can('settings') ? `<a href="#/settings" data-r="settings">${ic('gear')}<span class="tip">${esc(t.nav.settings)}</span></a>` : ''}<span class="ver" title="${L('Версия программы', 'Verzija programa', 'Program version')} · ${VERSION.date}">v${VERSION.admin}</span></nav>
     <main class="main" id="main"></main>
   </div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
@@ -238,7 +239,7 @@ async function pageVisits(main, alive) {
         <div class="cardw tbl"><div class="ch"><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><div id="ing"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
-        <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a></div></div></div>
+        <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
         ${can('payments') ? `<div class="cardw" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.vis.guest}</h3>
           <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
         <div class="cardw"><div class="ch"><h3>${t.vis.feed}</h3></div><div id="feed"></div></div>
@@ -311,6 +312,7 @@ async function pageDoor(main, alive) {
   document.body.appendChild(el);
   const cleanup = () => el.remove();
   window.addEventListener('hashchange', cleanup, { once: true });
+  if (location.hash.includes('install')) { el.className = 'doorpr'; return installPrint(el, alive, cleanup); }
   if (print) { el.className = 'doorpr'; return doorPrint(el, alive, cleanup); }
   const draw = async () => {
     const d = await api('/api/admin/door');
@@ -335,6 +337,45 @@ const DP = {
   ru: { t: 'Отсканируйте в приложении', s: 'Первый скан — вход, второй — выход', st: ['Откройте приложение X-GYM', 'Нажмите «Сканировать QR»', 'Наведите камеру на этот код'], f: 'Нет приложения? Спросите на ресепшене.', n: 'Русский' },
   en: { t: 'Scan in the app', s: 'First scan — check-in, second — check-out', st: ['Open the X-GYM app', 'Tap “Scan QR”', 'Point the camera at this code'], f: 'No app? Ask at reception.', n: 'English' },
 };
+const IP = {
+  sr: { t: 'Instalirajte aplikaciju X-GYM', s: 'Članska kartica u telefonu — besplatno, bez SMS-a i lozinki', q: 'Skenirajte kamerom telefona',
+    st: ['Skenirajte ovaj QR kamerom telefona', 'Dodajte na početni ekran. iPhone: Podeli → „Dodaj na početni ekran“. Android: „Instaliraj“', 'Na recepciji vas upisujemo — skenirajte QR sa ekrana administratora', 'Gotovo! Ulaz i izlaz — QR kodom na vratima'],
+    ph: ['Prijava', 'Vaša kartica'], f: 'Pitanja? Obratite se recepciji.' },
+  ru: { t: 'Установите приложение X-GYM', s: 'Клубная карта в телефоне — бесплатно, без SMS и паролей', q: 'Наведите камеру телефона',
+    st: ['Отсканируйте этот QR камерой телефона', 'Добавьте на главный экран. iPhone: «Поделиться» → «На экран „Домой“». Android: «Установить»', 'На ресепшене вас заведут в базу — отсканируйте QR с экрана администратора', 'Готово! Вход и выход — по QR-коду на двери'],
+    ph: ['Вход', 'Ваша карта'], f: 'Вопросы? Обратитесь на ресепшен.' },
+  en: { t: 'Install the X-GYM app', s: 'Your membership card on your phone — free, no SMS or passwords', q: 'Point your phone camera',
+    st: ['Scan this QR with your phone camera', 'Add it to your home screen. iPhone: Share → “Add to Home Screen”. Android: “Install”', 'At reception we register you — scan the QR on the administrator’s screen', 'Done! Check in and out with the QR code at the door'],
+    ph: ['Sign in', 'Your card'], f: 'Questions? Ask at reception.' },
+};
+async function installPrint(el, alive, cleanup) {
+  if (!alive()) return cleanup();
+  let mode = (() => { try { return localStorage.xg_inst_print || 'all'; } catch { return 'all'; } })();
+  const url = `${location.origin}/app/`;
+  const logo = `<span class="dplogo"><img src="/shared/xgym-emblem-black.svg" alt=""><b>GYM</b></span>`;
+  const draw = () => {
+    const main = mode === 'all' ? 'sr' : mode, rest = mode === 'all' ? ['ru', 'en'] : [];
+    const L1 = IP[main];
+    el.innerHTML = `<div class="dpbar"><a class="b w sm" href="#/visits">${ic('x')}</a>
+        <div class="segl">${[['all', 'SR · RU · EN'], ['sr', 'SR'], ['ru', 'RU'], ['en', 'EN']].map(([k, n]) => `<button data-pm="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <button class="b k" id="dpgo">${ic('down')}${L('Печать / PDF', 'Štampa / PDF', 'Print / PDF')}</button>
+        <span class="dphint">${L('A4 · белый фон · QR ведёт на установку приложения', 'A4 · bela pozadina · QR vodi na instalaciju aplikacije', 'A4 · white background · the QR opens the app install page')}</span></div>
+      <div class="dppage ippage">
+        <div class="dphead">${logo}<span>Novi Sad · Tozin sokak 8</span></div>
+        <div class="dpmain"><h1>${esc(L1.t)}</h1><p class="dpsub">${esc(L1.s)}</p>
+          ${rest.map(l => `<p class="dpalt"><b>${esc(IP[l].t)}</b> · ${esc(IP[l].s)}</p>`).join('')}</div>
+        <div class="iprow">
+          <div class="ipq"><div class="dpqr"><i></i><i></i><i></i><i></i>${qrSvg(url, { margin: 1 })}</div><span class="ipql">${ic('phone')}${[main, ...rest].map(l => esc(IP[l].q)).join(' · ')}</span></div>
+          <div class="ipph">${['login', 'home'].map((k, i) => `<figure><div class="ipf"><img src="/shared/img/scr-${k}-${main}.jpg" alt=""></div><figcaption>${esc(L1.ph[i])}</figcaption></figure>`).join('')}</div>
+        </div>
+        <div class="ipsteps">${[0, 1, 2, 3].map(i => `<div class="dpst"><span class="dpn">${i + 1}</span><div><b>${esc(L1.st[i])}</b>${rest.map(l => `<small>${esc(IP[l].st[i])}</small>`).join('')}</div></div>`).join('')}</div>
+        <div class="dpfoot">${[main, ...rest].map(l => esc(IP[l].f)).join(' · ')}</div>
+      </div>`;
+    $$('[data-pm]', el).forEach(b => b.onclick = () => { mode = b.dataset.pm; try { localStorage.xg_inst_print = mode; } catch {} draw(); });
+    $('#dpgo', el).onclick = () => window.print();
+  };
+  draw();
+}
 async function doorPrint(el, alive, cleanup) {
   const d = await api('/api/admin/door');
   if (!alive()) return cleanup();
@@ -773,7 +814,7 @@ async function pageBar(main, alive) {
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
           <div class="cardw tbl"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
             <div class="tr th" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
-            ${d.products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
+            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
               <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
         </div>
@@ -784,7 +825,7 @@ async function pageBar(main, alive) {
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
               <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${t.bar.recent}</h3></div>${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${dmy(s.created_at.slice(0, 10)).slice(0, 5)} ${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <b>${esc(s.first_name)}</b>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
+          <div class="cardw tbl"><div class="ch"><h3>${t.bar.recent}</h3></div>${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${dmy(s.created_at.slice(0, 10)).slice(0, 5)} ${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
         </div></div>
       <div class="cardw bcal" id="bcal"></div>`;
     barCal($('#bcal'), cal);
@@ -852,7 +893,7 @@ async function barCal(box, cal) {
     <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
       <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} din</b><small>${t.bar.profit} ${din(d.profit)} din · ${d.n} ${t.bar.checks}</small></div></div>
     <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} din</span></div>
-      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a href="#/client/${s.client_id}"><b>${esc(s.first_name)} ${esc(s.last_name || '')}</b></a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
+      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
   const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
   const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 1)); go(x.toISOString().slice(0, 7)); };
   $('#cpv', box).onclick = () => shift(-1);
