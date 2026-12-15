@@ -315,3 +315,4 @@ body{background:var(--d0);color:var(--fg)}
   :root[data-theme=light] .hdr.stuck .lsw{background:rgba(255,255,255,.75);border-color:rgba(17,17,17,.1);box-shadow:0 4px 14px rgba(17,17,17,.08)}
 }
 .hdr .lcur{border:1px solid rgba(255,255,255,.28)}
+@media (min-width:1101px){.hero-x{top:112px;transform:none;height:min(calc(100% - 150px),720px)}}
