@@ -507,7 +507,7 @@ A('GET', '/api/admin/clients/:id', null, ({ params, admin }) => {
     client: clientDto(c),
     payments: can(admin, 'stats') ? qa('SELECT p.*, pl.name_sr, pl.name_ru, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id) : null,
     visits: qa("SELECT * FROM visits WHERE client_id = ? ORDER BY checkin_at DESC LIMIT 40", c.id),
-    visit_days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", c.id, addDays(today(), -120)).map(r => r.d),
+    visit_days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", c.id, addDays(today(), -125)).map(r => r.d),
     stats: { visits: st.n, avg_minutes: st.n ? Math.round(st.mins / st.n) : 0, month },
     device: q1('SELECT created_at, last_seen, user_agent FROM devices WHERE client_id = ? AND active = 1', c.id) || null,
     log: qa("SELECT au.*, a.name admin_name FROM audit au LEFT JOIN admins a ON a.id = au.admin_id WHERE details LIKE ? ORDER BY au.id DESC LIMIT 60", `%#${c.id}%`).filter(l => can(admin, 'stats') || !/^payment\./.test(l.action))
@@ -792,6 +792,7 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
     default: fail(404, 'not_found');
   }
   audit(admin.id, 'export', name);
+  if (query.fmt === 'json') return { name, rows };
   return { __download: { name: params.what === 'bar' ? `x-gym_${name}_${from}_${to}.csv` : `x-gym_${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: csv(rows) } };
 });
 

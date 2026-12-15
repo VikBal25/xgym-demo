@@ -433,7 +433,8 @@ async function pageClients(main, alive) {
   let filter = params.get('f') || 'all', q = '';
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') && can('export') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    ${can('export') ? `<div class="ctools">${can('clients') ? `<button class="b w sm" id="imp">${ic('up')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<a class="b w sm" href="/api/admin/export/clients" title="${esc(L('Вся база клиентов в Excel', 'Cela baza članova u Excel', 'Whole member list to Excel'))}">${ic('down')}${L('Экспорт в Excel', 'Izvoz u Excel', 'Export to Excel')}</a></div>` : ''}
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
@@ -686,10 +687,23 @@ async function pageClient(id, main = $('#main')) {
   const canFrz = can('term') && c.end_date && (c.status === 'active' || c.status === 'expiring');
   const total = c.plan?.days || 30;
   const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
-  const start = addDaysLocal(td, -(7 * 16 + ((new Date(td + 'T12:00:00Z').getUTCDay() + 6) % 7)));
   const vd = new Set(d.visit_days);
-  let cal = '';
-  for (let i = 0; i < 7 * 17; i++) { const col = Math.floor(i / 7), row = i % 7; const day = addDaysLocal(start, col * 7 + row); cal += `<i style="grid-column:${col + 1};grid-row:${row + 1}" class="${day > td ? 'f' : vd.has(day) ? 'v' : ''} ${day === td ? 't' : ''}" title="${dmy(day)}"></i>`; }
+  const mName = (y, m) => new Intl.DateTimeFormat(LOC[lang], { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)));
+  const wdh = [1, 2, 3, 4, 5, 6, 0].map(i => `<span>${t.days[i]}</span>`).join('');
+  const months = [3, 2, 1, 0].map(k => { const x = new Date(Date.UTC(+td.slice(0, 4), +td.slice(5, 7) - 1 - k, 1)); return [x.getUTCFullYear(), x.getUTCMonth() + 1]; });
+  let vTotal = 0;
+  const cal = months.map(([y, m]) => {
+    const mo = `${y}-${String(m).padStart(2, '0')}`, first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    let n = 0, cells = '';
+    for (let k = 0; k < first; k++) cells += '<i class="e"></i>';
+    for (let k = 1; k <= dim; k++) { const ds = `${mo}-${String(k).padStart(2, '0')}`, v = vd.has(ds); if (v) n++; cells += `<i class="${ds > td ? 'f' : v ? 'v' : ''} ${ds === td ? 't' : ''}" title="${dmy(ds)}${v ? ' · ' + t.cc.vWas : ''}">${k}</i>`; }
+    vTotal += n;
+    return `<div class="vm"><div class="vmh"><b>${mName(y, m)}</b><span class="${n ? 'on' : ''}">${n}</span></div><div class="vmw">${wdh}</div><div class="vmd">${cells}</div></div>`;
+  }).join('');
+  const lastV = d.visit_days.length ? d.visit_days.slice().sort().pop() : null;
+  const from0 = `${months[0][0]}-${String(months[0][1]).padStart(2, '0')}-01`, since = c.created_at ? c.created_at.slice(0, 10) : from0;
+  const weeks = Math.max(1, (new Date(td + 'T12:00:00Z') - new Date((since > from0 ? since : from0) + 'T12:00:00Z')) / 6048e5);
+  const vSum = `<div class="vsum"><span><small>${t.cc.vTot}</small><b>${vTotal}</b></span><span><small>${t.cc.vWeek}</small><b>${(vTotal / weeks).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span><span><small>${t.cc.vLast}</small><b>${lastV ? dmy(lastV) : '—'}</b></span><span class="vlg"><i class="v"></i>${t.cc.vWas}<i class="t"></i>${t.cc.vToday}</span></div>`;
   main.innerHTML = `<div class="ph1"><h1><small><a href="#/clients">${t.cc.crumb}</a> › ${esc(c.name)}</small>${esc(c.name)}</h1>
     <div class="acts">${can('clients') ? `<a class="b w" href="#/client/${c.id}/edit">${ic('edit')}${t.cc.edit}</a><button class="b w" id="acc">${ic('qr')}${t.cc.access}</button>` : ''}
       ${can('checkin') ? `<button class="b ${c.in_gym ? 'w' : 'k'}" id="tg">${ic(c.in_gym ? 'logout' : 'login')}${c.in_gym ? t.cc.checkout : t.cc.checkin}</button>` : ''}
@@ -711,7 +725,7 @@ async function pageClient(id, main = $('#main')) {
           <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}${canFrz && !c.freeze ? `<button class="b w sm" id="fzb">${ic('snow')}${t.cc.frz}</button>` : ''}</div>
           ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
-        <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
+        <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3></div>${vSum}<div class="vcal">${cal}</div></div>
         ${d.payments ? `<div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
           ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
             d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
@@ -820,7 +834,7 @@ async function pageBar(main, alive) {
     const d = await api('/api/admin/products');
     if (!alive()) return;
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
-    const stkCols = `minmax(0,1fr) 110px 90px ${can('bar_manage') ? '250px' : '0px'}`;
+    const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
       <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b xl" id="bpdf" title="${esc(t.bar.pdfT)}">${ic('down')}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp"><div class="kpi bk"><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div><div class="v">${din(d.today.s)}<small>din</small></div></div>
@@ -828,11 +842,11 @@ async function pageBar(main, alive) {
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
-          <div class="cardw tbl stk"><div class="ch"><h3>${t.bar.stock}</h3></div>
-            <div class="tr th" style="grid-template-columns:${stkCols}"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.left}</span><span></span></div>
+          <div class="cardw tbl stk ${can('bar_manage') ? '' : 'nom'}"><div class="ch"><h3>${t.bar.stock}</h3></div>
+            <div class="tr th" style="grid-template-columns:${stkCols}"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.left}</span>${can('bar_manage') ? '<span></span>' : ''}</div>
             ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} din</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
-              <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
+              ${can('bar_manage') ? `<span class="acts" style="justify-content:flex-end"><button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button></span>` : ''}</div>`).join('')}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:16px;position:sticky;top:0">
           ${can('bar_sell') ? `<div class="cardw cart"><div class="ch"><h3>${t.bar.cart}</h3>${cart.size ? `<button class="b w sm" id="clr">${ic('x', 'ic tiny')}</button>` : ''}</div>
@@ -1069,6 +1083,36 @@ async function pageStats(main, alive) {
   exportPeriod();
 }
 
+async function exportPdf(k, title, f, to) {
+  let r;
+  try { r = await api(`/api/admin/export/${k}?from=${f}&to=${to}&fmt=json`); } catch (e) { toast(errMsg(e), 'bad'); return; }
+  const rows = r.rows.filter(x => x.length && x.some(v => v !== '' && v != null));
+  const hi = rows.findIndex(x => x.length > 1);
+  const head = rows[hi] || [], body = rows.slice(hi + 1);
+  const foot = body.length && /^(Ukupno|Итого|Total)$/.test(String(body[body.length - 1][0])) ? body.pop() : null;
+  const per = k === 'clients' ? dmy(localToday()) : f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
+  const wide = head.length > 7;
+  const now = new Date(), stamp = `${dmy(localToday())} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const num = (v) => typeof v === 'number' || /^-?\d[\d\s]*$/.test(String(v ?? ''));
+  const cell = (v) => { if (typeof v === 'number') return v >= 1000 ? din(v) : String(v); const s = v == null ? '' : String(v); return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(s) ? dmy(s.slice(0, 10)) + (s.length > 10 ? ' ' + s.slice(11, 16) : '') : esc(s); };
+  const css = `@page{size:A4 ${wide ? 'landscape' : 'portrait'};margin:12mm}*{box-sizing:border-box;margin:0;padding:0}body{font:${wide ? 9.5 : 10.5}px/1.35 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#111}
+    .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #111;padding-bottom:3mm;margin-bottom:4mm}h1{font-size:22px;line-height:1;text-transform:uppercase}
+    .dt{text-align:right}.dt b{display:block;font-size:15px}.dt small{color:#666;font-size:11px}
+    table{width:100%;border-collapse:collapse}th{text-align:left;font-size:8.5px;text-transform:uppercase;letter-spacing:.04em;color:#666;border-bottom:1.5px solid #111;padding:1.3mm 1.6mm;white-space:nowrap}
+    td{padding:1.2mm 1.6mm;border-bottom:1px solid #e6e6e6;vertical-align:top}tbody tr:nth-child(even) td{background:#fafaf8}.r{text-align:right;white-space:nowrap}
+    tfoot td{font-weight:800;border-top:1.5px solid #111;border-bottom:0}thead{display:table-header-group}tr{page-break-inside:avoid}.ft{font-size:8.5px;color:#999;text-align:right;margin-top:2mm}`;
+  const rc = head.map((_, i) => body.length && body.every(x => x[i] === '' || x[i] == null || num(x[i])));
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · ${per}</title><style>${css}</style></head><body>
+    <div class="hd"><h1>${esc(title)}</h1><div class="dt"><b>${per}</b><small>${body.length} ${t.stt.rowsN}</small></div></div>
+    <table><thead><tr>${head.map((h, i) => `<th class="${rc[i] ? 'r' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${body.map(x => `<tr>${head.map((_, i) => `<td class="${rc[i] ? 'r' : ''}">${cell(x[i])}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">—</td></tr>`}</tbody>
+    ${foot ? `<tfoot><tr>${head.map((_, i) => `<td class="${rc[i] ? 'r' : ''}">${cell(foot[i])}</td>`).join('')}</tr></tfoot>` : ''}</table><div class="ft">${stamp}</div></body></html>`;
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 150);
+}
 function exportPeriod() {
   if (!$('#xp')) return;
   const td = localToday();
@@ -1083,7 +1127,8 @@ function exportPeriod() {
   };
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => `<a href="/api/admin/export/${k}${k === 'clients' ? '' : `?from=${f}&to=${to}`}">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span>${ic('arrow')}</a>`).join('');
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span><a class="b xl sm" href="/api/admin/export/${k}${qs}">Excel</a><button class="b w sm" data-xpdf="${k}" data-n="${esc(n)}">PDF</button></div>`; }).join('');
+    $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
   ['#xf', '#xt'].forEach(id => $(id).onchange = () => { $$('#xp button').forEach(b => b.classList.toggle('on', b.dataset.xp === 'c')); draw(); });
