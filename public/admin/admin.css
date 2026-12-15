@@ -565,7 +565,7 @@ html.w1280 .admg>div:first-child{display:contents!important}html.w1280 .admg>div
 .xpr{display:flex;flex-wrap:wrap;gap:8px}
 .xpr .b.on{background:#111;color:#fff;border-color:#111}
 .xv{display:flex;flex-direction:column;gap:12px;min-height:80px}
-.xsum{display:grid;grid-template-columns:1.4fr 1.2fr .8fr .8fr;gap:10px}
+.xsum{display:grid;grid-template-columns:1.4fr 1.2fr 1fr;gap:10px}
 .xsum>div{border:1px solid var(--ll);border-radius:14px;padding:10px 14px;min-width:0}
 .xsum small{display:block;font-size:12px;color:var(--lm)}
 .xsum b{font:600 20px/1.2 var(--head);white-space:nowrap}

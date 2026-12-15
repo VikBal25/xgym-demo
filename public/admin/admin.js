@@ -938,7 +938,7 @@ function barReport() {
       const r = await api(`/api/admin/report/bar?from=${f}&to=${to}`);
       if (my !== seq || !box.isConnected) return;
       const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-      box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.checksT}</small><b>${r.n}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
+      box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
         ${r.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${r.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>
         <details class="xd"><summary>${t.bar.allSales} (${r.sales.length})</summary>${r.sales.map(x => `<div class="xr xs"><span class="mono muted">${f === to ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</span><span>${esc(x.items || '')}<small>${x.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(x.admin_name || '')}</small></span><b class="mono">${din(x.total)}</b></div>`).join('')}</details>` : `<div class="empty">${t.bar.noSales}</div>`}`;
     } catch (e) { if (my === seq) box.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
@@ -946,13 +946,47 @@ function barReport() {
   $$('[data-xp]', m).forEach(b => b.onclick = () => { const x = P[+b.dataset.xp]; $('#xf', m).value = x[1]; $('#xt', m).value = x[2]; $$('[data-xp]', m).forEach(o => o.classList.toggle('on', o === b)); show(); });
   ['#xf', '#xt'].forEach(sel => $(sel, m).onchange = () => { $$('[data-xp]', m).forEach(o => o.classList.remove('on')); show(); });
   $('#xok', m).onclick = () => { const [f, to] = rng(); location.href = `/api/admin/export/bar?from=${f}&to=${to}`; };
-  $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdf(f, to); };
+  $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdfFull(f, to); };
   show();
 }
 async function barPdf(f, to) {
   let r;
   try { r = await api(`/api/admin/report/bar?from=${f}&to=${to}`); } catch (e) { toast(errMsg(e), 'bad'); return; }
-  const P = t.bar.P, per = r.from === r.to ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`;
+  const P = t.bar.P, one = r.from === r.to, per = one ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`;
+  const now = new Date(), stamp = `${dmy(localToday())} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const day = one ? new Intl.DateTimeFormat(LOC[lang], { weekday: 'long', timeZone: 'UTC' }).format(new Date(r.from + 'T12:00:00Z')) : '';
+  const css = `@page{size:A4;margin:14mm}*{box-sizing:border-box;margin:0;padding:0}body{font:11.5px/1.4 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#111}
+    .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #111;padding-bottom:4mm}
+    h1{font-size:24px;line-height:1;text-transform:uppercase;letter-spacing:.01em}.dt{text-align:right}.dt b{display:block;font-size:18px}.dt small{color:#666;font-size:12px}
+    .meta{display:grid;grid-template-columns:repeat(2,1fr);border-bottom:1px solid #ccc}.meta div{padding:2.5mm 0}.meta div+div{padding-left:4mm;border-left:1px solid #e3e3e3}
+    small.l{display:block;font-size:9.5px;color:#777;text-transform:uppercase;letter-spacing:.07em;margin-bottom:.5mm}.meta b{font-size:12.5px}
+    .tot{display:grid;grid-template-columns:1fr 1fr;gap:3mm;margin:4mm 0 5mm}.tot div{border:1.5px solid #111;border-radius:2.5mm;padding:2.5mm 4mm;display:flex;justify-content:space-between;align-items:baseline}
+    .tot div:first-child{background:#111;color:#fff}.tot div:first-child small.l{color:#bbb}.tot b{font-size:19px}
+    h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 1.5mm}
+    table{width:100%;border-collapse:collapse;margin-bottom:5mm}th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:#666;border-bottom:1.5px solid #111;padding:1.4mm 2mm}
+    td{padding:1.4mm 2mm;border-bottom:1px solid #e6e6e6;vertical-align:top}tbody tr:nth-child(even) td{background:#fafaf8}
+    .r{text-align:right;white-space:nowrap}tfoot td{font-weight:800;border-top:1.5px solid #111;border-bottom:0;background:none}.mut{color:#777}.low{color:#c62828;font-weight:700}
+    .ft{font-size:9px;color:#999;text-align:right;margin-top:2mm}`;
+  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} din</td><td class="r ${x.stock <= x.min_stock ? 'low' : ''}">${x.active ? x.stock : '—'}</td></tr>`).join('');
+  const sales = r.sales.map(x => `<tr><td class="mut">${one ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} din</td></tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${P.title} · ${per}</title><style>${css}</style></head><body>
+    <div class="hd"><h1>${P.title}</h1><div class="dt"><b>${per}</b>${day ? `<small>${day}</small>` : ''}</div></div>
+    <div class="meta"><div><small class="l">${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small class="l">${P.made}</small><b>${stamp}</b></div></div>
+    <div class="tot"><div><small class="l">${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small class="l">${t.bar.pcs}</small><b>${r.qty}</b></div></div>
+    <h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.pcs}</th><th class="r">${t.bar.sumT}</th><th class="r">${P.stock}</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
+      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} din</td><td></td></tr></tfoot></table>
+    ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th style="width:${one ? 16 : 26}mm">${P.time}</th><th>${t.bar.name}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
+    <div class="ft">${stamp}</div></body></html>`;
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 150);
+}
+async function barPdfFull(f, to) {
+  let r;
+  try { r = await api(`/api/admin/report/bar?from=${f}&to=${to}`); } catch (e) { toast(errMsg(e), 'bad'); return; }
+  const P = t.bar.PF, per = r.from === r.to ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`;
   const now = new Date(), stamp = `${dmy(localToday())} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const day = r.from === r.to ? new Intl.DateTimeFormat(LOC[lang], { weekday: 'long', timeZone: 'UTC' }).format(new Date(r.from + 'T12:00:00Z')) : '';
   const css = `@page{size:A4;margin:16mm}*{box-sizing:border-box;margin:0;padding:0}body{font:13px/1.45 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#111}
@@ -971,7 +1005,7 @@ async function barPdf(f, to) {
   const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${x.method === 'card' ? t.reg.card2 : t.reg.cash}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} din</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>X-GYM · ${P.title} · ${per}</title><style>${css}</style></head><body>
     <section class="cover"><div><img src="${location.origin}/shared/xgym-emblem-black.svg" alt="X-GYM"><div class="bar"></div><div class="k">X-GYM · Mini-bar</div><h1>${P.title}</h1><div class="per">${per}</div>${day ? `<div class="dw">${day}</div>` : ''}
-      <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.checksT}</small><b>${r.n}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
+      <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
       <div class="meta"><div><small>${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small>${P.made}</small><b>${stamp}</b></div><div><small>${P.gym}</small><b>X-GYM · Tozin sokak 8, Novi Sad</b></div><div><small>${t.bar.period}</small><b>${per}</b></div></div></section>
     <section><h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.qty}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
       <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} din</td></tr></tfoot></table>

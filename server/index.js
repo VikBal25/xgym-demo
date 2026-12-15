@@ -748,7 +748,7 @@ A('GET', '/api/admin/report/bar', null, ({ query, admin }) => {
   let to = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : td;
   if (from > to) [from, to] = [to, from];
   if (!can(admin, 'export')) { if (!can(admin, 'bar_sell')) fail(403, 'forbidden'); from = to = td; }
-  const items = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY s DESC", from, to);
+  const items = qa("SELECT p.name, p.stock, p.min_stock, p.active, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY s DESC", from, to);
   const sales = qa("SELECT s.created_at, s.total, s.method, a.name admin_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 1000", from, to);
   const n = q1("SELECT COUNT(*) n FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?", from, to).n;
   return { from, to, items, sales, n, total: items.reduce((a, x) => a + x.s, 0), qty: items.reduce((a, x) => a + x.q, 0) };
