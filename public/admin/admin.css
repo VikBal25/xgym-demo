@@ -556,3 +556,25 @@ html.w980 .tb .srch{min-width:44px;flex:0 1 44px}html.w980 .tb .srch input{paddi
 .tb .athm{flex:none}html.w980 .regg .cam .view{max-height:260px;aspect-ratio:auto;height:260px}
 html.w980 .tb{gap:6px;padding:0 12px}html.w980 .regg .cam{max-width:520px;width:100%}
 html.w1280 .admg>div:first-child{display:contents!important}html.w1280 .admg>div:first-child>*{order:3}html.w1280 .admg>div:first-child>:first-child{order:1}html.w1280 .admg>.pcard{order:2}
+.hk.hk3{grid-template-columns:repeat(3,1fr)}
+.b.np{height:50px;padding:0 24px;font-size:16px;border-radius:14px;box-shadow:0 6px 22px rgba(255,90,31,.45),0 0 0 3px rgba(255,90,31,.18)}
+.b.np:hover{filter:brightness(1.08);box-shadow:0 8px 28px rgba(255,90,31,.6),0 0 0 4px rgba(255,90,31,.25)}
+.b.np .ic{width:20px;height:20px}
+.ph1 .acts .b.xl{height:50px;padding:0 20px;border-radius:14px}
+.modal.xmod{width:min(760px,100%)}
+.xpr{display:flex;flex-wrap:wrap;gap:8px}
+.xpr .b.on{background:#111;color:#fff;border-color:#111}
+.xv{display:flex;flex-direction:column;gap:12px;min-height:80px}
+.xsum{display:grid;grid-template-columns:1.4fr 1.2fr .8fr .8fr;gap:10px}
+.xsum>div{border:1px solid var(--ll);border-radius:14px;padding:10px 14px;min-width:0}
+.xsum small{display:block;font-size:12px;color:var(--lm)}
+.xsum b{font:600 20px/1.2 var(--head);white-space:nowrap}
+.xt,.xd{border:1px solid var(--ll);border-radius:14px;overflow:hidden}
+.xr{display:grid;grid-template-columns:minmax(0,1fr) 90px 130px;gap:10px;padding:9px 14px;border-top:1px solid var(--ll);align-items:center;font-size:14px}
+.xr:first-child{border-top:0}.xr>:not(:first-child){text-align:right}
+.xh{font-size:12px;color:var(--lm);font-weight:700;text-transform:uppercase;background:rgba(0,0,0,.03)}
+.xd summary{padding:11px 14px;cursor:pointer;font-weight:700;font-size:14px}
+.xs{grid-template-columns:90px minmax(0,1fr) 90px}.xs>:nth-child(2){text-align:left}.xs small{display:block;font-size:12px;color:var(--lm)}
+:root[data-theme=dark] .xpr .b.on{background:#fff;color:#111;border-color:#fff}
+:root[data-theme=dark] .xh{background:rgba(255,255,255,.04)}
+@media (max-width:700px){.xsum{grid-template-columns:1fr 1fr}}

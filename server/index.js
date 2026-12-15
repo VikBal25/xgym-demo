@@ -339,8 +339,6 @@ C('GET', '/api/app/history', ({ client, query }) => {
   return {
     month,
     visits: qa("SELECT checkin_at, checkout_at, auto_closed FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at DESC", client.id, month),
-    payments: qa('SELECT p.created_at, p.amount, p.start_date, p.end_date, pl.name_sr, pl.name_ru, pl.name_en FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id WHERE p.client_id = ? ORDER BY p.created_at DESC LIMIT 12', client.id),
-    bar: qa("SELECT s.created_at, s.total, (SELECT group_concat(pr.name || ' ×' || it.qty, ', ') FROM sale_items it JOIN products pr ON pr.id = it.product_id WHERE it.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND substr(s.created_at, 1, 7) = ? ORDER BY s.created_at DESC", client.id, month),
   };
 });
 C('POST', '/api/app/scan', ({ client, body }) => {
@@ -408,7 +406,7 @@ A('GET', '/api/admin/events', null, ({ res }) => {
   return { __handled: true };
 });
 
-A('GET', '/api/admin/dashboard', null, () => {
+A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const td = today();
   const pay = q1("SELECT COALESCE(SUM(amount), 0) s FROM payments WHERE substr(created_at, 1, 10) = ?", td).s;
   const bar = q1("SELECT COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td).s;
@@ -416,7 +414,7 @@ A('GET', '/api/admin/dashboard', null, () => {
   return {
     in_gym: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkout_at IS NULL").n,
     visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 10) = ?", td).n,
-    revenue_today: pay + bar, revenue_fees: pay, revenue_bar: bar,
+    ...(can(admin, 'stats') ? { revenue_today: pay + bar, revenue_fees: pay, revenue_bar: bar } : {}),
     expiring: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ? AND end_date <= ?', td, addDays(td, 6)).n,
     expired_recent: q1('SELECT COUNT(*) n FROM clients WHERE end_date < ? AND end_date >= ?', td, addDays(td, -30)).n,
     active: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ?', td).n,
@@ -630,23 +628,22 @@ A('DELETE', '/api/admin/payments/:id', 'payments_edit', ({ params, admin }) => {
 
 A('GET', '/api/admin/products', null, ({ admin }) => {
   if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden');
-  const td = today();
+  const td = today(), fin = can(admin, 'stats');
   return {
     products: qa('SELECT * FROM products WHERE active = 1 ORDER BY sort, name'),
     today: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td),
-    recent: qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC LIMIT 12"),
-    month: q1("SELECT COALESCE(SUM(i.qty * i.price), 0) revenue, COALESCE(SUM(i.qty * (i.price - i.cost)), 0) profit FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE substr(s.created_at, 1, 7) = ?", td.slice(0, 7)),
+    recent: fin
+      ? qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC LIMIT 12")
+      : qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", td),
+    ...(fin ? { month: q1("SELECT COALESCE(SUM(i.qty * i.price), 0) revenue, COUNT(DISTINCT s.id) n FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE substr(s.created_at, 1, 7) = ?", td.slice(0, 7)) } : {}),
   };
 });
-const barRead = (admin) => { if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden'); };
-A('GET', '/api/admin/bar/calendar', null, ({ admin, query }) => {
-  barRead(admin);
+A('GET', '/api/admin/bar/calendar', 'stats', ({ query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
-  const days = qa("SELECT substr(s.created_at, 1, 10) d, COUNT(DISTINCT s.id) n, SUM(i.qty * i.price) total, SUM(i.qty * (i.price - i.cost)) profit FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE substr(s.created_at, 1, 7) = ? GROUP BY d", month);
-  return { month, days, total: days.reduce((a, x) => a + x.total, 0), profit: days.reduce((a, x) => a + x.profit, 0), n: days.reduce((a, x) => a + x.n, 0) };
+  const days = qa("SELECT substr(s.created_at, 1, 10) d, COUNT(DISTINCT s.id) n, SUM(i.qty * i.price) total FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE substr(s.created_at, 1, 7) = ? GROUP BY d", month);
+  return { month, days, total: days.reduce((a, x) => a + x.total, 0), n: days.reduce((a, x) => a + x.n, 0) };
 });
-A('GET', '/api/admin/bar/day', null, ({ admin, query }) => {
-  barRead(admin);
+A('GET', '/api/admin/bar/day', 'stats', ({ query }) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : today();
   return { date, sales: qa("SELECT s.id, s.created_at, s.total, s.method, a.name admin_name, c.id client_id, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", date) };
 });
@@ -734,7 +731,7 @@ A('GET', '/api/admin/stats', 'stats', () => {
   const bdays = qa('SELECT id, first_name, last_name, birthday, phone FROM clients WHERE birthday IS NOT NULL AND consent_bday = 1')
     .map(c => { const k = [0, 1, 2, 3, 4, 5, 6].find(d => addDays(td, d).slice(5) === c.birthday.slice(5)); return k === undefined ? null : { ...c, in_days: k, age: +addDays(td, k).slice(0, 4) - +c.birthday.slice(0, 4) }; })
     .filter(Boolean).sort((a, b) => a.in_days - b.in_days);
-  const top = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s, SUM(i.qty * (i.price - i.cost)) profit FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 7) = ? GROUP BY p.id ORDER BY s DESC LIMIT 5", td.slice(0, 7));
+  const top = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 7) = ? GROUP BY p.id ORDER BY s DESC LIMIT 5", td.slice(0, 7));
   return {
     months: months.map(m => ({ m, fees: fees[m] || 0, bar: bar[m] || 0, new_clients: newc[m] || 0, visits: visitsM[m] || 0 })),
     heat, per_day: days.map(d => ({ d, n: perDay[d] || 0 })), plans, avg_minutes: Math.round(avg || 0), birthdays: bdays, top_products: top,
@@ -743,6 +740,16 @@ A('GET', '/api/admin/stats', 'stats', () => {
   };
 });
 
+A('GET', '/api/admin/report/bar', 'export', ({ query }) => {
+  const td = today();
+  let from = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : td;
+  let to = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : td;
+  if (from > to) [from, to] = [to, from];
+  const items = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY s DESC", from, to);
+  const sales = qa("SELECT s.created_at, s.total, s.method, a.name admin_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 1000", from, to);
+  const n = q1("SELECT COUNT(*) n FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?", from, to).n;
+  return { from, to, items, sales, n, total: items.reduce((a, x) => a + x.s, 0), qty: items.reduce((a, x) => a + x.q, 0) };
+});
 const csv = (rows) => '﻿' + rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
 A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : addDays(today(), -365);
@@ -768,18 +775,21 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
       break;
     case 'bar':
       name = 'mini-bar';
-      rows = [['Datum', 'Artikal', 'Količina', 'Cena', 'Iznos', 'Nabavna', 'Zarada', 'Administrator'],
-        ...qa("SELECT s.created_at, p.name, i.qty, i.price, i.cost, a.name admin_name FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at", from, to)
-          .map(r => [r.created_at, r.name, r.qty, r.price, r.qty * r.price, r.cost, r.qty * (r.price - r.cost), r.admin_name])];
+      {
+        const it = qa("SELECT s.created_at, p.name, i.qty, i.price, a.name admin_name FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at", from, to);
+        rows = [[`Mini-bar · ${from} – ${to}`], [], ['Datum', 'Vreme', 'Artikal', 'Količina', 'Cena', 'Iznos', 'Administrator'],
+          ...it.map(r => [r.created_at.slice(0, 10), r.created_at.slice(11, 16), r.name, r.qty, r.price, r.qty * r.price, r.admin_name]),
+          [], ['Ukupno', '', '', it.reduce((a, r) => a + r.qty, 0), '', it.reduce((a, r) => a + r.qty * r.price, 0), '']];
+      }
       break;
     case 'stock':
       name = 'magacin';
-      rows = [['Artikal', 'Cena', 'Nabavna', 'Na stanju', 'Minimum'], ...qa('SELECT * FROM products WHERE active = 1 ORDER BY sort').map(p => [p.name, p.price, p.cost, p.stock, p.min_stock])];
+      rows = [['Artikal', 'Cena', 'Na stanju', 'Minimum'], ...qa('SELECT * FROM products WHERE active = 1 ORDER BY sort').map(p => [p.name, p.price, p.stock, p.min_stock])];
       break;
     default: fail(404, 'not_found');
   }
   audit(admin.id, 'export', name);
-  return { __download: { name: `x-gym_${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: csv(rows) } };
+  return { __download: { name: params.what === 'bar' ? `x-gym_${name}_${from}_${to}.csv` : `x-gym_${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: csv(rows) } };
 });
 
 A('GET', '/api/admin/admins', 'admins', () => ({

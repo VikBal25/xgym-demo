@@ -229,14 +229,14 @@ async function pageHome(main, alive) {
   if (!alive()) return;
   const td = localToday(), now = localNow();
   const open = now >= d.today_hours[0] && now < d.today_hours[1];
-  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => `<a href="${href}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}">${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
+  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}">${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
   main.innerHTML = `<div class="home">
     <div class="hello"><div><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p></div>
       ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}</div>
-    <div class="hk">
+    <div class="hk ${can('stats') ? '' : 'hk3'}">
       <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
       <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
-      <div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">din</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>
+      ${can('stats') && d.revenue_today != null ? `<div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">din</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>` : ''}
       <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
     </div>
     <div class="tiles">
@@ -245,7 +245,7 @@ async function pageHome(main, alive) {
       ${tile('#/clients', 'users', 'clients', '', d.total_clients)}
       ${tile('#/clients?f=expiring', 'clock', 'exp', '', d.expiring)}
       ${tile('#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || '')}
-      ${tile('#/bar', 'cup', 'bar', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
+      ${tile('#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
       ${tile('#/stats', 'chart', 'stats', '', '', 'stats')}
       ${tile('#/door', 'qr', 'door', '', '', 'checkin')}
       ${can('admins') ? tile('#/admins', 'lock', 'admins') : can('settings') ? tile('#/settings', 'gear', 'settings') : ''}
@@ -816,16 +816,17 @@ async function pageBar(main, alive) {
     const d = await api('/api/admin/products');
     if (!alive()) return;
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
+    const stkCols = `minmax(0,1fr) 110px 90px ${can('bar_manage') ? '250px' : '0px'}`;
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('bar_manage') ? `<button class="b w" id="np">${ic('add')}${t.bar.add}</button>` : ''}${can('export') ? `<a class="b xl" href="/api/admin/export/bar">${ic('down')}Excel</a>` : ''}</div></div>
-      <div class="kp"><div class="kpi bk"><div class="k">${t.bar.today}</div><div class="v">${din(d.today.s)}<small>din</small></div><div class="d">${d.today.n} ×</div></div>
-        <div class="kpi"><div class="k">${t.bar.month}</div><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="d">${t.bar.profit} ${din(d.month.profit)} din</div></div></div>
+      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="kp"><div class="kpi bk"><div class="k">${t.bar.today}</div><div class="v">${din(d.today.s)}<small>din</small></div><div class="d">${d.today.n} ${t.bar.checks}</div></div>
+        ${d.month ? `<div class="kpi"><div class="k">${t.bar.month}</div><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="d">${d.month.n} ${t.bar.checks}</div></div>` : ''}</div>
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
-          <div class="cardw tbl stk"><div class="ch"><h3>${t.bar.stock}</h3>${can('bar_manage') ? '' : `<small>${t.bar.noRights}</small>`}</div>
-            <div class="tr th" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.cost}</span><span>${t.bar.profit}</span><span>${t.bar.left}</span><span></span></div>
-            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:minmax(0,1fr) 80px 80px 80px 80px 250px"><b>${esc(p.name)}</b><span class="mono">${din(p.price)}</span><span class="mono muted">${din(p.cost)}</span><span class="mono" style="color:#15803d">${din(p.price - p.cost)}</span>
+          <div class="cardw tbl stk"><div class="ch"><h3>${t.bar.stock}</h3></div>
+            <div class="tr th" style="grid-template-columns:${stkCols}"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.left}</span><span></span></div>
+            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} din</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
               <span class="acts" style="justify-content:flex-end">${can('bar_manage') ? `<button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button>` : ''}</span></div>`).join('')}</div>
         </div>
@@ -836,10 +837,11 @@ async function pageBar(main, alive) {
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
               <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${t.bar.recent}</h3></div>${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${dmy(s.created_at.slice(0, 10)).slice(0, 5)} ${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
+          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
         </div></div>
-      <div class="cardw bcal" id="bcal"></div>`;
+      ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
+    $('#bxl') && ($('#bxl').onclick = () => barReport());
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
     $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; x.p = p; cart.set(p.id, x); load(); });
     $$('[data-pl]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.pl); const p = prods[x.p.id] || x.p; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; load(); });
@@ -901,7 +903,7 @@ async function barCal(box, cal) {
   box.innerHTML = `<div class="ch"><div><h3>${t.bar.cal}</h3><small>${t.bar.calS}</small></div>
     <div class="calnav"><button class="b w sm" id="cpv">‹</button><select class="inp" id="cmo">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${mName(i)}</option>`).join('')}</select><select class="inp" id="cye">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="b w sm" id="cnx" ${cal.month >= td.slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
     <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
-      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} din</b><small>${t.bar.profit} ${din(d.profit)} din · ${d.n} ${t.bar.checks}</small></div></div>
+      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} din</b><small>${d.n} ${t.bar.checks}</small></div></div>
     <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} din</span></div>
       ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
   const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
@@ -912,14 +914,43 @@ async function barCal(box, cal) {
   $('#cmo', box).onchange = pick; $('#cye', box).onchange = pick;
   $$('.dc[data-d]', box).forEach(b => b.onclick = () => { cal.sel = b.dataset.d; barCal(box, cal); });
 }
+function barReport() {
+  const td = localToday(), ym = td.slice(0, 7);
+  const prev = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 2, 1)).toISOString().slice(0, 7);
+  const last = (mo) => `${mo}-${String(new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5), 0)).getUTCDate()).padStart(2, '0')}`;
+  const P = [[t.bar.pr[0], td, td], [t.bar.pr[1], addDaysLocal(td, -1), addDaysLocal(td, -1)], [t.bar.pr[2], addDaysLocal(td, -6), td], [t.bar.pr[3], ym + '-01', td], [t.bar.pr[4], prev + '-01', last(prev)]];
+  const m = modal(`<div class="mh"><div><h2>${t.bar.rep}</h2><small>${t.bar.repS}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
+      <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
+      <div id="xv" class="xv"></div>
+      <div class="acts"><button class="b xl big" id="xok" style="margin-left:auto">${ic('down')}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
+  const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
+  let seq = 0;
+  const show = async () => {
+    const [f, to] = rng(), my = ++seq, box = $('#xv', m);
+    box.innerHTML = `<div class="empty">…</div>`;
+    try {
+      const r = await api(`/api/admin/report/bar?from=${f}&to=${to}`);
+      if (my !== seq || !box.isConnected) return;
+      const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
+      box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.checksT}</small><b>${r.n}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
+        ${r.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${r.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>
+        <details class="xd"><summary>${t.bar.allSales} (${r.sales.length})</summary>${r.sales.map(x => `<div class="xr xs"><span class="mono muted">${f === to ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</span><span>${esc(x.items || '')}<small>${x.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(x.admin_name || '')}</small></span><b class="mono">${din(x.total)}</b></div>`).join('')}</details>` : `<div class="empty">${t.bar.noSales}</div>`}`;
+    } catch (e) { if (my === seq) box.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
+  };
+  $$('[data-xp]', m).forEach(b => b.onclick = () => { const x = P[+b.dataset.xp]; $('#xf', m).value = x[1]; $('#xt', m).value = x[2]; $$('[data-xp]', m).forEach(o => o.classList.toggle('on', o === b)); show(); });
+  ['#xf', '#xt'].forEach(sel => $(sel, m).onchange = () => { $$('[data-xp]', m).forEach(o => o.classList.remove('on')); show(); });
+  $('#xok', m).onclick = () => { const [f, to] = rng(); location.href = `/api/admin/export/bar?from=${f}&to=${to}`; };
+  show();
+}
 function productModal(p, done) {
   const m = modal(`<div class="mh"><div><h2>${p ? esc(p.name) : t.bar.add}</h2></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><label class="fld">${t.bar.name}<input class="inp" id="pn" value="${esc(p?.name || '')}"></label>
-      <div class="grid-f"><label class="fld">${t.bar.price}<input class="inp" id="pp" type="number" value="${p?.price ?? ''}"></label><label class="fld">${t.bar.cost}<input class="inp" id="pc" type="number" value="${p?.cost ?? ''}"></label>
+      <div class="grid-f"><label class="fld">${t.bar.price}<input class="inp" id="pp" type="number" value="${p?.price ?? ''}"></label>
       ${p ? '' : `<label class="fld">${t.bar.qty}<input class="inp" id="ps" type="number" value="0"></label>`}<label class="fld">${t.bar.min}<input class="inp" id="pm" type="number" value="${p?.min_stock ?? 5}"></label></div>
       <div class="acts">${p ? `<button class="b r" id="pd">${ic('trash')}${t.bar.delete}</button>` : ''}<button class="b k big" id="pok" style="margin-left:auto">${ic('check')}${t.bar.save}</button></div></div>`);
   $('#pok', m).onclick = async () => {
-    const body = { name: $('#pn', m).value, price: +$('#pp', m).value, cost: +$('#pc', m).value, min_stock: +$('#pm', m).value, stock: +($('#ps', m)?.value || 0) };
+    const body = { name: $('#pn', m).value, price: +$('#pp', m).value, min_stock: +$('#pm', m).value, stock: +($('#ps', m)?.value || 0) };
     try { await api(p ? `/api/admin/products/${p.id}` : '/api/admin/products', { method: p ? 'PUT' : 'POST', body }); m.close(); done(); } catch (e) { toast(errMsg(e), 'bad'); }
   };
   $('#pd', m) && ($('#pd', m).onclick = async () => { await api(`/api/admin/products/${p.id}`, { method: 'DELETE' }); m.close(); done(); });

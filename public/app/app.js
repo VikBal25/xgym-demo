@@ -19,7 +19,7 @@ const L = {
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
     actT: 'Dobrodošli u X‑GYM!', actS: 'Kartica je sačuvana u telefonu. Sledeći put samo skenirajte kod na ulazu.', codeUsed: 'Ovaj kod je već iskorišćen. Zamolite administratora za novi.', codeExp: 'Kod je istekao. Zamolite administratora za novi.', codeBad: 'Kod nije ispravan.',
     needLogin: 'Prvo se prijavite: administrator će vam pokazati QR kod.',
-    histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, barT: 'Mini-bar', pays: 'Uplate', wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
+    histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
     months: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'], auto: 'auto-izlaz',
     nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nClose: 'Teretana se zatvara za 30 min (ako ste u sali)', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
     insT: 'Instalirajte aplikaciju', insS: 'Prvo instalirajte X-GYM na telefon, pa ga otvorite sa ekrana i skenirajte QR — prijava je jednom.', insBtn: 'Instaliraj', insA: 'Android: Chrome → ⋮ → „Instaliraj aplikaciju“', insI: 'iPhone: Safari → „Deli“ → „Dodaj na početni ekran“', insSkip: 'Nastavi u pregledaču',
@@ -43,7 +43,7 @@ const L = {
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
     actT: 'Добро пожаловать в X‑GYM!', actS: 'Карта сохранена в телефоне. В следующий раз просто сканируйте код у входа.', codeUsed: 'Этот код уже использован. Попросите администратора выдать новый.', codeExp: 'Код истёк. Попросите администратора выдать новый.', codeBad: 'Код не подходит.',
     needLogin: 'Сначала войдите: администратор покажет вам QR-код.',
-    histT: 'История', visitsM: (n) => `Посещений: ${n}`, barT: 'Мини-бар', pays: 'Оплаты', wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
+    histT: 'История', visitsM: (n) => `Посещений: ${n}`, wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], auto: 'авто-выход',
     nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nClose: 'Зал закроется через 30 минут (если вы в зале)', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
     insT: 'Установите приложение', insS: 'Сначала установите X-GYM на телефон, откройте его с экрана и отсканируйте QR — вход один раз.', insBtn: 'Установить', insA: 'Android: Chrome → ⋮ → «Установить приложение»', insI: 'iPhone: Safari → «Поделиться» → «На экран Домой»', insSkip: 'Продолжить в браузере',
@@ -67,7 +67,7 @@ const L = {
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
     actT: 'Welcome to X‑GYM!', actS: 'Your card is saved on this phone. Next time just scan the code at the entrance.', codeUsed: 'This code was already used. Ask reception for a new one.', codeExp: 'The code has expired. Ask reception for a new one.', codeBad: 'Invalid code.',
     needLogin: 'Please sign in first: reception will show you a QR code.',
-    histT: 'History', visitsM: (n) => `Visits: ${n}`, barT: 'Mini bar', pays: 'Payments', wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+    histT: 'History', visitsM: (n) => `Visits: ${n}`, wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], auto: 'auto check-out',
     nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nClose: 'The gym closes in 30 min (if you are inside)', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
     insT: 'Install the app', insS: 'Install X-GYM on your phone first, open it from the home screen and scan the QR — you sign in once.', insBtn: 'Install', insA: 'Android: Chrome → ⋮ → “Install app”', insI: 'iPhone: Safari → “Share” → “Add to Home Screen”', insSkip: 'Continue in the browser',
@@ -260,8 +260,6 @@ async function history() {
     <div class="mon"><button id="pm">‹</button><b>${t.months[m - 1]} ${y}</b><button id="nm" ${month >= today.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
     <div class="calm">${t.wd.map(w => `<span>${w}</span>`).join('')}${'<i class="e"></i>'.repeat(off)}${Array.from({ length: days }, (_, i) => { const ds = `${month}-${String(i + 1).padStart(2, '0')}`; return `<i class="${vd.has(i + 1) ? 'v' : ''} ${ds === today ? 't' : ''}">${i + 1}</i>`; }).join('')}</div>
     <div class="vl">${d.visits.length ? d.visits.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
-    ${d.bar?.length ? `<div class="sec-h"><h3>${t.barT}</h3></div><div class="vl">${d.bar.map(b => `<div class="vi"><span class="t"><b style="color:var(--fg)">${esc(b.items || '')}</b><br><small style="color:var(--dm)">${dmy(b.created_at.slice(0, 10))} · ${hm(b.created_at)}</small></span><span class="m" style="color:var(--fg)">${String(b.total).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} din</span></div>`).join('')}</div>` : ''}
-    ${d.payments.length ? `<div class="sec-h"><h3>${t.pays}</h3></div><div class="vl">${d.payments.map(p => `<div class="vi"><span class="t"><b style="color:var(--fg)">${esc(p['name_' + lang] || p.name_sr || '')}</b><br><small style="color:var(--dm)">${dmy(p.start_date)} → ${dmy(p.end_date)}</small></span><span class="m" style="color:var(--fg)">${String(p.amount).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} din</span></div>`).join('')}</div>` : ''}
   </div>${tabbar()}`;
   $('#pm').onclick = () => shift(-1);
   $('#nm').onclick = () => month < today.slice(0, 7) && shift(1);

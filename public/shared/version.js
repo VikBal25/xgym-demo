@@ -1,1 +1,1 @@
-export const VERSION = { admin: '1.1.1', app: '1.1.0', date: '14.12.2026' };
+export const VERSION = { admin: '1.2.0', app: '1.2.0', date: '15.12.2026' };
