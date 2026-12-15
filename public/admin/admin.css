@@ -578,3 +578,9 @@ html.w1280 .admg>div:first-child{display:contents!important}html.w1280 .admg>div
 :root[data-theme=dark] .xpr .b.on{background:#fff;color:#111;border-color:#fff}
 :root[data-theme=dark] .xh{background:rgba(255,255,255,.04)}
 @media (max-width:700px){.xsum{grid-template-columns:1fr 1fr}}
+.kpi .k.kn{display:flex;align-items:center;justify-content:flex-start;gap:10px}
+.kpi .k.kn b{font:700 13px/1 var(--body);min-width:26px;height:26px;padding:0 8px;border-radius:13px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);color:inherit}
+:root:not([data-theme=dark]) .kpi:not(.bk) .k.kn b{background:#f1f1ec;color:#111}
+.kpi.bk .k.kn b{background:var(--lime);color:#111}
+.tile.big.low{grid-row:span 1;min-height:150px}
+.tile.big.low .ic{width:34px;height:34px}.tile.big.low b{font-size:34px}

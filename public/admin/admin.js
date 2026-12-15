@@ -230,6 +230,8 @@ async function pageHome(main, alive) {
   const td = localToday(), now = localNow();
   const open = now >= d.today_hours[0] && now < d.today_hours[1];
   const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}">${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
+  const others = 3 + ['clients', 'bar_sell|bar_manage', 'stats', 'checkin'].filter(navOk).length + (can('admins') || can('settings') ? 1 : 0);
+  const bigCls = (4 + others) % 4 !== 0 && (2 + others) % 4 === 0 ? 'big low' : 'big';
   main.innerHTML = `<div class="home">
     <div class="hello"><div><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p></div>
       ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}</div>
@@ -240,7 +242,7 @@ async function pageHome(main, alive) {
       <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
     </div>
     <div class="tiles">
-      ${tile('#/visits', 'scan', 'visits', 'big', d.in_gym, 'checkin')}
+      ${tile('#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin')}
       ${tile('#/new', 'add', 'new', 'or', '', 'clients')}
       ${tile('#/clients', 'users', 'clients', '', d.total_clients)}
       ${tile('#/clients?f=expiring', 'clock', 'exp', '', d.expiring)}
@@ -431,7 +433,7 @@ async function pageClients(main, alive) {
   let filter = params.get('f') || 'all', q = '';
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') && can('export') ? `<button class="b w" id="imp">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button><a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
@@ -523,9 +525,9 @@ async function pageForm(id, main = $('#main')) {
       <div class="cardw" style="padding:20px"><h3 style="font:600 19px var(--head);text-transform:uppercase;margin-bottom:14px">${t.reg.data}</h3>
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
-          <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
+          <label class="fld"><span>${t.reg.last} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
           <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="064 123 45 67" value="${esc(c?.phone || '')}"></label>
-          <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
+          <label class="fld"><span>${t.reg.bday} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
           <label class="fld full adr"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" autocomplete="off" value="${esc(c?.address || '')}"><div class="sres" id="adr" hidden></div></label>
           <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
           <label class="fld">${t.reg.lang}<select class="inp" name="lang">${[['sr', 'Srpski'], ['ru', 'Русский'], ['en', 'English']].map(([v, n]) => `<option value="${v}" ${(c?.lang || 'sr') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -593,6 +595,8 @@ async function pageForm(id, main = $('#main')) {
     const bad = [];
     const e = (n, m) => { const el = f[n]; if (!el) return; bad.push(el); const box = el.closest('.chk') || el.closest('.fld'); if (el.type === 'checkbox') box.classList.add('err'); else el.classList.add('err'); box.insertAdjacentHTML(el.type === 'checkbox' ? 'afterend' : 'beforeend', `<small class="ferr">${esc(m)}</small>`); };
     if (!f.first_name.value.trim()) e('first_name', t.reg.errFirst);
+    if (!c && !f.last_name.value.trim()) e('last_name', t.reg.errLast);
+    if (!c && !f.birthday.value) e('birthday', t.reg.errBday);
     if (!phoneValid(f.phone.value)) e('phone', t.reg.errPhone);
     if (!c && !f.consent_data.checked) e('consent_data', t.reg.errConsent);
     if (bad.length) { $('#fe').textContent = t.reg.errForm; bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (bad[0].type !== 'checkbox') bad[0].focus({ preventScroll: true }); return; }
@@ -708,10 +712,10 @@ async function pageClient(id, main = $('#main')) {
           ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><small>${d.visit_days.length}</small></div><div class="cal">${cal}</div></div>
-        <div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
+        ${d.payments ? `<div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
           ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
             d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
-              <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>
+              <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>` : ''}
         ${d.log.length ? `<div class="cardw tbl"><div class="ch"><h3>${t.cc.log}</h3></div>${d.log.map(l => `<div class="tr" style="grid-template-columns:130px 160px minmax(0,1fr);min-height:42px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${esc(AUD[lang][l.action] || l.action)}</b><span>${esc(l.details.replace(/^.*?#\d+ · ?/, ''))} · <span class="muted">${esc(l.admin_name || '')}</span></span></div>`).join('')}</div>` : ''}
       </div></div>`;
   const reload = () => pageClient(id, main);
@@ -818,9 +822,9 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = `minmax(0,1fr) 110px 90px ${can('bar_manage') ? '250px' : '0px'}`;
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
-      <div class="kp"><div class="kpi bk"><div class="k">${t.bar.today}</div><div class="v">${din(d.today.s)}<small>din</small></div><div class="d">${d.today.n} ${t.bar.checks}</div></div>
-        ${d.month ? `<div class="kpi"><div class="k">${t.bar.month}</div><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="d">${d.month.n} ${t.bar.checks}</div></div>` : ''}</div>
+      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b xl" id="bpdf" title="${esc(t.bar.pdfT)}">${ic('down')}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="kp"><div class="kpi bk"><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div><div class="v">${din(d.today.s)}<small>din</small></div></div>
+        ${d.month ? `<div class="kpi"><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div><div class="v">${din(d.month.revenue)}<small>din</small></div></div>` : ''}</div>
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
@@ -842,6 +846,7 @@ async function pageBar(main, alive) {
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
     $('#bxl') && ($('#bxl').onclick = () => barReport());
+    $('#bpdf') && ($('#bpdf').onclick = () => barPdf(localToday(), localToday()));
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
     $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; x.p = p; cart.set(p.id, x); load(); });
     $$('[data-pl]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.pl); const p = prods[x.p.id] || x.p; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; load(); });
@@ -923,7 +928,7 @@ function barReport() {
     <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
       <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
       <div id="xv" class="xv"></div>
-      <div class="acts"><button class="b xl big" id="xok" style="margin-left:auto">${ic('down')}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
+      <div class="acts"><button class="b w big" id="xpd" style="margin-left:auto">${ic('down')}${t.bar.pdf}</button><button class="b xl big" id="xok">${ic('down')}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
   const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
   let seq = 0;
   const show = async () => {
@@ -941,7 +946,44 @@ function barReport() {
   $$('[data-xp]', m).forEach(b => b.onclick = () => { const x = P[+b.dataset.xp]; $('#xf', m).value = x[1]; $('#xt', m).value = x[2]; $$('[data-xp]', m).forEach(o => o.classList.toggle('on', o === b)); show(); });
   ['#xf', '#xt'].forEach(sel => $(sel, m).onchange = () => { $$('[data-xp]', m).forEach(o => o.classList.remove('on')); show(); });
   $('#xok', m).onclick = () => { const [f, to] = rng(); location.href = `/api/admin/export/bar?from=${f}&to=${to}`; };
+  $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdf(f, to); };
   show();
+}
+async function barPdf(f, to) {
+  let r;
+  try { r = await api(`/api/admin/report/bar?from=${f}&to=${to}`); } catch (e) { toast(errMsg(e), 'bad'); return; }
+  const P = t.bar.P, per = r.from === r.to ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`;
+  const now = new Date(), stamp = `${dmy(localToday())} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const day = r.from === r.to ? new Intl.DateTimeFormat(LOC[lang], { weekday: 'long', timeZone: 'UTC' }).format(new Date(r.from + 'T12:00:00Z')) : '';
+  const css = `@page{size:A4;margin:16mm}*{box-sizing:border-box;margin:0;padding:0}body{font:13px/1.45 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#111}
+    .cover{height:258mm;display:flex;flex-direction:column;justify-content:space-between;page-break-after:always;border:2px solid #111;border-radius:6mm;padding:16mm}
+    .cover img{width:42mm}.cover .k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#ff5a1f;font-weight:800}
+    .cover h1{font-size:32px;line-height:1.1;text-transform:uppercase;margin:6mm 0 4mm;letter-spacing:-.01em}.cover .per{font-size:24px;font-weight:700}.cover .dw{font-size:15px;color:#555;margin-top:1mm}
+    .cover .bar{height:3mm;background:linear-gradient(90deg,#ff5a1f,#ffb21f);border-radius:2mm;margin:10mm 0}
+    .meta{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.meta div{border-top:1px solid #ddd;padding-top:2.5mm}.meta small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.meta b{font-size:15px}
+    .tot{display:grid;grid-template-columns:2fr 1fr 1fr;gap:4mm;margin-top:8mm}.tot div{background:#111;color:#fff;border-radius:4mm;padding:5mm}.tot div:not(:first-child){background:#f3f3f0;color:#111}.tot small{display:block;font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:.06em}.tot b{font-size:24px}
+    h2{font-size:17px;text-transform:uppercase;margin:0 0 3mm;letter-spacing:.02em}h2+table{margin-bottom:8mm}
+    table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;text-transform:uppercase;color:#777;border-bottom:2px solid #111;padding:2mm}td{padding:2mm;border-bottom:1px solid #e6e6e6;vertical-align:top}
+    .r{text-align:right;white-space:nowrap}tfoot td{font-weight:800;border-top:2px solid #111;border-bottom:0}.mut{color:#777}
+    .sig{display:grid;grid-template-columns:1fr 1fr;gap:20mm;margin-top:16mm}.sig div{border-top:1px solid #111;padding-top:2mm;font-size:11px;color:#555}
+    .ft{margin-top:8mm;font-size:10px;color:#999;text-align:center}`;
+  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} din</td></tr>`).join('');
+  const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${x.method === 'card' ? t.reg.card2 : t.reg.cash}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} din</td></tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>X-GYM · ${P.title} · ${per}</title><style>${css}</style></head><body>
+    <section class="cover"><div><img src="${location.origin}/shared/xgym-emblem-black.svg" alt="X-GYM"><div class="bar"></div><div class="k">X-GYM · Mini-bar</div><h1>${P.title}</h1><div class="per">${per}</div>${day ? `<div class="dw">${day}</div>` : ''}
+      <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.checksT}</small><b>${r.n}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
+      <div class="meta"><div><small>${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small>${P.made}</small><b>${stamp}</b></div><div><small>${P.gym}</small><b>X-GYM · Tozin sokak 8, Novi Sad</b></div><div><small>${t.bar.period}</small><b>${per}</b></div></div></section>
+    <section><h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.qty}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
+      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} din</td></tr></tfoot></table>
+      ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th>${P.time}</th><th>${t.bar.name}</th><th>${P.pay}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
+      <div class="sig"><div>${P.handed}</div><div>${P.taken}</div></div><div class="ft">X-GYM · ${P.title} · ${per} · ${stamp}</div></section></body></html>`;
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
+  const go = () => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); };
+  const im = doc.images[0];
+  if (im && !im.complete) { im.onload = im.onerror = go; setTimeout(() => { if (fr.isConnected && !im.complete) go(); }, 3000); } else go();
 }
 function productModal(p, done) {
   const m = modal(`<div class="mh"><div><h2>${p ? esc(p.name) : t.bar.add}</h2></div><button class="x" data-close>${ic('x')}</button></div>

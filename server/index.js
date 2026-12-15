@@ -498,19 +498,19 @@ A('POST', '/api/admin/clients/check-dup', null, ({ body }) => {
   const rows = qa('SELECT * FROM clients').filter(c => (p.length >= 6 && normPhone(c.phone) === p) || (name.length > 3 && clientName(c).toLowerCase() === name));
   return { matches: rows.map(c => ({ id: c.id, name: clientName(c), phone: c.phone })) };
 });
-A('GET', '/api/admin/clients/:id', null, ({ params }) => {
+A('GET', '/api/admin/clients/:id', null, ({ params, admin }) => {
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
   const st = q1("SELECT COUNT(*) n, SUM((julianday(checkout_at) - julianday(checkin_at)) * 1440) mins FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NOT NULL", c.id);
   const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", c.id, today().slice(0, 7)).n;
   return {
     client: clientDto(c),
-    payments: qa('SELECT p.*, pl.name_sr, pl.name_ru, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id),
+    payments: can(admin, 'stats') ? qa('SELECT p.*, pl.name_sr, pl.name_ru, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id) : null,
     visits: qa("SELECT * FROM visits WHERE client_id = ? ORDER BY checkin_at DESC LIMIT 40", c.id),
     visit_days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", c.id, addDays(today(), -120)).map(r => r.d),
     stats: { visits: st.n, avg_minutes: st.n ? Math.round(st.mins / st.n) : 0, month },
     device: q1('SELECT created_at, last_seen, user_agent FROM devices WHERE client_id = ? AND active = 1', c.id) || null,
-    log: qa("SELECT au.*, a.name admin_name FROM audit au LEFT JOIN admins a ON a.id = au.admin_id WHERE details LIKE ? ORDER BY au.id DESC LIMIT 60", `%#${c.id}%`)
+    log: qa("SELECT au.*, a.name admin_name FROM audit au LEFT JOIN admins a ON a.id = au.admin_id WHERE details LIKE ? ORDER BY au.id DESC LIMIT 60", `%#${c.id}%`).filter(l => can(admin, 'stats') || !/^payment\./.test(l.action))
       .filter(l => new RegExp(`#${c.id}(\\D|$)`).test(l.details)).slice(0, 20),
   };
 });
@@ -547,6 +547,8 @@ function applyPlan(clientId, planId, method, adminId, amountOverride) {
 }
 A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   const v = validateClient(body);
+  if (!v.last) fail(400, 'last_name_required');
+  if (!v.bday) fail(400, 'birthday_required');
   if (!body.consent_data) fail(400, 'consent_required');
   const id = tx(() => {
     const id = run(`INSERT INTO clients(first_name, last_name, phone, birthday, address, note, gender, consent_data, consent_bday, lang, card_no, created_at, created_by)
@@ -740,11 +742,12 @@ A('GET', '/api/admin/stats', 'stats', () => {
   };
 });
 
-A('GET', '/api/admin/report/bar', 'export', ({ query }) => {
+A('GET', '/api/admin/report/bar', null, ({ query, admin }) => {
   const td = today();
   let from = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : td;
   let to = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : td;
   if (from > to) [from, to] = [to, from];
+  if (!can(admin, 'export')) { if (!can(admin, 'bar_sell')) fail(403, 'forbidden'); from = to = td; }
   const items = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY s DESC", from, to);
   const sales = qa("SELECT s.created_at, s.total, s.method, a.name admin_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 1000", from, to);
   const n = q1("SELECT COUNT(*) n FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?", from, to).n;
@@ -849,6 +852,7 @@ A('DELETE', '/api/admin/admins/:id', 'admins', ({ params, admin }) => {
 });
 
 A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
+  if (!can(admin, 'export')) fail(403, 'forbidden');
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 20000) : [];
   const dry = !!body.dry;
   const plans = qa("SELECT * FROM plans WHERE kind = 'membership'");
