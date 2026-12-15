@@ -1,6 +1,3 @@
-// Сайт X-GYM: одна страница + отдельная страница галереи.
-// Цены, часы работы, отзывы и «сейчас в зале» приходят из программы (/api/public/info),
-// поэтому изменения в админке сразу видны здесь.
 import { ic, FB, IG, STARS, $, $$, esc, din, api, GLOGO } from '/shared/ui.js';
 import { specialTitle, specialHours, specialWhen, specialNote } from '/shared/special.js';
 
@@ -76,7 +73,6 @@ const L = {
   },
 };
 
-// Фото галереи и их категория (индекс в chips: 1 зал, 2 веса, 3 кардио, 4 бокс, 5 раздевалки, 6 лаунж)
 const GAL = [['g15', 2], ['g7', 3], ['g10', 4], ['g14', 1], ['g6', 6], ['g5', 5], ['g16', 1], ['g3', 2], ['g11', 1], ['g9', 4], ['g1', 3], ['g20', 1], ['g13', 2], ['g12', 1], ['g2', 1], ['g8', 2], ['g17', 6]];
 const img = (g) => `/shared/img/${g}.jpg`;
 
@@ -86,7 +82,6 @@ const isGallery = location.pathname.includes('galerija');
 
 const price = (n) => lang === 'sr' ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : din(n);
 
-// Тема сайта: светлая / тёмная (по умолчанию — как в системе), выбор запоминается
 const SUN = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 function theme() { let v = null; try { v = localStorage.xg_site_theme; } catch {} return v || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); }
@@ -95,7 +90,6 @@ function applyTheme() { const v = theme(); document.documentElement.dataset.them
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { applyTheme(); if (info) render(); });
 
-// Объявления об особых днях (праздники и т.п.) — из настроек программы
 function notices(hero, compact) {
   const list = (info.specials || []).filter(x => !hero || x.date <= addDays(info.today, 7));
   if (!list.length) return '';
@@ -236,7 +230,6 @@ function stick(fresh) {
 }
 addEventListener('scroll', () => stick(), { passive: true });
 addEventListener('resize', () => stick());
-// слоган всегда в ширину экрана: уменьшаем шрифт, пока самое длинное слово не поместится
 function fitSlogan() {
   const h = $('.hero h1.slogan2'); if (!h) return;
   h.style.fontSize = '';

@@ -1,7 +1,5 @@
-/* темы приложения: тёмная, светлая (системная выбирается автоматически) */
 :root{--fg:#f4f4f5;--fg2:#d4d4d8;--mut2:#a1a1aa;--acc:var(--lime);--tab:rgba(16,16,18,.92);--gbg:#0f2416;--gbd:#1f5a33;--gtx:#86efac;--ibg:#18200a;--ibd:#3b4a12;--itx:#e6f5a8;--ebg:#2a1513;--ebd:#5a2520;color-scheme:dark}
 :root[data-theme=light]{--d0:#f3f3ef;--d1:#ffffff;--d2:#ecece7;--dl:#e2e2dc;--dm:#6b6b66;--fg:#111111;--fg2:#33332f;--mut2:#55554f;--acc:#5b7a00;--tab:rgba(255,255,255,.94);--gbg:#e9f8ee;--gbd:#b7e4c5;--gtx:#15803d;--ibg:#f3f9dc;--ibd:#d8e9a0;--itx:#3b4a12;--ebg:#fde8e6;--ebd:#f5b5ae;color-scheme:light}
-/* сканер камеры и вход всегда тёмные */
 .scan{--d0:#0b0b0c;--fg:#f4f4f5;--fg2:#d4d4d8;--mut2:#a1a1aa;color:var(--fg)}
 :root[data-theme=light] .xlogo{color:#111}:root[data-theme=light] .xlogo .emb{filter:invert(1)}
 :root[data-theme=light] .scan .xlogo{color:#fff}
@@ -13,7 +11,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .top .hi{font-size:14px;color:var(--dm)}
 .top h2{font:700 32px/1.05 var(--head);text-transform:uppercase}
 .ava{width:48px;height:48px;border-radius:50%;background:var(--d2) center/cover;border:2px solid var(--lime);display:grid;place-items:center;font:700 16px var(--head);color:var(--lime);flex:none}
-/* карта абонемента */
 .mcard{border-radius:26px;padding:20px;background:var(--lime);color:#111;position:relative;overflow:hidden}
 .mcard:after{content:"X";position:absolute;right:-6px;bottom:-46px;font:700 italic 190px/1 var(--head);color:rgba(0,0,0,.07);pointer-events:none}
 .mcard.exp{background:var(--ebg);color:var(--fg);border:1.5px solid var(--ebd)}.mcard.exp:after{color:rgba(255,255,255,.04)}
@@ -51,13 +48,11 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .vi .t{flex:1;color:var(--fg2)}
 .vi .m{font:700 17px var(--head);color:var(--acc)}
 .empty{padding:26px;text-align:center;color:var(--dm);font-size:14px}
-/* нижняя панель */
 .tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;height:calc(84px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--tab);backdrop-filter:blur(14px);border-top:1px solid var(--dl);display:grid;grid-template-columns:1fr 1fr 96px 1fr 1fr;align-items:center;z-index:20}
 .tabbar a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--dm)}
 .tabbar a.on{color:var(--acc)}
 .tabbar .fab{width:66px;height:66px;border-radius:50%;background:var(--grad);display:grid;place-items:center;color:#fff;margin:-34px auto 0;box-shadow:0 10px 26px rgba(255,90,31,.4);border:5px solid var(--d0)}
 .tabbar .fab .ic{width:30px;height:30px}
-/* вход */
 .login{padding:0;gap:0}
 .login .hero{height:44dvh;min-height:280px;background:url(/shared/img/g16.jpg) center/cover;position:relative}
 .login .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,12,.15) 0%,var(--d0) 96%)}
@@ -72,7 +67,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .lsw{display:flex;gap:4px;background:var(--d1);border:1px solid var(--dl);border-radius:999px;padding:3px;align-self:flex-start}
 .lsw button{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;color:var(--dm);white-space:nowrap}
 .lsw button.on{background:var(--lime);color:#111}
-/* сканер */
 .scan{position:fixed;inset:0;background:#000;z-index:50;display:flex;flex-direction:column}
 .scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .scan .shade{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,transparent 0 34vmin,rgba(0,0,0,.62) 34.5vmin)}
@@ -93,7 +87,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .scan .err p{color:var(--mut2);line-height:1.5}
 .inp{height:52px;border-radius:14px;border:1px solid var(--dl);background:var(--d1);padding:0 16px;font-size:16px;color:var(--fg);outline:none;width:100%}
 .inp:focus{border-color:var(--lime)}
-/* результат */
 .res{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:30px;background:var(--d0);animation:fin .2s}
 @keyframes fin{from{opacity:0;transform:scale(.98)}}
 .res .ring{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:rgba(212,245,60,.12);border:4px solid var(--lime);color:var(--lime);margin-bottom:10px}
@@ -104,7 +97,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .res p{color:var(--mut2);font-size:16px;line-height:1.5;max-width:330px}
 .res .big{font:700 54px/1 var(--head);color:var(--acc)}
 .res .bigbtn{max-width:340px;margin-top:20px}
-/* история и профиль */
 .mon{display:flex;align-items:center;justify-content:space-between;background:var(--d1);border:1px solid var(--dl);border-radius:16px;padding:8px}
 .mon button{width:40px;height:40px;border-radius:12px;background:var(--d2);display:grid;place-items:center}
 .mon b{font:600 18px var(--head);text-transform:uppercase}
@@ -130,7 +122,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 .install button{margin-left:auto;background:var(--lime);color:#111;font-weight:700;border-radius:12px;padding:9px 14px;font-size:13px;white-space:nowrap}
 .splash{flex:1;display:grid;place-items:center}
 .splash{flex:1;display:grid;place-items:center}
-/* выбор темы */
 .thsw{display:flex;gap:4px;background:var(--d2);border-radius:999px;padding:3px}
 .thsw button{padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700;color:var(--dm);white-space:nowrap}
 .thsw button.on{background:var(--lime);color:#111}
@@ -141,7 +132,6 @@ body{min-height:100dvh;display:flex;justify-content:center}
 :root[data-theme=light] .ava{color:var(--acc);border-color:var(--acc)}
 .list .li.col{flex-wrap:wrap;row-gap:10px}.list .li.col .end{margin-left:0;width:100%}.li.col .thsw{width:100%}.li.col .thsw button{flex:1}
 
-/* только вертикально: если телефон повернули, интерфейс поворачивается обратно и остаётся вертикальным */
 html.rotl,html.rotr{overflow:hidden}
 html.rotl body,html.rotr body{position:fixed;top:0;left:0;width:var(--H);height:var(--W);min-height:0;overflow:hidden;transform-origin:0 0}
 html.rotl body{transform:translateY(var(--H)) rotate(-90deg)}
@@ -149,12 +139,10 @@ html.rotr body{transform:translateX(var(--W)) rotate(90deg)}
 html.rotl #app,html.rotr #app{min-height:0;height:100%}
 html.rotl .scr,html.rotr .scr{overflow-y:auto;min-height:0}
 html.rotl .tabbar,html.rotr .tabbar{max-width:none}
-/* фирменный логотип в приложении */
 .login .glogo{font-size:64px;align-self:flex-start}
 .top .glogo.app-b{font-size:40px}.top .ns{margin-left:auto;font:600 14px var(--body);letter-spacing:.2em;text-transform:uppercase;color:var(--dm)}
 :root[data-theme=light] .scr .brand:not(.lt){color:#0b0b0c}:root[data-theme=light] .scr .brand img{filter:invert(1)}:root[data-theme=light] .scr .brand small{color:var(--orange)}
 
-/* обводка, тень и свечение блоков (тёмная и светлая тема) */
 :root{--card-bd:rgba(255,138,42,.22);--card-sh:0 8px 24px rgba(0,0,0,.45),0 0 22px rgba(255,106,26,.08)}
 :root[data-theme=light]{--card-bd:rgba(255,106,26,.25);--card-sh:0 6px 20px rgba(17,17,17,.08),0 1px 4px rgba(17,17,17,.05)}
 .box,.list,.steps div,.calm,.mon,.vl,.soc2 a{border-color:var(--card-bd)!important;box-shadow:var(--card-sh)}
@@ -163,17 +151,14 @@ html.rotl .tabbar,html.rotr .tabbar{max-width:none}
 .bigbtn,.tabbar .fab{box-shadow:0 10px 28px rgba(255,106,26,.4),0 0 0 1px rgba(255,170,90,.25)}
 .ingym{box-shadow:0 8px 24px rgba(0,0,0,.35),0 0 24px rgba(34,197,94,.18)}
 
-/* скан через фото (когда живая камера недоступна) */
 .scan .err #ph{cursor:pointer}
 .scan .err .pherr{font-size:14px;color:var(--lime);text-align:center}
 .scan .err .pherr.bad{color:#ff8a80}
 
-/* сильнее обводка и свечение блоков */
 :root{--card-bd:rgba(255,138,42,.45);--card-sh:0 12px 30px rgba(0,0,0,.6),0 0 0 1px rgba(255,138,42,.15),0 0 28px rgba(255,106,26,.2)}
 :root[data-theme=light]{--card-bd:rgba(255,106,26,.45);--card-sh:0 10px 26px rgba(17,17,17,.14),0 2px 6px rgba(17,17,17,.08),0 0 22px rgba(255,106,26,.14)}
 .box,.list,.steps div,.calm,.mon,.vl,.soc2 a{border-width:1.5px!important}
 .mcard{box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 0 1.5px rgba(212,245,60,.5),0 0 40px rgba(212,245,60,.3)}
-/* push-уведомления в профиле */
 h3.sec{font:600 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--dm);margin:22px 4px 10px}
 .tg{position:relative;width:50px;height:30px;border-radius:999px;background:var(--dl);transition:background .2s;flex:none}
 .tg i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}

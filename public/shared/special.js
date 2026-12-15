@@ -1,5 +1,3 @@
-// Особые дни: готовые шаблоны (иконка + название на трёх языках).
-// Администратор выбирает шаблон или пишет свой текст — сайт и приложение показывают объявление.
 export const PRESETS = {
   nye: { icon: '🎄', sr: 'Doček Nove godine', ru: 'Канун Нового года', en: "New Year's Eve" },
   ny: { icon: '🎉', sr: 'Nova godina', ru: 'Новый год', en: "New Year's Day" },
@@ -20,12 +18,9 @@ const W = {
   ru: { closed: 'закрыто', open: (a, b) => `работаем ${a}–${b}`, today: 'Сегодня', tomorrow: 'Завтра' },
   en: { closed: 'closed', open: (a, b) => `open ${a}–${b}`, today: 'Today', tomorrow: 'Tomorrow' },
 };
-/** Название особого дня: свой текст администратора или шаблон на нужном языке */
 export const specialTitle = (sp, lang) => (sp.preset === 'custom' && sp.text) ? sp.text : (PRESETS[sp.preset] || PRESETS.custom)[lang];
-/** Дополнительный текст администратора (если выбран шаблон) */
 export const specialNote = (sp) => sp.preset !== 'custom' && sp.text ? sp.text : '';
 export const specialHours = (sp, lang) => sp.closed ? W[lang].closed : W[lang].open(sp.open, sp.close);
-/** «Сегодня» / «Завтра» / «31.12.» */
 export const specialWhen = (sp, lang, today) => {
   if (sp.date === today) return W[lang].today;
   const t = new Date(today + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1);

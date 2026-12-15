@@ -34,7 +34,6 @@ a{color:inherit;text-decoration:none}
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(127,127,127,.25);border-top-color:currentColor;animation:sp .8s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
 
-/* фирменный горизонтальный логотип: эмблема + X-GYM + NOVI SAD · 2008 */
 .brand{display:inline-flex;align-items:center;gap:.32em;font-size:48px;line-height:1;color:#fff;white-space:nowrap}
 .brand img{height:1em;width:auto;flex:none}
 .brand span{display:flex;flex-direction:column;gap:.07em}
@@ -45,7 +44,6 @@ a{color:inherit;text-decoration:none}
 .glogo{font-size:40px}
 .glow{filter:drop-shadow(0 0 .25em rgba(255,106,26,.28))}
 
-/* логотип по макету Figma: эмблема X с атлетом + GYM */
 .glogo{display:inline-flex;align-items:center;gap:.02em;color:currentColor;line-height:1;white-space:nowrap;vertical-align:middle;user-select:none}
 .glogo .em{display:block;width:1.18em;height:1em;background:currentColor;-webkit-mask:url(/shared/xgym-emblem-black.svg) center/contain no-repeat;mask:url(/shared/xgym-emblem-black.svg) center/contain no-repeat}
 .glogo b{font:900 italic .82em/1 'Archivo','Arial Black',sans-serif;letter-spacing:-.02em;margin-left:-.04em}

@@ -1,4 +1,3 @@
-// Программа администратора X-GYM (работает в браузере на компьютере ресепшена).
 import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO } from '/shared/ui.js';
 import { VERSION } from '/shared/version.js';
 import { T } from './i18n.js';
@@ -11,7 +10,6 @@ const S = { me: null, info: null, live: false, es: null, pageId: 0, timers: [], 
 const can = (p) => S.me && (S.me.is_owner || S.me.perms.includes(p));
 const root = $('#root');
 
-// ---------- общие куски ----------
 const avatar = (c, cls = '') => c.has_photo
   ? `<span class="av ${cls}" style="background-image:url(/api/admin/clients/${c.id}/photo?v=${S.photoVer})"></span>`
   : `<span class="av ${cls}">${esc(initials(c.name || `${c.first_name} ${c.last_name || ''}`))}</span>`;
@@ -78,14 +76,12 @@ function modal(html, { wide = false, cls = '' } = {}) {
   return d;
 }
 
-// ---------- оболочка ----------
 const NAV = [
   ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
   ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['admins', 'lock', 'admins', 'admins'],
 ];
 const SUN = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
-// тема программы: светлая / тёмная (запоминается на этом компьютере)
 const admTheme = () => { try { return localStorage.xg_admin_theme || 'light'; } catch { return 'light'; } };
 const applyAdmTheme = () => { document.documentElement.dataset.theme = admTheme(); const b = document.getElementById('athm'); if (b) b.innerHTML = admTheme() === 'dark' ? SUN : MOON; };
 applyAdmTheme();
@@ -169,7 +165,6 @@ function globalSearch() {
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); $('#gs')?.focus(); } });
 
-// ---------- живые события (вход/выход с двери) ----------
 function connectEvents() {
   S.es?.close();
   const es = new EventSource('/api/admin/events');
@@ -195,7 +190,6 @@ function connectEvents() {
 }
 let onLive = null;
 
-// ---------- маршрутизация ----------
 async function render() {
   S.timers.forEach(id => { clearTimeout(id); clearInterval(id); });
   S.timers = []; onLive = null;
@@ -212,7 +206,6 @@ async function render() {
 }
 window.addEventListener('hashchange', () => S.me && render());
 
-// ---------- вход ----------
 function pageLogin() {
   root.innerHTML = `<div class="login"><div class="pic"></div><form class="f" id="lf">
     ${LOGO()}<h1>${t.login.title}</h1><p>${t.login.sub}</p>
@@ -231,7 +224,6 @@ function pageLogin() {
   };
 }
 
-// ---------- главное меню ----------
 async function pageHome(main, alive) {
   const d = await api('/api/admin/dashboard');
   if (!alive()) return;
@@ -261,7 +253,6 @@ async function pageHome(main, alive) {
   onLive = () => later(() => alive() && pageHome(main, alive), 300);
 }
 
-// ---------- посещаемость ----------
 async function pageVisits(main, alive) {
   if (!can('checkin')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
   main.innerHTML = `<div class="ph1"><h1><small>${t.vis.sub}, ${longDate(localToday())}</small>${t.vis.title}</h1>
@@ -304,10 +295,8 @@ async function pageVisits(main, alive) {
   };
   await load();
   onLive = (d) => { fresh.add(d.id); load(); };
-  // секундомер «время в зале» — тикает каждую секунду
   every(() => $$('#ing .tmr').forEach(el => { el.textContent = hms(+el.dataset.s + Math.floor((Date.now() - +el.dataset.t) / 1000)); }), 1000);
   every(load, 60000);
-  // QR двери (сменяющийся)
   const door = async () => {
     const d = await api('/api/admin/door').catch(() => null);
     if (!alive() || !d) return;
@@ -315,7 +304,6 @@ async function pageVisits(main, alive) {
     later(door, (d.mode === 'static' ? 300 : d.expires_in) * 1000 + 200);
   };
   door();
-  // ручная отметка
   let tm;
   $('#ms').oninput = () => {
     clearTimeout(tm);
@@ -339,7 +327,6 @@ async function pageVisits(main, alive) {
   });
 }
 
-// Экран двери (планшет у входа) и печатная версия
 async function pageDoor(main, alive) {
   const print = location.hash.includes('print');
   const el = document.createElement('div');
@@ -439,7 +426,6 @@ async function doorPrint(el, alive, cleanup) {
   draw();
 }
 
-// ---------- клиенты ----------
 async function pageClients(main, alive) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   let filter = params.get('f') || 'all', q = '';
@@ -462,7 +448,6 @@ async function pageClients(main, alive) {
   await load();
 }
 
-// ---------- импорт клиентов (CSV / Excel → CSV, выгрузка из Access) ----------
 const IMP_FIELDS = ['first_name', 'last_name', 'phone', 'birthday', 'end_date', 'start_date', 'plan', 'card_no', 'address', 'note'];
 const IMP_LBL = { first_name: ['Имя (или имя и фамилия)', 'Ime (ili ime i prezime)', 'First name (or full name)'], last_name: ['Фамилия', 'Prezime', 'Last name'], phone: ['Телефон', 'Telefon', 'Phone'], birthday: ['Дата рождения', 'Datum rođenja', 'Date of birth'], end_date: ['Абонемент до', 'Članarina do', 'Membership until'], start_date: ['Абонемент с', 'Članarina od', 'Membership from'], plan: ['Абонемент (название)', 'Članarina (naziv)', 'Membership (name)'], card_no: ['Номер карты', 'Broj kartice', 'Card number'], address: ['Адрес', 'Adresa', 'Address'], note: ['Заметка', 'Napomena', 'Note'] };
 const IMP_GUESS = { first_name: /^(ime|имя|first|name|фио|клиент|član|clan)/i, last_name: /^(prezime|фамилия|last|surname)/i, phone: /(tel|phone|телеф|mob)/i, birthday: /(rođ|rod|рожд|birth|dob)/i, end_date: /(\bdo$|\bдо$|ističe|istice|end|оконч|действ|važi|vazi|expir)/i, start_date: /(\bod$|^с$|start|начал|počet)/i, plan: /(članarin|clanarin|абонем|plan|tip|тип|paket)/i, card_no: /(kartic|карт|card)/i, address: /(adres|адрес|address)/i, note: /(napom|замет|прим|note|коммент)/i };
@@ -521,7 +506,6 @@ function importDialog(reload) {
   };
 }
 
-// ---------- регистрация / редактирование ----------
 async function pageForm(id, main = $('#main')) {
   if (!can('clients')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
   const c = id ? (await api(`/api/admin/clients/${id}`)).client : null;
@@ -561,7 +545,6 @@ async function pageForm(id, main = $('#main')) {
         ${can('payments') ? `<div class="sum" id="ps"></div>` : ''}</div>`}
     </div>`;
   const form = $('#rf');
-  // абонемент
   const drawPlan = () => {
     $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
     const p = memPlans.find(p => p.id === st.plan);
@@ -569,12 +552,11 @@ async function pageForm(id, main = $('#main')) {
   };
   $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p ? +b.dataset.p : null; drawPlan(); });
   if (!c) drawPlan();
-  // камера
   const stopCam = () => { st.stream?.getTracks().forEach(tr => tr.stop()); st.stream = null; };
   window.addEventListener('hashchange', stopCam, { once: true });
   const setPhoto = (url) => { st.photo = url; $('#cv').classList.add('done'); $('#cv').innerHTML = `<img src="${url}">`; $('#cb').innerHTML = `${ic('cam')}${t.reg.retake}`; };
   $('#cb').onclick = async () => {
-    if (st.stream) { // сделать снимок
+    if (st.stream) {
       const v = $('#cv video'); const s = Math.min(v.videoWidth, v.videoHeight); const cnv = document.createElement('canvas'); cnv.width = cnv.height = 480;
       cnv.getContext('2d').drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 480, 480);
       stopCam(); setPhoto(cnv.toDataURL('image/jpeg', 0.86)); return;
@@ -592,7 +574,6 @@ async function pageForm(id, main = $('#main')) {
     const img = new Image(); img.onload = () => { const s = Math.min(img.width, img.height); const cnv = document.createElement('canvas'); cnv.width = cnv.height = 480; cnv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 480, 480); setPhoto(cnv.toDataURL('image/jpeg', 0.86)); URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(f);
   };
-  // проверка дублей
   let dt;
   const dupCheck = () => { clearTimeout(dt); dt = setTimeout(async () => {
     const b = { phone: form.phone.value, first_name: form.first_name.value, last_name: form.last_name.value };
@@ -602,7 +583,6 @@ async function pageForm(id, main = $('#main')) {
     $('#dup').innerHTML = m.length ? `<div class="dup wb">${ic('bell')}<span>${t.reg.dupWarn} ${m.map(x => `<a href="#/client/${x.id}">${esc(x.name)} · ${esc(x.phone)}</a>`).join(', ')}</span></div>` : `<div class="dup okb">${ic('check')}<span>${t.reg.dupOk}</span></div>`;
   }, 300); };
   ['phone', 'first_name', 'last_name'].forEach(n => form[n].addEventListener('input', dupCheck));
-  // сохранение
   form.phone.addEventListener('input', () => { const v = form.phone.value, w = v.replace(/[^\d+\s()-]/g, '').replace(/(?!^)\+/g, ''); if (v !== w) form.phone.value = w; });
   form.phone.addEventListener('blur', () => { form.phone.value = fmtPhone(form.phone.value); });
   const clearErr = (el) => { el.classList.remove('err'); const ch = el.closest('.chk'); if (ch) { ch.classList.remove('err'); if (ch.nextElementSibling?.classList.contains('ferr')) ch.nextElementSibling.remove(); } else el.closest('.fld')?.querySelector('.ferr')?.remove(); };
@@ -686,7 +666,6 @@ async function auditWeeks(box, w = 0) {
 }
 function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
-// ---------- карточка клиента ----------
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
     login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
@@ -703,7 +682,6 @@ async function pageClient(id, main = $('#main')) {
   const canFrz = can('term') && c.end_date && (c.status === 'active' || c.status === 'expiring');
   const total = c.plan?.days || 30;
   const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
-  // календарь посещений: 17 недель
   const start = addDaysLocal(td, -(7 * 16 + ((new Date(td + 'T12:00:00Z').getUTCDay() + 6) % 7)));
   const vd = new Set(d.visit_days);
   let cal = '';
@@ -805,7 +783,6 @@ function openTerm(c, done) {
   };
 }
 
-// Выдача доступа в приложение: одноразовый QR на экране ресепшена
 async function openAccess(c) {
   const m = modal(`<div class="acc"><div class="l"><h2>${t.acc.title}</h2><small>${esc(c.name)}</small><div class="qr" id="aq"><span class="spin" style="color:#111;margin:120px auto;display:block"></span></div><div class="tmr" id="at"></div></div>
     <div class="r"><h3>${t.acc.show}</h3>
@@ -831,7 +808,6 @@ async function openAccess(c) {
   issue();
 }
 
-// ---------- мини-бар ----------
 async function pageBar(main, alive) {
   const cart = new Map();
   const cal = { month: localToday().slice(0, 7), sel: localToday() };
@@ -873,7 +849,6 @@ async function pageBar(main, alive) {
       try { const r = await api('/api/admin/sales', { method: 'POST', body: { items: [...cart.values()].map(x => ({ id: x.p.id, qty: x.qty })), client_id: client?.id } }); toast(t.bar.sold(din(r.total))); cart.clear(); client = null; load(); }
       catch (e) { toast(e.code === 'out_of_stock' && e.data?.product ? `${e.data.product}: ${t.bar.maxQ(e.data.stock)}` : errMsg(e), 'bad'); load(); }
     });
-    // клиент для чека
     const bc = $('#bc');
     if (bc) { let tm; bc.oninput = () => { client = null; clearTimeout(tm); tm = setTimeout(async () => {
       const q = bc.value.trim(); const box = $('#bcr'); if (!q) { box.hidden = true; return; }
@@ -950,7 +925,6 @@ function productModal(p, done) {
   $('#pd', m) && ($('#pd', m).onclick = async () => { await api(`/api/admin/products/${p.id}`, { method: 'DELETE' }); m.close(); done(); });
 }
 
-// ---------- статистика ----------
 async function pageStats(main, alive) {
   const d = await api('/api/admin/stats');
   if (!alive()) return;
@@ -988,7 +962,6 @@ async function pageStats(main, alive) {
   exportPeriod();
 }
 
-// выгрузка в Excel за выбранный период
 function exportPeriod() {
   if (!$('#xp')) return;
   const td = localToday();
@@ -1010,7 +983,6 @@ function exportPeriod() {
   set('m0');
 }
 
-// ---------- администраторы и права ----------
 async function pageAdmins(selId, main = $('#main')) {
   if (!can('admins')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
   const d = await api('/api/admin/admins');
@@ -1071,7 +1043,6 @@ async function pageAdmins(selId, main = $('#main')) {
   };
 }
 
-// ---------- настройки ----------
 async function pageSettings(main) {
   if (!can('settings')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
   const d = await api('/api/admin/settings');
@@ -1092,7 +1063,6 @@ async function pageSettings(main) {
           <div id="spl"></div>
           <div class="spq"><span>${t.set.spQuick}:</span>${['nye', 'ny', 'xmas', 'easter', 'clean', 'repair'].map(k => `<button class="b w sm" data-q="${k}">${PRESETS[k].icon} ${esc(PRESETS[k][lang])}</button>`).join('')}<button class="b k sm" data-q="custom">${ic('add', 'ic tiny')}${t.set.spAdd}</button></div></div>`;
   let mode = d.door.mode;
-  // особые дни
   const td = localToday();
   const sp = d.special_days.map(x => ({ ...x }));
   const nextDate = (k) => {
@@ -1127,7 +1097,6 @@ async function pageSettings(main) {
   };
 }
 
-// ---------- старт ----------
 async function boot() {
   try { S.me = await api('/api/admin/me'); } catch { S.me = null; }
   if (!S.me) return pageLogin();
@@ -1138,4 +1107,4 @@ async function boot() {
 }
 boot();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});

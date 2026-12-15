@@ -1,6 +1,5 @@
 body{background:var(--l0);color:#111;overflow:hidden}
 #root{height:100%;display:flex;flex-direction:column}
-/* верхняя панель */
 .tb{height:64px;flex:none;display:flex;align-items:center;gap:18px;padding:0 24px;background:var(--d0);color:#f4f4f5;border-bottom:1px solid #1f1f22}
 .tb .role{font-size:12px;font-weight:600;color:var(--dm);background:#1c1c1f;padding:4px 9px;border-radius:6px}
 .tb .srch{flex:1;max-width:440px;position:relative}
@@ -27,7 +26,6 @@ body{background:var(--l0);color:#111;overflow:hidden}
 .me .av{width:36px;height:36px;font-size:14px;background:var(--lime);color:#111}
 .me button{color:#8b8b93;display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
 .me button:hover{background:#1c1c1f;color:#fff}
-/* боковая панель */
 .body{flex:1;display:flex;min-height:0}
 .rail{width:76px;flex:none;background:var(--d0);display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0}
 .rail a{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;color:#6b6b72;position:relative}
@@ -69,7 +67,6 @@ body{background:var(--l0);color:#111;overflow:hidden}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .g12{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
 .g21{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;align-items:start}
-/* таблица */
 .tbl{font-size:13.5px}
 .tr{display:grid;align-items:center;gap:12px;padding:0 20px;min-height:52px;border-top:1px solid #efefea}
 .tr.th{min-height:36px;font-size:11.5px;font-weight:700;color:var(--lm);text-transform:uppercase;letter-spacing:.5px;border-top:0;background:#fafaf8}
@@ -82,7 +79,6 @@ a.tr:hover,.tr.hv:hover{background:#fafbf3}
 .av.l{background-color:var(--lime)}.av.k{background-color:#111;color:var(--lime)}.av.o{background-color:#ffe0d2;color:#c2410c}
 .empty{padding:34px 20px;text-align:center;color:var(--lm);font-size:14px}
 .muted{color:var(--lm)}
-/* главная (плитки) */
 .home{background:var(--d0);color:#f4f4f5;min-height:100%;margin:-24px -28px -40px;padding:26px 32px 40px}
 .hello{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px;gap:16px;flex-wrap:wrap}
 .hello h1{font:700 46px/1 var(--head);text-transform:uppercase;color:var(--lime)}
@@ -104,7 +100,6 @@ a.tr:hover,.tr.hv:hover{background:#fafbf3}
 .tile .cnt{position:absolute;top:16px;right:18px;font:700 15px var(--head);background:#fff;color:#111;border-radius:999px;padding:3px 10px}
 .tile.big .cnt{background:#111;color:var(--lime)}
 .tile.lock{opacity:.35;pointer-events:none}
-/* формы */
 .fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#3f3f3a}
 .fld em{font-style:normal;color:var(--lm);font-weight:500}
 .fld em.req{color:var(--orange)}
@@ -124,7 +119,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .plan.on{border-color:#111;background:#fbfde9;box-shadow:0 0 0 3px var(--lime)}
 .sum{display:flex;justify-content:space-between;align-items:center;background:#111;color:#fff;border-radius:16px;padding:16px 20px}
 .sum span{color:#a1a1aa;font-size:13px}.sum b{font:700 28px var(--head);color:var(--lime);white-space:nowrap;margin-left:12px}
-/* камера */
 .cam{background:#111;color:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .cam .ch{padding:0}
 .cam .view{aspect-ratio:1;border-radius:16px;background:#1c1c1f;overflow:hidden;position:relative;display:grid;place-items:center}
@@ -135,7 +129,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .dup{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-radius:14px;font-size:13px;line-height:1.45}
 .dup.okb{background:#effaf2;color:#166534}.dup.wb{background:#fff7e6;color:#8a5a00}
 .dup a{text-decoration:underline;font-weight:700}
-/* посещаемость */
 .ev{display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid #efefea;font-size:14px}
 .ev .t{font:600 15px var(--head);width:48px;color:var(--lm)}
 .ev .tag{margin-left:auto}
@@ -147,7 +140,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .door .qr svg{width:100%;height:100%;display:block}
 .door b{font:600 22px var(--head);text-transform:uppercase;display:block}
 .door p{font-size:13px;color:#a1a1aa;line-height:1.5;margin:6px 0 12px}
-/* экран двери на весь экран */
 .doorfs{position:fixed;inset:0;background:var(--d0);color:#fff;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding:30px}
 .doorfs h1{font:700 52px/1 var(--head);text-transform:uppercase}
 .doorfs h1 em{font-style:normal;color:var(--lime)}
@@ -157,7 +149,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .doorfs .bar{width:min(62vh,80vw);height:6px;border-radius:6px;background:#26262a;overflow:hidden}
 .doorfs .bar i{display:block;height:100%;background:var(--lime);transition:width 1s linear}
 .doorfs .close{position:absolute;top:20px;right:20px;color:#8b8b93}
-/* модальное окно */
 .dim{position:fixed;inset:0;background:rgba(11,11,12,.6);backdrop-filter:blur(3px);z-index:100;display:grid;place-items:center;padding:20px;animation:tin .15s}
 .modal{background:#fff;border-radius:26px;width:min(560px,100%);max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 40px 100px rgba(0,0,0,.45)}
 .modal .mh{display:flex;justify-content:space-between;align-items:flex-start;padding:24px 26px 6px}
@@ -182,7 +173,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .mnote .ic{color:#15803d}
 .done-ok[hidden]{display:none}
 .done-ok{display:flex;gap:12px;align-items:center;background:#effaf2;color:#166534;border-radius:14px;padding:14px;font-weight:600}
-/* карточка клиента */
 .prof{padding:20px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .prof .ph{width:150px;height:150px;border-radius:50%;background:#efefe9 center/cover;display:grid;place-items:center;font:700 48px var(--head);color:#111;border:4px solid var(--lime);margin-bottom:8px}
 .prof h2{font:700 30px/1.05 var(--head);text-transform:uppercase}
@@ -200,7 +190,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .cal i{border-radius:4px;background:#efefe9}
 .cal i.v{background:#111}.cal i.t{outline:2px solid var(--orange)}
 .cal i.f{background:transparent}
-/* мини-бар */
 .prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
 .prod{background:#fff;border:1px solid var(--ll);border-radius:18px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:8px;min-height:130px;position:relative}
 .prod:hover{border-color:#111}
@@ -213,7 +202,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .cart .it .n{flex:1}
 .qty{display:flex;align-items:center;gap:6px}
 .qty button{width:28px;height:28px;border-radius:8px;border:1px solid var(--ll);font-weight:700}
-/* статистика */
 .bars{display:flex;align-items:flex-end;gap:10px;height:220px;padding:10px 20px 0}
 .bars .c{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0}
 .bars .s{width:100%;max-width:44px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:8px 8px 4px 4px;overflow:hidden}
@@ -235,7 +223,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .exl a b{display:block}.exl a small{color:var(--lm);font-size:12px}
 .exl a .ic{color:#1d6f42}
 .exl a .ic:last-child{margin-left:auto;color:var(--lm)}
-/* права */
 .perm{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid #efefea;font-size:14px;gap:14px}
 .tgl{width:46px;height:26px;border-radius:999px;background:#e4e4df;position:relative;flex:none;transition:.15s}
 .tgl:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.15s}
@@ -246,7 +233,6 @@ textarea.inp{height:80px;padding:12px 14px;resize:vertical}
 .adl a.on{background:#fbfde9}
 .adl .x{flex:1}.adl .x b{font-size:15px;display:block}.adl .x small{display:block;font-size:12.5px;color:var(--lm);margin-top:2px}
 .own{font-size:10.5px;font-weight:800;background:var(--orange);color:#fff;padding:2px 7px;border-radius:6px;text-transform:uppercase;margin-left:6px;vertical-align:2px}
-/* вход */
 .login{position:fixed;inset:0;display:grid;grid-template-columns:1fr 520px;background:var(--d0)}
 .login .pic{background:url(/shared/img/g16.jpg) center/cover;position:relative}
 .login .pic:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,11,12,.2),var(--d0))}
@@ -263,12 +249,10 @@ html.w1280 .g12{grid-template-columns:minmax(0,1fr) 360px}html.w1280 .tiles{grid
 html.w980 .g12,html.w980 .g21,html.w980 .g2{grid-template-columns:1fr}html.w980 .login{grid-template-columns:1fr}html.w980 .login .pic{display:none}html.w980 .acc{grid-template-columns:1fr}
 .tbl #ing{overflow-x:auto}
 
-/* выгрузка за период */
 .exp{padding:4px 20px 14px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid #efefea}
 .exp>span{font-size:13px;font-weight:600;color:var(--lm)}
 .exp .segl{display:flex}
 .xd{display:flex;gap:10px}.xd label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--lm)}.xd .inp{height:40px;font-size:14px}
-/* особые дни */
 .spc{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
 .spc h3{font:600 19px var(--head);text-transform:uppercase}.spc .ch small{display:block;margin-top:4px;line-height:1.45}
 .spr{display:grid;grid-template-columns:70px 160px 230px auto 240px minmax(0,1fr) 40px;gap:8px;align-items:center;padding:12px;border:1px solid var(--ll);border-radius:14px;background:#fafaf7}
@@ -282,17 +266,14 @@ html.w1300 .spr{grid-template-columns:70px 160px minmax(0,1fr) 40px}html.w1300 .
 .spq{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--lm)}
 .tmr{font-variant-numeric:tabular-nums}
 
-/* переключатель темы */
 .athm{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#d4d4d8;background:#161618;border:1px solid #26262a}
 .athm:hover{color:#fff;border-color:#3a3a3e}.athm .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
 
-/* тени и свечение блоков */
 .cardw,.kpi,.prod,.plan,.stp{box-shadow:0 6px 20px rgba(17,17,17,.06),0 1px 3px rgba(17,17,17,.05)}
 .kpi:hover,.prod:hover{box-shadow:0 10px 28px rgba(17,17,17,.1),0 0 0 1px rgba(255,106,26,.3),0 0 22px rgba(255,106,26,.14)}
 .dk{box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 20px rgba(255,106,26,.06)}
 .tile:hover{box-shadow:0 12px 30px rgba(0,0,0,.45),0 0 26px rgba(255,106,26,.18)}
 
-/* ТЁМНАЯ ТЕМА */
 :root[data-theme=dark]{--l0:#0e0e10;--l1:#161618;--ll:#2a2a2f;--lm:#9a9aa2;color-scheme:dark}
 :root[data-theme=dark] body{color:#ececee}
 :root[data-theme=dark] .cardw,:root[data-theme=dark] .kpi,:root[data-theme=dark] .prod,:root[data-theme=dark] .plan,
@@ -338,7 +319,6 @@ html.w1300 .spr{grid-template-columns:70px 160px minmax(0,1fr) 40px}html.w1300 .
 :root{--pill0:#efefe9;--dis0:#f6f6f2}
 :root[data-theme=dark]{--pill0:#26262a;--dis0:#1c1c1f}
 
-/* главная (плитки) в светлой теме: раньше всегда была тёмной */
 :root:not([data-theme=dark]) .home{background:var(--l0);color:#111}
 :root:not([data-theme=dark]) .hello h1{color:#111}
 :root:not([data-theme=dark]) .hello p,:root:not([data-theme=dark]) .hk .k,:root:not([data-theme=dark]) .tile small{color:var(--lm)}
@@ -351,14 +331,12 @@ html.w1300 .spr{grid-template-columns:70px 160px minmax(0,1fr) 40px}html.w1300 .
 :root:not([data-theme=dark]) .tile.or b,:root:not([data-theme=dark]) .tile.or{color:#fff}
 :root:not([data-theme=dark]) .home .hello .pill{color:inherit}
 
-/* сильнее обводка и свечение блоков */
 .cardw,.kpi,.prod,.plan,.stp,.home .dk:not(.big):not(.or){border:1.5px solid rgba(255,106,26,.4);box-shadow:0 12px 30px rgba(17,17,17,.12),0 2px 6px rgba(17,17,17,.06),0 0 22px rgba(255,106,26,.12)}
 .tile.big,.kpi.lm{border-color:var(--lime)}.tile.or{border:0}.kpi.bk{border-color:#111}
 :root[data-theme=dark] .cardw,:root[data-theme=dark] .kpi,:root[data-theme=dark] .prod,:root[data-theme=dark] .plan,:root[data-theme=dark] .stp,:root[data-theme=dark] .home .dk{border-color:rgba(255,138,42,.4);box-shadow:0 12px 32px rgba(0,0,0,.6),0 0 0 1px rgba(255,138,42,.12),0 0 30px rgba(255,106,26,.18)}
 :root[data-theme=dark] .tile.big{border-color:var(--lime)}
 :root:not([data-theme=dark]) .tile:not(.or):not(.big) .ic{background:rgba(255,106,26,.1);border-radius:12px;padding:6px;box-sizing:content-box}
 :root:not([data-theme=dark]) .tile:not(.or):not(.big):hover{border-color:var(--orange);box-shadow:0 12px 30px rgba(255,106,26,.22)}
-/* выделенные строки не выходят за скруглённые углы блока */
 .cardw,.segl,.sres,.kpi,.home .dk{overflow:clip}
 .cardw[style*="position:sticky"]{max-height:calc(100dvh - 110px);overflow-y:auto}
 .bcal{margin-top:16px}

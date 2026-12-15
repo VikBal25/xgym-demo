@@ -1,4 +1,3 @@
-# Render Blueprint: бесплатный веб-сервис с HTTPS. База SQLite создаётся при старте с демо-данными.
 services:
   - type: web
     name: xgym-demo
@@ -11,7 +10,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: ADMIN_PASSWORD   # пароль главного администратора: Render создаёт случайный, смотреть в Environment
+      - key: ADMIN_PASSWORD
         generateValue: true
-      - key: ANA_PASSWORD     # пароль администратора смены
+      - key: ANA_PASSWORD
         generateValue: true
+      - key: ADMIN_PATH
+        sync: false

@@ -1,4 +1,3 @@
-// Общие помощники интерфейса X-GYM: иконки, запросы к API, форматирование, QR.
 export const IC = {
   sun:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   users:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5.5-5-6.5"/>',
@@ -66,7 +65,6 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   return data;
 }
 
-/** QR-код как SVG (библиотека qrcode-generator подключается отдельным <script>) */
 export function qrSvg(text, { dark = '#111', light = '#fff', margin = 2 } = {}) {
   const q = window.qrcode(0, 'M');
   q.addData(text); q.make();
@@ -85,7 +83,6 @@ export function toast(msg, kind = '') {
   box.appendChild(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 3800);
 }
-/** Логотип X-GYM как в макете Figma: эмблема (маска SVG, цвет = currentColor) + «GYM» */
 export const GLOGO = (cls = '') => `<span class="glogo ${cls}" role="img" aria-label="X-GYM"><i class="em"></i><b>GYM</b></span>`;
 export const BRAND = (cls = '') => `<span class="brand ${cls}"><img src="/shared/xgym-emblem-white.svg" alt=""><span><b>X-GYM</b><small>NOVI SAD · 2008</small></span></span>`;
 export const LOGO = (cls = '') => GLOGO(cls);

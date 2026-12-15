@@ -1,5 +1,3 @@
-// База данных X-GYM (SQLite, встроенный в Node модуль node:sqlite).
-// В рабочей версии схема переносится на PostgreSQL без изменений логики.
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,14 +72,10 @@ export const getSetting = (db, key, def = null) => {
 export const setSetting = (db, key, value) =>
   db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 
-// ---------- Тестовые данные для демо ----------
 function rng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// Учётные записи. На сервере пароли задаются переменными окружения ADMIN_PASSWORD и ANA_PASSWORD;
-// запасные значения ниже действуют только при локальном запуске без них.
-// На хостинге (Render) без заданного пароля вход закрыт случайным паролем, демо-пароль там не работает.
 const pw = (env, local) => process.env[env] || (process.env.RENDER ? crypto.randomBytes(18).toString('base64url') : local);
 export const DEMO_ADMINS = [
   { username: 'admin', password: pw('ADMIN_PASSWORD', 'xgym-demo'), name: 'Miljan R.', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
@@ -102,7 +96,7 @@ function seed(db) {
     lat: 45.2544543, lng: 19.806055, since: 2008,
   });
   S('hours', { weekdays: ['08:00', '23:00'], weekend: ['08:00', '20:00'] });
-  S('special_days', [ // пример для демо: новогодние праздники
+  S('special_days', [
     { date: '2026-12-31', closed: false, open: '08:00', close: '16:00', icon: '🎄', preset: 'nye', text: '' },
     { date: '2027-01-01', closed: true, open: '08:00', close: '20:00', icon: '🎉', preset: 'ny', text: '' },
     { date: '2027-01-07', closed: true, open: '08:00', close: '20:00', icon: '⭐', preset: 'xmas', text: '' },
@@ -146,7 +140,7 @@ function seed(db) {
   const nowHour = +now.slice(11, 13), nowMin = +now.slice(14, 16);
 
   db.exec('BEGIN');
-  const N = 11; // 11 тестовых клиентов: 7 активных, 2 истекают на неделе, 2 истекли
+  const N = 11;
   for (let i = 0; i < N; i++) {
     const female = r() < 0.38;
     const first = female ? pick(F) : pick(M);
@@ -154,15 +148,14 @@ function seed(db) {
     const dd = (n) => String(Math.floor(r() * 10 ** n)).padStart(n, '0');
     const phone = '06' + pick(['0', '1', '2', '3', '4', '5', '6', '9']) + ' ' + dd(3) + ' ' + dd(2) + ' ' + dd(2);
     let bday = `${1975 + Math.floor(r() * 32)}-${String(1 + Math.floor(r() * 12)).padStart(2, '0')}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`;
-    if (i < 2) bday = (1990 + i * 7) + td.slice(4);                 // дни рождения сегодня
-    else if (i < 5) bday = (1995 + i) + addDays(td, i).slice(4);     // на этой неделе
+    if (i < 2) bday = (1990 + i * 7) + td.slice(4);
+    else if (i < 5) bday = (1995 + i) + addDays(td, i).slice(4);
     const code = female ? (r() < 0.8 ? 'f' : pick(['k', 'g'])) : (r() < 0.78 ? 'm' : pick(['k', 'k', 'g']));
     const plan = plans[code];
     const createdDaysAgo = i < 2 ? Math.floor(r() * 25) : 60 + Math.floor(r() * 360);
     const created = addDays(td, -createdDaysAgo);
-    // история продлений
     let start = created, end = null, lastEnd = null;
-    r(); const fate = i < 7 ? 0.3 : i < 9 ? 0.75 : 0.9; // 0–6 активны, 7–8 истекают на неделе, 9–10 истекли
+    r(); const fate = i < 7 ? 0.3 : i < 9 ? 0.75 : 0.9;
     let guard = 0;
     while (guard++ < 30) {
       const p = guard === 1 ? plan : (r() < 0.85 ? plan : plans[female ? 'f' : 'm']);
@@ -172,10 +165,9 @@ function seed(db) {
       if (end >= td) break;
       const next = addDays(end, 1 + (r() < 0.25 ? Math.floor(r() * 20) : 0));
       if (next > td) break;
-      if (fate > 0.8 && addDays(end, 40) > td) break; // перестал ходить
+      if (fate > 0.8 && addDays(end, 40) > td) break;
       start = next;
     }
-    // сделать часть клиентов «истекающими на неделе»
     if (fate > 0.68 && fate <= 0.8 && lastEnd >= td) {
       lastEnd = addDays(td, Math.floor(r() * 7));
       db.prepare('UPDATE payments SET end_date = ? WHERE id = (SELECT MAX(id) FROM payments WHERE client_id = ?)').run(lastEnd, i + 1);
@@ -184,7 +176,6 @@ function seed(db) {
     const lastPay = db.prepare('SELECT * FROM payments WHERE client_id = ? ORDER BY id DESC LIMIT 1').get(i + 1);
     insClient.run(first, last, phone, bday, female ? 'f' : 'm', 1, r() < 0.9 ? 1 : 0, lastPay.plan_id, lastPay.start_date, lastPay.end_date,
       r() < 0.6 ? String(10000 + Math.floor(r() * 89999)) : null, r() < 0.15 ? 'ru' : 'sr', created + ' ' + hm(10, 0));
-    // посещения за 200 дней
     const perWeek = 1.5 + r() * 3;
     const prefH = 7 + Math.floor(r() * 13);
     for (let d = 200; d >= 0; d--) {
@@ -198,23 +189,21 @@ function seed(db) {
       let h = Math.min(closeH - 2, Math.max(8, prefH + Math.floor((r() - 0.5) * 4)));
       const m = Math.floor(r() * 60), dur = 45 + Math.floor(r() * 75);
       if (d === 0) {
-        if (h > nowHour || (h === nowHour && m > nowMin)) continue; // ещё не наступило
+        if (h > nowHour || (h === nowHour && m > nowMin)) continue;
         const inMin = (nowHour - h) * 60 + (nowMin - m);
-        if (inMin < dur) { insVisit.run(i + 1, null, 'in', `${day} ${hm(h, m)}`, null, 'door', 0); continue; } // сейчас в зале
+        if (inMin < dur) { insVisit.run(i + 1, null, 'in', `${day} ${hm(h, m)}`, null, 'door', 0); continue; }
       }
       const outT = h * 60 + m + dur;
       const out = outT >= closeH * 60 ? hm(closeH, 0) : hm(Math.floor(outT / 60), outT % 60);
       insVisit.run(i + 1, null, 'in', `${day} ${hm(h, m)}`, `${day} ${out}`, r() < 0.93 ? 'door' : 'admin', outT >= closeH * 60 ? 1 : 0);
     }
   }
-  // разовые гости
   for (let d = 200; d >= 1; d--) if (r() < 0.35) {
     const day = addDays(td, -d), h = 10 + Math.floor(r() * 9);
     insPay.run(null, plans.d.id, 'single', 300, 'cash', day, day, `${day} ${hm(h, 5)}`, 1);
     insVisit.run(null, pick(['Gost', 'Gost — turista', 'Gost — prijatelj člana']), 'in', `${day} ${hm(h, 5)}`, `${day} ${hm(h + 1, 20)}`, 'admin', 0);
   }
 
-  // мини-бар
   const insProd = db.prepare('INSERT INTO products(name, price, cost, stock, min_stock, sort) VALUES(?,?,?,?,?,?)');
   const prods = [['Voda 0,5 l', 100, 45, 46, 12], ['Voda 1,5 l', 150, 70, 18, 6], ['Proteinska čokoladica', 250, 150, 22, 8], ['Energetsko piće', 200, 110, 4, 6],
     ['Izotonični napitak', 220, 120, 15, 6], ['Protein šejk', 350, 180, 9, 5], ['Kafa', 120, 40, 60, 10], ['Banana', 60, 30, 11, 5]];

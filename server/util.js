@@ -1,10 +1,8 @@
-// Общие помощники: время по Белграду, пароли, токены.
 import crypto from 'node:crypto';
 
 export const TZ = 'Europe/Belgrade';
 const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
-/** Текущее местное время зала: 'YYYY-MM-DD HH:MM:SS' */
 export const nowLocal = (d = new Date()) => fmt.format(d).replace(',', '').replace('T', ' ');
 export const today = () => nowLocal().slice(0, 10);
 export function addDays(date, n) {
@@ -13,8 +11,7 @@ export function addDays(date, n) {
   return d.toISOString().slice(0, 10);
 }
 export const daysBetween = (a, b) => Math.round((Date.parse(b.slice(0, 10) + 'T12:00:00Z') - Date.parse(a.slice(0, 10) + 'T12:00:00Z')) / 86400000);
-export const weekday = (date) => new Date(date.slice(0, 10) + 'T12:00:00Z').getUTCDay(); // 0 = воскресенье
-/** Минуты между двумя локальными метками 'YYYY-MM-DD HH:MM:SS' */
+export const weekday = (date) => new Date(date.slice(0, 10) + 'T12:00:00Z').getUTCDay();
 export const minutesBetween = (a, b) => Math.round((Date.parse(b.replace(' ', 'T') + 'Z') - Date.parse(a.replace(' ', 'T') + 'Z')) / 60000);
 
 export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -40,7 +37,6 @@ export function readToken(t) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
   try { return JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return null; }
 }
-/** Короткий код без похожих символов (0/O, 1/l) */
 export function shortCode(n = 8) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const b = crypto.randomBytes(n);

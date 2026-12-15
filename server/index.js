@@ -1,5 +1,3 @@
-// X-GYM демо-сервер: API + сайт (/) + программа администратора (/admin) + приложение клиента (/app).
-// Запуск: npm start   ·   Сбросить демо-данные: npm run seed
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,13 +13,13 @@ const PUB = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
 const PHOTOS = path.join(DATA, 'photos');
 const PORT = +process.env.PORT || 3000;
+const ADMIN_PATH = (process.env.ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '');
 const PUBLIC_URL = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const db = openDb(path.join(DATA, 'xgym.db'), { reset: process.argv.includes('--reset') });
-// Обновление старой базы: точная ссылка на карточку зала в Google Maps и особые дни
 {
   const g = getSetting(db, 'gym');
   if (g && !String(g.maps).includes('0x475b11c9fba5f5b7')) setSetting(db, 'gym', { ...g, maps: 'https://www.google.com/maps/place/X-Gym/@45.2544543,19.806055,17z/data=!4m6!3m5!1s0x475b11c9fba5f5b7:0x805fffc4b6535f77!8m2!3d45.2544543!4d19.806055!16s%2Fg%2F11bwqlcmvm' });
-  if (getSetting(db, 'special_days') == null) setSetting(db, 'special_days', [ // пример для демо
+  if (getSetting(db, 'special_days') == null) setSetting(db, 'special_days', [
     { date: '2026-12-31', closed: false, open: '08:00', close: '16:00', icon: '🎄', preset: 'nye', text: '' },
     { date: '2027-01-01', closed: true, open: '08:00', close: '20:00', icon: '🎉', preset: 'ny', text: '' },
     { date: '2027-01-07', closed: true, open: '08:00', close: '20:00', icon: '⭐', preset: 'xmas', text: '' }]);
@@ -29,7 +27,6 @@ const db = openDb(path.join(DATA, 'xgym.db'), { reset: process.argv.includes('--
 fs.mkdirSync(PHOTOS, { recursive: true });
 if (process.argv.includes('--reset')) for (const f of fs.readdirSync(PHOTOS)) fs.rmSync(path.join(PHOTOS, f));
 
-// ---------- помощники ----------
 class HttpError extends Error { constructor(status, code, msg, data) { super(msg || code); this.status = status; this.code = code; this.data = data; } }
 const fail = (status, code, msg, data) => { throw new HttpError(status, code, msg, data); };
 const q1 = (sql, ...a) => db.prepare(sql).get(...a);
@@ -44,7 +41,6 @@ const shortName = (c) => c ? `${c.first_name}${c.last_name ? ' ' + c.last_name[0
 const normPhone = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0');
 const phoneOk = (p) => { const n = normPhone(p); return /^0\d{8,9}$/.test(n) || /^\+\d{8,15}$/.test(n); };
 
-// Особые дни (праздники, санитарный день, сокращённый день) перекрывают обычный график
 const specialDays = () => getSetting(db, 'special_days') || [];
 const specialFor = (date) => specialDays().find(s => s.date === date) || null;
 const upcomingSpecials = (td = today()) => specialDays().filter(s => s.date >= td && s.date <= addDays(td, 30)).sort((a, b) => a.date.localeCompare(b.date));
@@ -102,13 +98,12 @@ function membership(c, td = today()) {
 }
 function membershipBase(c, td) {
   if (c.start_date && c.start_date > td) return { status: 'future', days_left: daysBetween(td, c.end_date) + 1 };
-  const left = daysBetween(td, c.end_date) + 1; // включая сегодня
+  const left = daysBetween(td, c.end_date) + 1;
   if (left <= 0) return { status: 'expired', days_left: 0, expired_days: -left + 1 };
   return { status: left <= 7 ? 'expiring' : 'active', days_left: left };
 }
 const planName = (p, lang) => p ? (p[`name_${lang}`] || p.name_sr) : '';
 
-// ---------- события для программы администратора (Server-Sent Events) ----------
 const listeners = new Set();
 function broadcast(type, data) {
   const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -116,8 +111,6 @@ function broadcast(type, data) {
 }
 setInterval(() => { for (const res of listeners) res.write(': ping\n\n'); }, 25000);
 
-// ---------- QR-код двери ----------
-// Статический код (распечатка у двери) и сменяющийся (планшет у двери, новый каждые N секунд).
 const secret = () => getSetting(db, 'secret');
 const hmac = (s) => crypto.createHmac('sha256', derive('door')).update(s).digest('base64url').slice(0, 16);
 const staticDoorKey = () => 'S' + hmac('door-static');
@@ -130,17 +123,15 @@ function validDoorKey(k) {
   const mode = getSetting(db, 'door').mode;
   if (!k) return false;
   if (k[0] === 'S' && mode !== 'rotating') return k === staticDoorKey();
-  if (k[0] === 'R' && mode !== 'static') return [0, -1, -2, -3].some(o => rotatingDoorKey(o) === k); // ~1–2 минуты запаса
+  if (k[0] === 'R' && mode !== 'static') return [0, -1, -2, -3].some(o => rotatingDoorKey(o) === k);
   return false;
 }
 
-// ---------- автозакрытие визитов в момент закрытия зала ----------
 function autoClose() {
   const now = nowLocal();
   for (const v of qa("SELECT * FROM visits WHERE status = 'in' AND checkout_at IS NULL")) {
     const day = v.checkin_at.slice(0, 10);
     let close = `${day} ${(hoursFor(day) || ['00:00', '23:59'])[1]}:00`;
-    // вошёл после времени закрытия (зал задержался, тренировка допоздна) — не выкидываем сразу, закрываем в конце суток
     if (v.checkin_at >= close) close = `${day} 23:59:00`;
     if (now >= close) {
       run('UPDATE visits SET checkout_at = ?, auto_closed = 1 WHERE id = ?', close, v.id);
@@ -151,12 +142,11 @@ function autoClose() {
 autoClose();
 setInterval(autoClose, 60000);
 
-// ---------- push-уведомления: «абонемент заканчивается через 3 дня» и поздравление с днём рождения ----------
 db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS push_log (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);`);
 for (const col of ['push_expiry', 'push_bday', 'push_close']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
 const VAPID = makeVapid(derive('vapid'));
-const PUSH_HOUR = '10:00'; // ежедневная рассылка в 10:00 по времени Белграда
+const PUSH_HOUR = '10:00';
 const PUSH_TXT = {
   expiry: {
     sr: (c, d) => ({ title: 'Članarina ističe za 3 dana', body: `${c.first_name}, članarina važi do ${d}. Produžite je na recepciji — vidimo se na treningu!` }),
@@ -181,10 +171,10 @@ async function pushToClient(c, data) {
   for (const sub of qa('SELECT * FROM push_subs WHERE client_id = ?', c.id)) {
     try {
       const st = await sendPush(sub, data, VAPID);
-      if (st === 404 || st === 410) run('DELETE FROM push_subs WHERE id = ?', sub.id); // телефон отписался
+      if (st === 404 || st === 410) run('DELETE FROM push_subs WHERE id = ?', sub.id);
       else if (st < 300) sent++;
-      else console.log(`[push] ${st} для клиента ${c.id}`);
-    } catch (e) { console.log('[push] ошибка:', e.message); }
+      else console.log(`[push] ${st} client ${c.id}`);
+    } catch (e) { console.log('[push] error:', e.message); }
   }
   return sent;
 }
@@ -199,7 +189,7 @@ async function pushDaily() {
     const key = `${type}:${c.id}:${td}`;
     if (q1('SELECT 1 FROM push_log WHERE key = ?', key)) continue;
     if (!q1('SELECT 1 FROM push_subs WHERE client_id = ?', c.id)) continue;
-    run('INSERT INTO push_log(key, sent_at) VALUES(?, ?)', key, now); // один раз в день, даже после перезапуска
+    run('INSERT INTO push_log(key, sent_at) VALUES(?, ?)', key, now);
     await pushToClient(c, pushText(type, c, c.lang));
   }
 }
@@ -222,7 +212,6 @@ async function pushClosing() {
 }
 setInterval(pushClosing, 60000);
 
-// ---------- авторизация ----------
 function parseCookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
 }
@@ -241,7 +230,7 @@ function adminFromReq(req) {
   return a;
 }
 const can = (a, p) => a.is_owner || a.permList.includes(p);
-const need = (a, p) => { if (!can(a, p)) fail(403, 'forbidden', 'Нет прав: ' + p); };
+const need = (a, p) => { if (!can(a, p)) fail(403, 'forbidden', 'forbidden: ' + p); };
 function clientFromReq(req) {
   const h = req.headers.authorization || '';
   const t = h.startsWith('Bearer ') ? h.slice(7) : null;
@@ -258,7 +247,6 @@ function clientFromReq(req) {
 }
 const baseUrl = (req) => PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 
-// ---------- данные клиента для ответов ----------
 function clientDto(c, lang = 'sr') {
   const plan = c.plan_id ? q1('SELECT * FROM plans WHERE id = ?', c.plan_id) : null;
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
@@ -272,12 +260,11 @@ function clientDto(c, lang = 'sr') {
   };
 }
 
-// Вход / выход — общий для двери и администратора
 function toggleVisit(client, source, adminId) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
   if (open) {
-    if (source === 'door' && minutesBetween(open.checkin_at, now) < 2) return { result: 'already_in', visit: open }; // двойной скан
+    if (source === 'door' && minutesBetween(open.checkin_at, now) < 2) return { result: 'already_in', visit: open };
     run('UPDATE visits SET checkout_at = ? WHERE id = ?', now, open.id);
     const v = q1('SELECT * FROM visits WHERE id = ?', open.id);
     broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source });
@@ -297,7 +284,6 @@ function toggleVisit(client, source, adminId) {
   return { result: 'in', visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left };
 }
 
-// ---------- маршруты ----------
 const routes = [];
 const route = (method, pattern, handler, opts = {}) => {
   const keys = [];
@@ -306,7 +292,6 @@ const route = (method, pattern, handler, opts = {}) => {
 };
 const A = (method, pattern, perm, handler) => route(method, pattern, handler, { admin: true, perm });
 
-// ===== Публичное API (сайт, приложение) =====
 route('GET', '/api/public/info', () => {
   const td = today();
   const plans = qa('SELECT * FROM plans WHERE active = 1 ORDER BY sort');
@@ -320,7 +305,6 @@ route('GET', '/api/public/info', () => {
   };
 });
 
-// ===== Приложение клиента =====
 route('POST', '/api/app/activate', ({ body, req }) => {
   const code = String(body.code || '').toUpperCase().trim();
   const a = q1('SELECT * FROM access_codes WHERE code = ?', code);
@@ -332,7 +316,7 @@ route('POST', '/api/app/activate', ({ body, req }) => {
   tx(() => {
     run('UPDATE clients SET app_gen = ? WHERE id = ?', gen, a.client_id);
     run('UPDATE access_codes SET used_at = ? WHERE code = ?', nowLocal(), code);
-    run('UPDATE devices SET active = 0 WHERE client_id = ?', a.client_id); // один аккаунт — один телефон
+    run('UPDATE devices SET active = 0 WHERE client_id = ?', a.client_id);
     run('INSERT INTO devices(token_hash, client_id, created_at, last_seen, user_agent) VALUES(?,?,?,?,?)', sha(t), a.client_id, nowLocal(), nowLocal(), String(req.headers['user-agent'] || '').slice(0, 200));
   });
   const c = q1('SELECT * FROM clients WHERE id = ?', a.client_id);
@@ -398,17 +382,15 @@ C('POST', '/api/app/push/test', async ({ client, query }) => {
 const body_type = (q) => (['bday', 'close'].includes(q.type) ? q.type : 'expiry');
 C('GET', '/api/app/photo', ({ client }) => ({ __file: path.join(PHOTOS, client.id + '.jpg') }));
 
-// ===== Программа администратора =====
-// защита от подбора пароля: не больше 10 неудачных попыток за 10 минут с одного адреса
 const loginFails = new Map();
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 route('POST', '/api/admin/login', ({ body, req }) => {
   const ip = clientIp(req), now = Date.now();
   const f = (loginFails.get(ip) || []).filter(t => now - t < 10 * 60e3);
-  if (f.length >= 10) { console.log(`[login] заблокировано: ${ip}`); fail(429, 'too_many_attempts'); }
+  if (f.length >= 10) { console.log(`[login] blocked: ${ip}`); fail(429, 'too_many_attempts'); }
   const a = q1('SELECT * FROM admins WHERE username = ? AND active = 1', String(body.username || '').trim().toLowerCase());
-  if (!a || !checkPassword(String(body.password || ''), a.pass_salt, a.pass_hash)) { f.push(now); loginFails.set(ip, f); console.log(`[login] неверно: логин «${String(body.username || '').slice(0, 30)}»${a ? '' : ' (нет такого)'}, длина пароля ${String(body.password || '').length}, попытка ${f.length}/10 · ${ip}`); fail(401, 'bad_login'); }
-  loginFails.delete(ip); console.log(`[login] вход: ${a.username}`);
+  if (!a || !checkPassword(String(body.password || ''), a.pass_salt, a.pass_hash)) { f.push(now); loginFails.set(ip, f); console.log(`[login] failed ${f.length}/10 · ${ip}`); fail(401, 'bad_login'); }
+  loginFails.delete(ip); console.log(`[login] ok: ${a.username}`);
   audit(a.id, 'login', a.name);
   return { __cookie: adminCookie(req, a), ok: true };
 });
@@ -445,7 +427,6 @@ A('GET', '/api/admin/dashboard', null, () => {
   };
 });
 
-// Посещаемость
 A('GET', '/api/admin/visits/live', 'checkin', () => {
   const td = today();
   const now = nowLocal();
@@ -492,7 +473,6 @@ A('GET', '/api/admin/door', 'checkin', ({ req }) => {
   return { mode: door.mode, rotate_sec: sec, expires_in: left, static_url: `${baseUrl(req)}/app/?d=${staticDoorKey()}`, rotating_url: `${baseUrl(req)}/app/?d=${rotatingDoorKey()}` };
 });
 
-// Клиенты
 A('GET', '/api/admin/clients', null, ({ query, admin }) => {
   if (!can(admin, 'clients') && !can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
   const td = today();
@@ -624,7 +604,7 @@ A('POST', '/api/admin/clients/:id/unfreeze', 'term', ({ params, admin }) => {
 A('POST', '/api/admin/clients/:id/access', 'clients', ({ params, admin, req }) => {
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
-  run('UPDATE access_codes SET expires_at = ? WHERE client_id = ? AND used_at IS NULL', nowLocal(), c.id); // старые коды больше не действуют
+  run('UPDATE access_codes SET expires_at = ? WHERE client_id = ? AND used_at IS NULL', nowLocal(), c.id);
   const code = shortCode(10);
   const exp = nowLocal(new Date(Date.now() + 10 * 60000));
   run('INSERT INTO access_codes(code, client_id, created_at, expires_at, admin_id) VALUES(?,?,?,?,?)', code, c.id, nowLocal(), exp, admin.id);
@@ -648,7 +628,6 @@ A('DELETE', '/api/admin/payments/:id', 'payments_edit', ({ params, admin }) => {
   return { ok: true };
 });
 
-// Мини-бар
 A('GET', '/api/admin/products', null, ({ admin }) => {
   if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden');
   const td = today();
@@ -705,7 +684,7 @@ A('PUT', '/api/admin/products/:id', 'bar_manage', ({ params, body, admin }) => {
 A('DELETE', '/api/admin/products/:id', 'bar_manage', ({ params, admin }) => {
   const p = q1('SELECT * FROM products WHERE id = ?', +params.id);
   if (!p) fail(404, 'not_found');
-  run('UPDATE products SET active = 0 WHERE id = ?', p.id); // скрываем, история продаж сохраняется
+  run('UPDATE products SET active = 0 WHERE id = ?', p.id);
   audit(admin.id, 'bar.product', `− ${p.name}`);
   return { ok: true };
 });
@@ -731,7 +710,6 @@ A('POST', '/api/admin/products/:id/stock', 'bar_manage', ({ params, body, admin 
   return { ok: true };
 });
 
-// Статистика
 A('GET', '/api/admin/stats', 'stats', () => {
   const td = today();
   const months = [];
@@ -741,7 +719,6 @@ A('GET', '/api/admin/stats', 'stats', () => {
   const bar = byMonth("SELECT substr(created_at, 1, 7) m, SUM(total) s FROM sales WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
   const newc = byMonth("SELECT substr(created_at, 1, 7) m, COUNT(*) s FROM clients WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
   const visitsM = byMonth("SELECT substr(checkin_at, 1, 7) m, COUNT(*) s FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 7) >= ? GROUP BY m");
-  // загруженность: среднее число людей в зале по дням недели и часам за 4 недели
   const from = addDays(td, -28);
   const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const v of qa("SELECT checkin_at, checkout_at FROM visits WHERE status = 'in' AND checkin_at >= ? AND checkout_at IS NOT NULL", from)) {
@@ -766,7 +743,6 @@ A('GET', '/api/admin/stats', 'stats', () => {
   };
 });
 
-// Экспорт в Excel (CSV с BOM — открывается в Excel двойным щелчком, кириллица и латиница корректно)
 const csv = (rows) => '﻿' + rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
 A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : addDays(today(), -365);
@@ -806,7 +782,6 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   return { __download: { name: `x-gym_${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: csv(rows) } };
 });
 
-// Администраторы и права
 A('GET', '/api/admin/admins', 'admins', () => ({
   perms: ALL_PERMS,
   admins: qa('SELECT id, username, name, role, is_owner, perms, active, created_at FROM admins WHERE deleted = 0 ORDER BY is_owner DESC, id').map(a => ({ ...a, perms: a.is_owner ? ALL_PERMS : JSON.parse(a.perms), is_owner: !!a.is_owner, active: !!a.active })),
@@ -850,7 +825,6 @@ A('PUT', '/api/admin/admins/:id', 'admins', ({ params, body, admin }) => {
   return { ok: true };
 });
 
-// Удаление администратора — только главный. История (оплаты, журнал) сохраняется: запись скрывается, вход блокируется.
 A('DELETE', '/api/admin/admins/:id', 'admins', ({ params, admin }) => {
   if (!admin.is_owner) fail(403, 'forbidden');
   const a = q1('SELECT * FROM admins WHERE id = ? AND deleted = 0', +params.id);
@@ -864,7 +838,6 @@ A('DELETE', '/api/admin/admins/:id', 'admins', ({ params, admin }) => {
   return { ok: true };
 });
 
-// Импорт клиентов из CSV/Excel (старая база). dry=true — только проверка, без записи.
 A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 20000) : [];
   const dry = !!body.dry;
@@ -897,7 +870,6 @@ A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
   return res;
 });
 
-// Настройки: цены, время работы, дверь
 A('GET', '/api/admin/settings', 'settings', () => ({ special_days: specialDays().filter(x => x.date >= addDays(today(), -1)).sort((a, b) => a.date.localeCompare(b.date)), hours: getSetting(db, 'hours'), door: getSetting(db, 'door'), gym: getSetting(db, 'gym'), plans: qa('SELECT * FROM plans ORDER BY sort') }));
 A('PUT', '/api/admin/settings', 'settings', ({ body, admin }) => {
   const okT = (t) => /^\d{2}:\d{2}$/.test(t);
@@ -928,11 +900,13 @@ A('PUT', '/api/admin/settings', 'settings', ({ body, admin }) => {
   return { ok: true };
 });
 
-// ---------- статика ----------
 const MIME = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 function serveStatic(req, res, pathname) {
   let p = decodeURIComponent(pathname);
+  if (p === '/' + ADMIN_PATH) { res.writeHead(301, { Location: p + '/' }).end(); return; }
+  if (p.startsWith('/' + ADMIN_PATH + '/')) p = '/admin/' + p.slice(ADMIN_PATH.length + 2);
+  else if (ADMIN_PATH !== 'admin' && /^\/admin(\/|$)/.test(p)) p = '/site/404';
   if (p === '/' || p === '') p = '/site/index.html';
   else if (/^\/(admin|app)\/?$/.test(p)) p = p.replace(/\/?$/, '/index.html');
   else if (!/^\/(site|admin|app|shared|vendor)\//.test(p)) p = '/site' + p;
@@ -956,7 +930,6 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  // журнал запросов с других устройств сети (телефоны), чтобы видеть, что они подключились
   { const ip = (req.socket.remoteAddress || '').replace('::ffff:', ''); if (ip && ip !== '127.0.0.1' && ip !== '::1' && !/\.(js|css|png|jpe?g|svg|webp|woff2?|ico)(\?|$)/.test(req.url)) console.log(`[net] ${ip} ${req.method} ${req.url.split('?')[0]} · ${(req.headers['user-agent'] || '').match(/iPhone|iPad|Android|Macintosh|Windows/)?.[0] || '?'}`); }
   const url = new URL(req.url, 'http://x');
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
@@ -970,7 +943,7 @@ const server = http.createServer(async (req, res) => {
       ctx.admin = adminFromReq(req);
       if (!ctx.admin) fail(401, 'auth_required');
       if (r.perm) need(ctx.admin, r.perm);
-      if (req.method !== 'GET' && req.headers['x-requested-with'] !== 'xgym') fail(403, 'csrf'); // защита от запросов с чужих сайтов
+      if (req.method !== 'GET' && req.headers['x-requested-with'] !== 'xgym') fail(403, 'csrf');
     }
     if (r.client) { ctx.client = clientFromReq(req); if (!ctx.client) fail(401, 'auth_required'); }
     const out = await r.handler(ctx);
@@ -997,7 +970,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   const lan = Object.values(os.networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal)?.address;
-  console.log(`X-GYM demo · http://localhost:${PORT}  (сайт)  ·  /admin  (программа)  ·  /app  (приложение)`);
-  if (lan) console.log(`В локальной сети: http://${lan}:${PORT}`);
+  console.log(`X-GYM · http://localhost:${PORT}  site: /  admin: /${ADMIN_PATH}/  app: /app/`);
+  if (lan) console.log(`LAN: http://${lan}:${PORT}`);
   if (PUBLIC_URL) console.log(`PUBLIC_URL: ${PUBLIC_URL}`);
 });

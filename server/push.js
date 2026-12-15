@@ -1,14 +1,9 @@
-// Web Push без сторонних библиотек: VAPID (RFC 8292) + шифрование aes128gcm (RFC 8291).
-// Уведомления приходят на телефон, даже когда приложение закрыто. Работает в Chrome/Android,
-// Firefox, Edge и на iPhone (iOS 16.4+, если приложение добавлено на экран «Домой»). Нужен HTTPS
-// (или localhost при разработке).
 import crypto from 'node:crypto';
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64u = (s) => Buffer.from(String(s), 'base64url');
 const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
 
-/** Ключи VAPID: создаются один раз и хранятся в настройках базы. */
 export function makeVapid(seed) {
   if (seed) {
     const ecdh = crypto.createECDH('prime256v1');
@@ -47,7 +42,6 @@ function encrypt(payload, p256dh, auth) {
   return Buffer.concat([salt, rs, Buffer.from([asPub.length]), asPub, ct]);
 }
 
-/** Отправить одно уведомление. Возвращает HTTP-статус сервиса push (201 — доставлено в очередь, 404/410 — подписки больше нет). */
 export async function sendPush(sub, data, vapid, subject = 'https://www.x-gym.rs') {
   const res = await fetch(sub.endpoint, {
     method: 'POST',

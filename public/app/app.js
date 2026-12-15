@@ -1,4 +1,3 @@
-// Приложение клиента X-GYM (PWA). Вход — одноразовым QR с экрана ресепшена, без SMS и паролей.
 import { VERSION } from '/shared/version.js';
 import { ic, IG, FB, $, $$, esc, hm, dmy, api, toast, GLOGO } from '/shared/ui.js';
 import { specialTitle, specialHours, specialWhen, specialNote } from '/shared/special.js';
@@ -89,7 +88,6 @@ const minsSince = (ts) => { const now = new Date(new Intl.DateTimeFormat('sv-SE'
 const setLang = (l) => { lang = l; t = L[l]; localStorage.xg_lang = l; document.documentElement.lang = l; drawRot(); if (st.token) call('/api/app/lang', { method: 'POST', body: { lang: l } }).catch(() => {}); };
 document.documentElement.lang = lang;
 
-// ---------- тема: системная / светлая / тёмная ----------
 const themePref = () => { try { return localStorage.xg_theme || 'system'; } catch { return 'system'; } };
 const sysLight = matchMedia('(prefers-color-scheme: light)');
 function applyTheme() {
@@ -100,8 +98,6 @@ function applyTheme() {
 applyTheme();
 sysLight.addEventListener('change', applyTheme);
 
-// ---------- только вертикальная ориентация ----------
-// В установленном приложении ориентацию фиксирует manifest; в браузере — пробуем заблокировать и показываем подсказку
 const drawRot = () => {};
 const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 function lockPortrait() {
@@ -116,14 +112,12 @@ lockPortrait();
 addEventListener('resize', lockPortrait);
 screen.orientation?.addEventListener?.('change', lockPortrait);
 
-// ---------- секундомер «в зале» ----------
 const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const belgradeNowMs = () => Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z');
 const secsSince = (ts) => Math.max(0, Math.floor((belgradeNowMs() - Date.parse(ts.replace(' ', 'T') + 'Z')) / 1000));
 const todayStr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date());
 const notices = (list) => (list || []).map(x => `<div class="notice"><span class="em">${esc(x.icon || '📌')}</span><span><b>${specialWhen(x, lang, todayStr())} · ${esc(specialTitle(x, lang))}</b><br>${esc(specialHours(x, lang))}${specialNote(x) ? ' · ' + esc(specialNote(x)) : ''}</span></div>`).join('');
 
-// ---------- экраны ----------
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIosDev = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function installScreen() {
@@ -205,7 +199,6 @@ async function home() {
     const iv = setInterval(async () => {
       const el = $('#tmr'); if (!el) return clearInterval(iv);
       el.textContent = hms(secsSince(c.in_gym.since));
-      // раз в 20 секунд сверяемся с сервером: если визит закрыт (вышел, закрыл администратор или зал), таймер останавливается
       if (++n % 20 === 0 && document.visibilityState === 'visible') {
         try { await refresh(); const now = st.me.client || st.me; if (!now.in_gym || now.in_gym.visit_id !== c.in_gym.visit_id) { clearInterval(iv); route(); } } catch {}
       }
@@ -309,7 +302,6 @@ function profile() {
   loadPhoto();
 }
 
-// ---------- push-уведомления: разрешение, вкл/выкл, выбор типов ----------
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && isSecureContext;
 const b64ToU8 = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, ch => ch.charCodeAt(0)); };
 async function pushSync() {
@@ -362,7 +354,6 @@ async function notifBlock() {
   });
 }
 
-// ---------- сканер QR (камера телефона в приложении) ----------
 let stream = null;
 function stopScan() { stream?.getTracks().forEach(tr => tr.stop()); stream = null; $('.scan')?.remove(); }
 async function scanner(mode) {
@@ -373,8 +364,6 @@ async function scanner(mode) {
     <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small></div><button class="x" aria-label="close">${ic('x')}</button>`;
   document.body.appendChild(el);
   $('.x', el).onclick = stopScan;
-  // Живая камера в браузере работает только по HTTPS. Если её нет (например, iPhone по адресу http://…),
-  // QR снимается обычной фотокамерой телефона и распознаётся прямо на устройстве.
   const fallback = () => {
     el.insertAdjacentHTML('beforeend', `<div class="err"><h2>${t.photoT}</h2><p>${t.photoS}</p>
       <label class="bigbtn" id="ph">${ic('scan')}<span>${t.photo}</span><input type="file" accept="image/*" capture="environment" hidden></label>
@@ -419,7 +408,6 @@ async function scanner(mode) {
   };
   loop();
 }
-// распознать QR на фотографии: пробуем несколько масштабов, т.к. jsQR чувствителен к размеру
 async function qrFromPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -445,7 +433,6 @@ async function handleCode(text, mode) {
   result('bad', ic('x'), t.badDoorT, t.badDoor);
 }
 
-// ---------- действия ----------
 async function activate(code) {
   try {
     const r = await api('/api/app/activate', { method: 'POST', body: { code } });
@@ -494,7 +481,6 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); st.d
 window.addEventListener('appinstalled', () => { st.deferredInstall = null; if (!st.token && $('.insteps')) installScreen(); });
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && st.token && st.me) { await refresh().catch(() => {}); route(); } });
 
-// Старт: ссылка из QR (?a= — вход, ?d= — дверь), открытая обычной камерой телефона
 (async function start() {
   const q = new URLSearchParams(location.search);
   const a = q.get('a'), d = q.get('d');
