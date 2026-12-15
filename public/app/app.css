@@ -310,3 +310,12 @@ h3.sec{font:600 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase
 .ktg.sw{height:min(36vh,310px);transform-origin:56% 3%;animation:tswing 2.2s ease-in-out infinite}
 @keyframes tswing{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
 @media (prefers-reduced-motion:reduce){.ktg.sw{animation-duration:4s}}
+
+.ktg{container-type:normal;--h:200px;height:var(--h);width:calc(var(--h) * .5909);flex:none}
+.ktg b{font-size:calc(var(--h) * .183)}
+.lkp .ktg.big{--h:clamp(120px,27dvh,290px);height:var(--h);flex:none}
+.ktg.sw{--h:min(36vh,310px);height:var(--h)}
+.lkp .msg{height:18px;min-height:0;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;flex:none}
+.lkp .lkh,.lkp .pad{flex:none}
+button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
+.lkp,.lkp *{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}

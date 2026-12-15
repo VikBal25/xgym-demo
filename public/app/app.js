@@ -507,7 +507,7 @@ function lockerPick(r) {
   };
   $$('.pad button', el).forEach(b => b.onclick = () => {
     const k = b.dataset.n;
-    if (k === 'c') v = ''; else if (k === 'b') v = v.slice(0, -1); else if (v.length < 3) v = (v + k).replace(/^0+/, '');
+    if (k === 'c') v = ''; else if (k === 'b') v = v.slice(0, -1); else if (v.length < String(r.max).length) v = (v + k).replace(/^0+/, '');
     draw();
   });
   $('#lkgo', el).onclick = () => { $('#lkgo', el).disabled = true; doorScan(null, { lt: r.lt, locker: +v }); };
