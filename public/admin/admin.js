@@ -110,8 +110,34 @@ function modal(html, { wide = false, cls = '' } = {}) {
 
 const NAV = [
   ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
-  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['admins', 'lock', 'admins', 'admins'],
+  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['admins', 'lock', 'admins', 'admins'], ['site', 'globe', 'site', 'settings'],
 ];
+const XLS_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#e8f5ec" stroke="#1d6f42" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#1d6f42" stroke-width="1.4"/><rect x="2" y="10.5" width="13" height="8.5" rx="1.6" fill="#1d6f42"/><path d="M5 12.6l3.2 4.4M8.2 12.6L5 17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M10 12.6V17h3" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PDF_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#fdecec" stroke="#c0392b" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#c0392b" stroke-width="1.4"/><rect x="1.5" y="10.5" width="15" height="8.5" rx="1.6" fill="#c0392b"/><text x="9" y="17.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="800" fill="#fff">PDF</text></svg>';
+const RAIL_TOG = '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M14 10l2 2-2 2"/></svg>';
+const railLbl = () => { try { return localStorage.xg_rail_lbl !== '0'; } catch { return true; } };
+const applyRail = () => document.documentElement.classList.toggle('rl', railLbl());
+applyRail();
+let tipEl = null, tipT = 0;
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest('[title],[data-tt]');
+  if (!el || el.closest('.rail a')) return;
+  if (el.hasAttribute('title')) { el.dataset.tt = el.getAttribute('title'); el.removeAttribute('title'); }
+  const txt = el.dataset.tt; if (!txt) return;
+  clearTimeout(tipT);
+  tipT = setTimeout(() => {
+    if (!el.isConnected || !el.matches(':hover')) return;
+    tipEl = tipEl || Object.assign(document.createElement('div'), { className: 'ftip' });
+    tipEl.textContent = txt; document.body.appendChild(tipEl);
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2, y = r.bottom + 8;
+    if (y + h > innerHeight - 6) y = r.top - h - 8;
+    tipEl.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px'; tipEl.style.top = y + 'px';
+    tipEl.classList.add('on');
+  }, 120);
+});
+document.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tt]')) { clearTimeout(tipT); tipEl?.classList.remove('on'); } });
+document.addEventListener('mousedown', () => { clearTimeout(tipT); tipEl?.classList.remove('on'); });
 const SUN = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 const admTheme = () => { try { return localStorage.xg_admin_theme || 'light'; } catch { return 'light'; } };
@@ -154,13 +180,15 @@ function shell() {
     <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
   </header>
   <div class="body">
-    <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
-      <span class="gap"></span>${can('settings') ? `<a href="#/settings" data-r="settings">${ic('gear')}<span class="tip">${esc(t.nav.settings)}</span></a>` : ''}<span class="ver" title="${L('Версия программы', 'Verzija programa', 'Program version')} · ${VERSION.date}">v${VERSION.admin}</span></nav>
+    <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span class="lbl">${esc(t.nav[n[2]])}</span><span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
+      <span class="gap"></span><a href="#/settings" data-r="settings">${ic('gear')}<span class="lbl">${esc(t.nav.settings)}</span><span class="tip">${esc(t.nav.settings)}</span></a>
+      <button class="rtg" id="rtg" data-tt="${esc(railLbl() ? t.nav.hideL : t.nav.showL)}">${RAIL_TOG}<span class="lbl">${esc(t.nav.hideL)}</span></button><span class="ver" title="${L('Версия программы', 'Verzija programa', 'Program version')} · ${VERSION.date}">v${VERSION.admin}</span></nav>
     <main class="main" id="main"></main>
   </div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
   $('#athm').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); };
   $('#afs').onclick = toggleFs;
+  $('#rtg').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); $('#rtg').dataset.tt = railLbl() ? t.nav.hideL : t.nav.showL; tipEl?.classList.remove('on'); };
   if ($('#ntb')) {
     $('#ntb').onclick = (e) => { e.stopPropagation(); const m = $('#ntm'); m.hidden = !m.hidden; if (!m.hidden) { drawNotif(); try { localStorage.xg_nt_seen = S.ntLast || ''; } catch {} $('#nbg').hidden = !S.ntLow; $('#nbg').textContent = S.ntLow || ''; } };
     document.addEventListener('click', (e) => { const m = $('#ntm'); if (m && !m.hidden && !e.target.closest('.ntw')) m.hidden = true; });
@@ -237,7 +265,7 @@ async function render() {
   $$('.rail a').forEach(el => el.classList.toggle('on', el.dataset.r === (p === 'client' ? 'clients' : p || '')));
   const main = $('#main');
   main.scrollTop = 0;
-  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => pageAdmins(+a || null), settings: pageSettings };
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => pageAdmins(+a || null), site: pageSettings, settings: pageAppSettings };
   const fn = pages[p] || pageHome;
   try { await fn(main, () => id === S.pageId); }
   catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
@@ -271,7 +299,7 @@ async function pageHome(main, alive) {
   const others = 3 + ['clients', 'bar_sell|bar_manage', 'stats', 'checkin'].filter(navOk).length + (can('admins') || can('settings') ? 1 : 0);
   const bigCls = (4 + others) % 4 !== 0 && (2 + others) % 4 === 0 ? 'big low' : 'big';
   main.innerHTML = `<div class="home">
-    <div class="hello"><div><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p></div>
+    <div class="hello"><div><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
       ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}</div>
     <div class="hk ${can('stats') ? '' : 'hk3'}">
       <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
@@ -288,7 +316,7 @@ async function pageHome(main, alive) {
       ${tile('#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
       ${tile('#/stats', 'chart', 'stats', '', '', 'stats')}
       ${tile('#/door', 'qr', 'door', '', '', 'checkin')}
-      ${can('admins') ? tile('#/admins', 'lock', 'admins') : can('settings') ? tile('#/settings', 'gear', 'settings') : ''}
+      ${can('admins') ? tile('#/admins', 'lock', 'admins') : can('settings') ? tile('#/site', 'globe', 'settings') : ''}
     </div></div>`;
   onLive = () => later(() => alive() && pageHome(main, alive), 300);
 }
@@ -471,8 +499,8 @@ async function pageClients(main, alive) {
   let filter = params.get('f') || 'all', q = '';
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:300px;height:42px">${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
-    ${can('export') ? `<div class="ctools">${can('clients') ? `<button class="b w sm" id="imp">${ic('up')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<a class="b w sm" href="/api/admin/export/clients" title="${esc(L('Вся база клиентов в Excel', 'Cela baza članova u Excel', 'Whole member list to Excel'))}">${ic('down')}${L('Экспорт в Excel', 'Izvoz u Excel', 'Export to Excel')}</a></div>` : ''}
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<a class="b fx ctb" href="/api/admin/export/clients" title="${esc(L('Вся база клиентов в Excel', 'Cela baza članova u Excel', 'Whole member list to Excel'))}">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}</a>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
@@ -874,7 +902,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b xl" id="bpdf" title="${esc(t.bar.pdfT)}">${ic('down')}${t.bar.pdf}</button>` : ''}${!S.me.is_owner && can('bar_sell') ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<button class="b fx" id="bxl" title="${esc(t.bar.repT)}">${XLS_IC}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${!S.me.is_owner && can('bar_sell') ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp"><div class="kpi bk"><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div><div class="v">${din(d.today.s)}<small>din</small></div></div>
         ${d.month ? `<div class="kpi"><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div><div class="v">${din(d.month.revenue)}<small>din</small></div></div>` : ''}</div>
       <div class="g12">
@@ -981,7 +1009,7 @@ function barReport() {
     <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
       <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
       <div id="xv" class="xv"></div>
-      <div class="acts"><button class="b w big" id="xpd" style="margin-left:auto">${ic('down')}${t.bar.pdf}</button><button class="b xl big" id="xok">${ic('down')}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
+      <div class="acts"><button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${t.bar.pdf}</button><button class="b fx big" id="xok">${XLS_IC}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
   const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
   let seq = 0;
   const show = async () => {
@@ -1161,7 +1189,7 @@ function exportPeriod() {
   };
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span><a class="b xl sm" href="/api/admin/export/${k}${qs}">Excel</a><button class="b w sm" data-xpdf="${k}" data-n="${esc(n)}">PDF</button></div>`; }).join('');
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span><a class="b fx sm" href="/api/admin/export/${k}${qs}">${XLS_IC}Excel</a><button class="b fp sm" data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}PDF</button></div>`; }).join('');
     $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
@@ -1227,6 +1255,23 @@ async function pageAdmins(selId, main = $('#main')) {
       catch (e) { toast(errMsg(e), 'bad'); }
     };
   };
+}
+
+function pageAppSettings(main) {
+  const row = (title, sub, ctl) => `<div class="sr"><span><b>${title}</b><small>${sub}</small></span>${ctl}</div>`;
+  const draw = () => {
+    main.innerHTML = `<div class="ph1"><h1><small>${t.aset.sub}</small>${t.nav.settings}</h1></div>
+      <div class="g12"><div class="cardw sset"><div class="ch"><h3>${t.aset.look}</h3></div>
+        ${row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
+        ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
+        ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
+      </div>
+      <div class="cardw sset"><div class="ch"><h3>${t.aset.soon}</h3></div><div class="empty" style="text-align:left;padding:4px 20px 22px">${t.aset.soonS}</div></div></div>`;
+    $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
+    $$('[data-th]').forEach(b => b.onclick = () => { try { localStorage.xg_admin_theme = b.dataset.th; } catch {} applyAdmTheme(); draw(); });
+    $$('[data-lg]').forEach(b => b.onclick = () => { lang = b.dataset.lg; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
+  };
+  draw();
 }
 
 async function pageSettings(main) {
