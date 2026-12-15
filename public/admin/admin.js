@@ -113,7 +113,7 @@ function modal(html, { wide = false, cls = '' } = {}) {
 
 const NAV = [
   ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
-  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['admins', 'lock', 'admins', 'admins'], ['site', 'globe', 'site', 'settings'],
+  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['site', 'globe', 'site', 'settings'],
 ];
 const XLS_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#e8f5ec" stroke="#1d6f42" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#1d6f42" stroke-width="1.4"/><rect x="2" y="10.5" width="13" height="8.5" rx="1.6" fill="#1d6f42"/><path d="M5 12.6l3.2 4.4M8.2 12.6L5 17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M10 12.6V17h3" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PDF_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#fdecec" stroke="#c0392b" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#c0392b" stroke-width="1.4"/><rect x="1.5" y="10.5" width="15" height="8.5" rx="1.6" fill="#c0392b"/><text x="9" y="17.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="800" fill="#fff">PDF</text></svg>';
@@ -268,7 +268,7 @@ async function render() {
   $$('.rail a').forEach(el => el.classList.toggle('on', el.dataset.r === (p === 'client' ? 'clients' : p || '')));
   const main = $('#main');
   main.scrollTop = 0;
-  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => pageAdmins(+a || null), site: pageSettings, settings: pageAppSettings };
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
   const fn = pages[p] || pageHome;
   try { await fn(main, () => id === S.pageId); }
   catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
@@ -319,7 +319,7 @@ async function pageHome(main, alive) {
       ${tile('#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
       ${tile('#/stats', 'chart', 'stats', '', '', 'stats')}
       ${tile('#/door', 'qr', 'door', '', '', 'checkin')}
-      ${can('admins') ? tile('#/admins', 'lock', 'admins') : can('settings') ? tile('#/site', 'globe', 'settings') : ''}
+      ${can('admins') ? tile('#/settings/admins', 'lock', 'admins') : can('settings') ? tile('#/site', 'globe', 'settings') : ''}
     </div></div>`;
   onLive = () => later(() => alive() && pageHome(main, alive), 300);
 }
@@ -1231,7 +1231,7 @@ async function pageAdmins(selId, main = $('#main')) {
   main.innerHTML = `<div class="ph1"><h1><small>${t.adm.sub}</small>${t.adm.title}</h1><div class="acts"><button class="b k" id="na">${ic('add')}${t.adm.add}</button></div></div>
     <div class="g12 admg">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <div class="cardw adl">${d.admins.map(a => `<a href="#/admins/${a.id}" class="${a.id === sel.id ? 'on' : ''}"><span class="av ${a.is_owner ? 'k' : a.id === sel.id ? 'l' : ''}" style="width:46px;height:46px;font-size:16px">${esc(initials(a.name))}</span>
+        <div class="cardw adl">${d.admins.map(a => `<a href="#/settings/admins/${a.id}" class="${a.id === sel.id ? 'on' : ''}"><span class="av ${a.is_owner ? 'k' : a.id === sel.id ? 'l' : ''}" style="width:46px;height:46px;font-size:16px">${esc(initials(a.name))}</span>
           <span class="x"><b>${esc(a.name)}${a.is_owner ? `<span class="own">${t.adm.owner}</span>` : ''}${a.active ? '' : ` <span class="pill bad">${t.adm.disabled}</span>`}</b><small>${esc(a.role || '')} · ${esc(a.username)}</small><small>${a.is_owner ? t.adm.ownerAll : a.perms.map(p => t.adm.P[p]).join(', ') || '—'}</small></span></a>`).join('')}</div>
         <div class="cardw" style="padding:14px 18px;display:flex;gap:12px;align-items:center;font-size:13px;color:var(--lm)">${ic('lock')}<span>${t.adm.pwd}</span></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.adm.log}</h3><small>${t.adm.logS}</small></div>
@@ -1251,7 +1251,7 @@ async function pageAdmins(selId, main = $('#main')) {
   $('#ao') && ($('#ao').onclick = async () => { await api(`/api/admin/admins/${sel.id}`, { method: 'PUT', body: { active: !sel.active } }); pageAdmins(sel.id, main); });
   $('#adel') && ($('#adel').onclick = async () => {
     if (!confirm(L(`Удалить администратора «${sel.name}»? Он больше не сможет войти. История его действий и оплат сохранится.`, `Obrisati administratora „${sel.name}“? Više neće moći da se prijavi. Istorija njegovih radnji i uplata ostaje.`, `Delete administrator “${sel.name}”? They will no longer be able to sign in. Their action and payment history is kept.`))) return;
-    try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan', 'Administrator deleted')); location.hash = '#/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
+    try { await api(`/api/admin/admins/${sel.id}`, { method: 'DELETE' }); toast(L('Администратор удалён', 'Administrator obrisan', 'Administrator deleted')); location.hash = '#/settings/admins'; } catch (e) { toast(errMsg(e), 'bad'); }
   });
   $('#aed') && ($('#aed').onclick = () => {
     const m = modal(`<div class="mh"><div><h2>${L('Изменить имя', 'Izmeni ime', 'Edit name')}</h2><small>${esc(sel.username)}</small></div><button class="x" data-close>${ic('x')}</button></div>
@@ -1278,16 +1278,23 @@ async function pageAdmins(selId, main = $('#main')) {
         <button class="b k big" id="aok">${ic('check')}${t.adm.create}</button></div>`);
     $$('[data-np]', m).forEach(b => b.onclick = () => b.classList.toggle('on'));
     $('#aok', m).onclick = async () => {
-      try { const r = await api('/api/admin/admins', { method: 'POST', body: { name: $('#an', m).value, role: $('#ar', m).value, username: $('#au', m).value, password: $('#ap', m).value, perms: $$('[data-np].on', m).map(b => b.dataset.np) } }); m.close(); location.hash = `#/admins/${r.id}`; }
+      try { const r = await api('/api/admin/admins', { method: 'POST', body: { name: $('#an', m).value, role: $('#ar', m).value, username: $('#au', m).value, password: $('#ap', m).value, perms: $$('[data-np].on', m).map(b => b.dataset.np) } }); m.close(); location.hash = `#/settings/admins/${r.id}`; }
       catch (e) { toast(errMsg(e), 'bad'); }
     };
   };
 }
 
-function pageAppSettings(main) {
+function pageAppSettings(main, tab, selId) {
+  const adm = tab === 'admins' && can('admins');
+  const head = `<div class="ph1"><h1><small>${adm ? t.aset.admS : t.aset.sub}</small>${t.nav.settings}</h1></div>
+    ${can('admins') ? `<div class="stab"><a href="#/settings" class="${adm ? '' : 'on'}">${ic('gear')}<span><b>${t.aset.tMain}</b><small>${t.aset.tMainS}</small></span></a><a href="#/settings/admins" class="${adm ? 'on' : ''}">${ic('lock')}<span><b>${t.aset.tAdm}</b><small>${t.aset.tAdmS}</small></span></a></div>` : ''}`;
+  if (adm) {
+    main.innerHTML = head + '<div class="sbody" id="sbody"></div>';
+    return pageAdmins(selId, $('#sbody'));
+  }
   const row = (title, sub, ctl) => `<div class="sr"><span><b>${title}</b><small>${sub}</small></span>${ctl}</div>`;
   const draw = () => {
-    main.innerHTML = `<div class="ph1"><h1><small>${t.aset.sub}</small>${t.nav.settings}</h1></div>
+    main.innerHTML = head + `
       <div class="g12"><div class="cardw sset"><div class="ch"><h3>${t.aset.look}</h3></div>
         ${row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
