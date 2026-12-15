@@ -21,6 +21,7 @@ const L = {
     needLogin: 'Prvo se prijavite: administrator će vam pokazati QR kod.',
     histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
     months: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'], auto: 'auto-izlaz',
+    rmSoon: (n) => `Članarini su ostala još ${n} ${pl(n, 'dan', 'dana', 'dana')}`, rmToday: 'Danas je poslednji dan članarine', rmEnded: (d) => `Članarina je istekla ${d}`, rmS: 'Produžite je na recepciji — dovoljno je da kažete ime.',
     nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nClose: 'Teretana se zatvara za 30 min (ako ste u sali)', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
     insT: 'Instalirajte aplikaciju', insS: 'Prvo instalirajte X-GYM na telefon, pa ga otvorite sa ekrana i skenirajte QR — prijava je jednom.', insBtn: 'Instaliraj', insA: 'Android: Chrome → ⋮ → „Instaliraj aplikaciju“', insI: 'iPhone: Safari → „Deli“ → „Dodaj na početni ekran“', insSkip: 'Nastavi u pregledaču',
     profT: 'Profil', lang: 'Jezik', phone: 'Telefon', bday: 'Rođendan', gym: 'Teretana', hours: 'Radno vreme', wdH: 'Pon – Pet', weH: 'Sub – Ned', call: 'Pozovi', map: 'Kako do nas', logout: 'Odjava sa ovog telefona',
@@ -45,6 +46,7 @@ const L = {
     needLogin: 'Сначала войдите: администратор покажет вам QR-код.',
     histT: 'История', visitsM: (n) => `Посещений: ${n}`, wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], auto: 'авто-выход',
+    rmSoon: (n) => `Абонементу осталось ${n} ${pl(n, 'день', 'дня', 'дней')}`, rmToday: 'Сегодня последний день абонемента', rmEnded: (d) => `Абонемент закончился ${d}`, rmS: 'Продлите его на ресепшене — достаточно назвать имя.',
     nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nClose: 'Зал закроется через 30 минут (если вы в зале)', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
     insT: 'Установите приложение', insS: 'Сначала установите X-GYM на телефон, откройте его с экрана и отсканируйте QR — вход один раз.', insBtn: 'Установить', insA: 'Android: Chrome → ⋮ → «Установить приложение»', insI: 'iPhone: Safari → «Поделиться» → «На экран Домой»', insSkip: 'Продолжить в браузере',
     profT: 'Профиль', lang: 'Язык', phone: 'Телефон', bday: 'День рождения', gym: 'Зал', hours: 'Время работы', wdH: 'Пн – Пт', weH: 'Сб – Вс', call: 'Позвонить', map: 'Как добраться', logout: 'Выйти на этом телефоне',
@@ -69,6 +71,7 @@ const L = {
     needLogin: 'Please sign in first: reception will show you a QR code.',
     histT: 'History', visitsM: (n) => `Visits: ${n}`, wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], auto: 'auto check-out',
+    rmSoon: (n) => `Only ${n} day${n === 1 ? '' : 's'} of membership left`, rmToday: 'Today is the last day of your membership', rmEnded: (d) => `Membership ended on ${d}`, rmS: 'Renew it at the front desk — just tell them your name.',
     nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nClose: 'The gym closes in 30 min (if you are inside)', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
     insT: 'Install the app', insS: 'Install X-GYM on your phone first, open it from the home screen and scan the QR — you sign in once.', insBtn: 'Install', insA: 'Android: Chrome → ⋮ → “Install app”', insI: 'iPhone: Safari → “Share” → “Add to Home Screen”', insSkip: 'Continue in the browser',
     profT: 'Profile', lang: 'Language', phone: 'Phone', bday: 'Birthday', gym: 'Gym', hours: 'Opening hours', wdH: 'Mon – Fri', weH: 'Sat – Sun', call: 'Call', map: 'Directions', logout: 'Sign out on this phone',
@@ -162,6 +165,15 @@ async function loadPhoto() {
   if (r?.ok) { st.photo = URL.createObjectURL(await r.blob()); $$('.ava').forEach(a => { a.style.backgroundImage = `url(${st.photo})`; a.textContent = ''; }); }
 }
 
+function rmd(c, ok, fza) {
+  if (fza || !c.end_date) return '';
+  const dl = c.days_left;
+  if (ok && dl > 3) return '';
+  const k = !ok ? 'bad' : 'wn';
+  const title = !ok ? t.rmEnded(dmy(c.end_date)) : dl <= 1 ? t.rmToday : t.rmSoon(dl);
+  return `<div class="rmd ${k}">${ic(!ok ? 'lock' : 'clock')}<div><b>${title}</b><small>${t.rmS}</small></div>${pushOk() && Notification.permission !== 'granted' ? `<a href="#profile" class="rmb">${ic('bell')}</a>` : ''}</div>`;
+}
+
 async function home() {
   const d = st.me;
   const c = d.client;
@@ -180,6 +192,7 @@ async function home() {
       <div class="until">${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}</div>
       ${ok ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
     ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
+    ${rmd(c, ok, fza)}
     ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
     ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
     <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>

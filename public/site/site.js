@@ -101,7 +101,7 @@ function header(solid) {
   const t = L[lang], g = info.gym;
   const ids = ['cene', 'o-nama', 'utisci', null, 'kontakt'];
   return `<header class="hdr ${solid ? 'solid' : ''}">
-    <a href="/" aria-label="X-GYM" class="hlogo">${GLOGO()}<span class="demob" title="${esc(t.ftrDemo)}">DEMO</span></a>
+    <a href="/" aria-label="X-GYM" class="hlogo">${GLOGO()}</a>
     <nav class="nav">${t.nav.map((n, i) => ids[i] ? `<a href="${isGallery ? '/' : ''}#${ids[i]}">${n}</a>` : `<a href="/galerija.html" class="${isGallery ? 'on' : ''}">${n}</a>`).join('')}</nav>
     <span class="sp"></span>
     <div class="socs-h"><a href="${g.facebook}" target="_blank" rel="noopener" aria-label="Facebook">${FB}</a><a href="${g.instagram}" target="_blank" rel="noopener" aria-label="Instagram">${IG}</a></div>
@@ -115,7 +115,7 @@ function header(solid) {
 function footer() {
   const t = L[lang], g = info.gym;
   return `<footer class="ftr">${GLOGO()}<span>© ${new Date().getFullYear()} ${t.ftr}</span><span class="sp"></span>
-    <a href="${g.instagram}" target="_blank" rel="noopener">Instagram</a><a href="${g.facebook}" target="_blank" rel="noopener">Facebook</a><span style="color:#52525b">${t.ftrDemo}</span></footer>
+    <a href="${g.instagram}" target="_blank" rel="noopener">Instagram</a><a href="${g.facebook}" target="_blank" rel="noopener">Facebook</a></footer>
     <div class="mbar"><a href="${g.instagram}" target="_blank" rel="noopener" aria-label="Instagram">${IG}</a><a href="${g.maps}" target="_blank" rel="noopener" aria-label="Maps">${ic('pin')}</a><a class="c" href="tel:${g.phone_raw}">${ic('phone')}${t.call}</a></div>`;
 }
 
@@ -157,10 +157,10 @@ function home() {
       : `<div class="ab ${i === 0 ? 'big' : ''}"><div class="ph" style="background-image:url(${img(abImg[i])})"></div><h3>${a[0]}</h3><p>${a[1]}</p></div>`).join('')}</div>
   </section>
 
-  <section class="appb"><div class="tx"><span class="kick">${t.appK}</span><h2>${t.appH}</h2><p>${t.appP}</p>
+  <section class="appb"><div class="tx"><h2>${t.appH}</h2><p>${t.appP}</p>
       <ul>${t.appL.map((l, i) => `<li>${ic(['scan', 'card', 'hist', 'globe'][i])}${l}</li>`).join('')}</ul>
       <a class="btn p" href="/app/?install" style="margin-top:28px">${t.appBtn} ${ic('down')}</a><div class="apphow">${t.appHow.map(h => `<small>${h}</small>`).join('')}</div></div>
-    <div class="phone" aria-hidden="true"><div class="scrn"><img src="/shared/img/app-${lang}.jpg" alt="" loading="lazy"><i class="isl"></i></div></div>
+    <div class="phones" aria-hidden="true"><div class="phone bk"><div class="scrn"><img src="/shared/img/app-hist-${lang}.jpg" alt="" loading="lazy"><i class="isl"></i></div></div><div class="phone fr"><div class="scrn"><img src="/shared/img/app-home-${lang}.jpg" alt="" loading="lazy"><i class="isl"></i></div></div></div>
   </section>
 
   <section class="sec" id="utisci"><div class="sh"><h2>${t.rvH}</h2><p>${t.rvP}</p></div>

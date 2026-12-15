@@ -1,4 +1,4 @@
-const CACHE = 'xgym-app-v17';
+const CACHE = 'xgym-app-v18';
 const SHELL = ['/app/', '/app/app.js', '/app/app.css', '/shared/base.css', '/shared/ui.js', '/shared/version.js', '/shared/special.js', '/vendor/jsQR.js', '/shared/xgym-emblem-white.svg', '/shared/img/g16.jpg', '/shared/img/g1.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

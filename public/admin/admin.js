@@ -61,6 +61,38 @@ function drawGh() {
 }
 function localNow() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); }
 
+async function loadNotif() {
+  if (!$('#ntb')) return;
+  let d; try { d = await api('/api/admin/notifications'); } catch { return; }
+  S.nt = d; S.ntLow = d.low.length; S.ntLast = d.shifts[0]?.closed_at || '';
+  let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
+  const fresh = d.shifts.filter(x => x.closed_at > seen).length;
+  const n = d.low.length + fresh;
+  $('#nbg').hidden = !n; $('#nbg').textContent = n > 9 ? '9+' : n;
+  $('#nbg').classList.toggle('hot', fresh > 0);
+  if (!$('#ntm').hidden) drawNotif();
+}
+function drawNotif() {
+  const d = S.nt, m = $('#ntm'); if (!d || !m) return;
+  let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
+  const low = d.low.map(p => `<a class="ni lw" href="#/bar"><span class="nic">${ic('box')}</span><span><b>${esc(p.name)}</b><small>${p.stock <= 0 ? t.nt.out : t.nt.left(p.stock, p.min_stock)}</small></span></a>`).join('');
+  const sh = d.shifts.map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small></span><em>${din(s.total)}</em></div>`).join('');
+  m.innerHTML = `<div class="nh">${t.nt.title}</div>
+    <div class="ns">${t.nt.stock}${d.low.length ? `<span>${d.low.length}</span>` : ''}</div>${low || `<div class="ne">${t.nt.stockOk}</div>`}
+    <div class="ns">${t.nt.shifts}</div>${sh || `<div class="ne">${t.nt.noShifts}</div>`}`;
+}
+async function shiftDialog() {
+  let s; try { s = await api('/api/admin/shift'); } catch (e) { toast(errMsg(e), 'bad'); return; }
+  const dlg = modal(`<div class="mh"><div><h2>${t.sh.title}</h2><small>${esc(S.me.name)} · ${s.first ? hm(s.first) : '—'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="xv"><div class="xsum"><div><small>${t.nt.salesN}</small><b>${s.n}</b></div><div><small>${t.bar.total}</small><b>${din(s.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${s.qty}</b></div></div>
+      ${s.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${s.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>` : `<div class="empty">${t.sh.empty}</div>`}</div>
+      <p class="muted" style="font-size:13px;margin-top:14px">${t.sh.note}</p>
+      <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="shc" ${s.n ? '' : 'disabled'}>${ic('check')}${t.sh.close}</button></div></div>`, { cls: 'xmod' });
+  $('#shc', dlg).onclick = async () => {
+    try { await api('/api/admin/shift/close', { method: 'POST' }); dlg.close(); toast(t.sh.done(din(s.total))); render(); } catch (e) { toast(errMsg(e), 'bad'); }
+  };
+}
+
 function modal(html, { wide = false, cls = '' } = {}) {
   const d = document.createElement('div');
   d.className = 'dim';
@@ -116,6 +148,7 @@ function shell() {
     <span class="clk" id="clk"></span><span class="gh" id="gh" hidden></span>
     <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
     <div class="zmw"><button class="athm zm" id="azm" title="${L('Масштаб программы', 'Veličina prikaza', 'Display scale')}"></button><div class="zmm" id="zmm" hidden>${ZOOMS.map(z => `<button data-z="${z}">${z === 'auto' ? L('Авто', 'Auto', 'Auto') : z + '%'}</button>`).join('')}</div></div>
+    ${can('bar_manage') ? `<div class="ntw"><button class="athm" id="ntb" title="${esc(t.nt.title)}">${ic('bell')}<span class="nbg" id="nbg" hidden></span></button><div class="ntm" id="ntm" hidden></div></div>` : ''}
     <button class="athm" id="afs" title="${L('Полный экран', 'Ceo ekran', 'Full screen')}">${fsOn() ? FS_OUT : FS_IN}</button>
     <button class="athm" id="athm" title="${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}">${admTheme() === 'dark' ? SUN : MOON}</button>
     <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
@@ -128,6 +161,11 @@ function shell() {
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
   $('#athm').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); };
   $('#afs').onclick = toggleFs;
+  if ($('#ntb')) {
+    $('#ntb').onclick = (e) => { e.stopPropagation(); const m = $('#ntm'); m.hidden = !m.hidden; if (!m.hidden) { drawNotif(); try { localStorage.xg_nt_seen = S.ntLast || ''; } catch {} $('#nbg').hidden = !S.ntLow; $('#nbg').textContent = S.ntLow || ''; } };
+    document.addEventListener('click', (e) => { const m = $('#ntm'); if (m && !m.hidden && !e.target.closest('.ntw')) m.hidden = true; });
+    loadNotif(); clearInterval(S.ntIv); S.ntIv = setInterval(loadNotif, 60000);
+  }
   applyZoom();
   const zmm = $('#zmm');
   const zdraw = () => { const p = zoomPref(); $$('[data-z]', zmm).forEach(b => b.classList.toggle('on', String(p) === b.dataset.z)); };
@@ -836,7 +874,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b xl" id="bpdf" title="${esc(t.bar.pdfT)}">${ic('down')}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<button class="b xl" id="bxl" title="${esc(t.bar.repT)}">${ic('chart')}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b xl" id="bpdf" title="${esc(t.bar.pdfT)}">${ic('down')}${t.bar.pdf}</button>` : ''}${!S.me.is_owner && can('bar_sell') ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp"><div class="kpi bk"><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div><div class="v">${din(d.today.s)}<small>din</small></div></div>
         ${d.month ? `<div class="kpi"><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div><div class="v">${din(d.month.revenue)}<small>din</small></div></div>` : ''}</div>
       <div class="g12">
@@ -861,6 +899,7 @@ async function pageBar(main, alive) {
     barCal($('#bcal'), cal);
     $('#bxl') && ($('#bxl').onclick = () => barReport());
     $('#bpdf') && ($('#bpdf').onclick = () => barPdf(localToday(), localToday()));
+    $('#bsh') && ($('#bsh').onclick = shiftDialog);
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
     $$('[data-p]').forEach(b => b.onclick = () => { const p = prods[b.dataset.p]; const x = cart.get(p.id) || { p, qty: 0 }; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; x.p = p; cart.set(p.id, x); load(); });
     $$('[data-pl]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.pl); const p = prods[x.p.id] || x.p; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; load(); });
@@ -1052,9 +1091,6 @@ async function pageStats(main, alive) {
   const cur = d.months[d.months.length - 1];
   const maxRev = Math.max(...d.months.map(m => m.fees + m.bar), 1);
   const maxDay = Math.max(...d.per_day.map(x => x.n), 1);
-  const maxHeat = Math.max(...d.heat.flat(), 0.1);
-  const HOURS = Array.from({ length: 16 }, (_, i) => i + 8);
-  const wdNames = [1, 2, 3, 4, 5, 6, 0].map(i => t.days[i]);
   main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1></div>
     <div class="kp"><div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>din</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>
       <div class="kpi lm"><div class="k">${t.stt.active}</div><div class="v">${d.active}</div><div class="d">${t.stt.expiring}: ${d.expiring.length}</div></div>
@@ -1063,13 +1099,11 @@ async function pageStats(main, alive) {
     <div class="g12">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
         <div class="cardw"><div class="ch"><h3>${t.stt.rev}</h3><small>din</small></div>
-          <div class="bars">${d.months.map(m => `<div class="c" title="${din(m.fees)} + ${din(m.bar)}"><em>${m.fees + m.bar >= 1000 ? Math.round((m.fees + m.bar) / 1000) + 'k' : ''}</em><div class="s" style="height:${(m.fees + m.bar) / maxRev * 100}%"><i class="b" style="flex:${m.bar}"></i><i class="f" style="flex:${m.fees}"></i></div><small>${t.monthsShort[+m.m.slice(5) - 1]}</small></div>`).join('')}</div>
-          <div class="lg"><span><i style="background:#111"></i>${t.stt.fees}</span><span><i style="background:var(--orange)"></i>${t.stt.bar}</span></div></div>
-        <div class="cardw"><div class="ch"><h3>${t.stt.heat}</h3><small>${t.stt.heatS}</small></div>
-          <div class="heat"><span></span>${HOURS.map(h => `<span class="hh">${h}</span>`).join('')}
-            ${[0, 1, 2, 3, 4, 5, 6].map(w => `<span>${wdNames[w]}</span>${HOURS.map(h => { const v = d.heat[w][h]; const a = v / maxHeat; return `<i title="${wdNames[w]} ${h}:00 · ${v.toFixed(1)}" style="background:${a < 0.04 ? 'var(--heat0)' : `rgba(${a > .7 ? '255,90,31' : 'var(--heatc)'},${(0.12 + a * 0.88).toFixed(2)})`}"></i>`; }).join('')}`).join('')}</div></div>
+          <div class="bars">${d.months.map((m, i) => `<div class="c ${i === d.months.length - 1 ? 'cur' : ''}" title="${t.stt.fees} ${din(m.fees)} · ${t.stt.bar} ${din(m.bar)}"><em>${m.fees + m.bar >= 1000 ? Math.round((m.fees + m.bar) / 1000) + 'k' : ''}</em><div class="s" style="height:${(m.fees + m.bar) / maxRev * 100}%">${m.bar ? `<i class="b" style="flex:${m.bar}"></i>` : ''}${m.fees ? `<i class="f" style="flex:${m.fees}"></i>` : ''}</div><small>${t.monthsShort[+m.m.slice(5) - 1]}</small></div>`).join('')}</div>
+          <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span></div></div>
         <div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
-          <div class="spark">${d.per_day.map(x => { const wd = new Date(x.d + 'T12:00:00Z').getUTCDay(); return `<i class="${wd === 0 || wd === 6 ? 'we' : ''}" title="${dmy(x.d)} · ${x.n}" style="height:${x.n / maxDay * 100}%"></i>`; }).join('')}</div></div>
+          <div class="spk">${d.per_day.map(x => { const wd = new Date(x.d + 'T12:00:00Z').getUTCDay(), h = x.n / maxDay * 100; return `<div class="sd ${wd === 0 || wd === 6 ? 'we' : ''} ${x.d === localToday() ? 't' : ''}" title="${dmy(x.d)} · ${x.n}"><div class="sb"><i class="${h < 24 ? 'lo' : ''}" style="height:${Math.max(h, x.n ? 4 : 0)}%">${x.n ? `<b>${x.n}</b>` : ''}</i></div><small>${+x.d.slice(8)}</small></div>`; }).join('')}</div>
+          <div class="lg"><span><i style="background:#111"></i>${t.stt.wdays}</span><span><i style="background:#b9b9b2"></i>${t.stt.wends}</span><span style="margin-left:auto">${t.stt.avgD}: <b>${(d.per_day.reduce((s, x) => s + x.n, 0) / Math.max(1, d.per_day.length)).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         ${can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>

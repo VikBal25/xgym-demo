@@ -153,6 +153,16 @@ const PUSH_TXT = {
     ru: (c, d) => ({ title: 'Абонемент заканчивается через 3 дня', body: `${c.first_name}, абонемент действует до ${d}. Продлите его на ресепшене — ждём на тренировке!` }),
     en: (c, d) => ({ title: 'Membership ends in 3 days', body: `${c.first_name}, your membership is valid until ${d}. Renew it at the front desk — see you at training!` }),
   },
+  last: {
+    sr: (c, d) => ({ title: 'Danas je poslednji dan članarine', body: `${c.first_name}, članarina važi još danas (${d}). Produžite je na recepciji da trening ne stane.` }),
+    ru: (c, d) => ({ title: 'Сегодня последний день абонемента', body: `${c.first_name}, абонемент действует только сегодня (${d}). Продлите его на ресепшене, чтобы не прерывать тренировки.` }),
+    en: (c, d) => ({ title: 'Today is the last day of your membership', body: `${c.first_name}, your membership is valid only today (${d}). Renew it at the front desk to keep training.` }),
+  },
+  ended: {
+    sr: (c, d) => ({ title: 'Članarina je istekla', body: `${c.first_name}, članarina je važila do ${d}. Produžite je na recepciji — čekamo vas!` }),
+    ru: (c, d) => ({ title: 'Абонемент закончился', body: `${c.first_name}, абонемент действовал до ${d}. Продлите его на ресепшене — ждём вас!` }),
+    en: (c, d) => ({ title: 'Your membership has ended', body: `${c.first_name}, it was valid until ${d}. Renew it at the front desk — we are waiting for you!` }),
+  },
   close: {
     sr: (c, d, n) => ({ title: `Teretana se zatvara za ${n} min`, body: `${c.first_name}, imate vremena da se presvučete i istuširate. Ne zaboravite da skenirate izlaz.` }),
     ru: (c, d, n) => ({ title: `Зал закроется через ${n} мин`, body: `${c.first_name}, успейте переодеться и принять душ. Не забудьте отсканировать выход.` }),
@@ -183,6 +193,8 @@ async function pushDaily() {
   if (now.slice(11, 16) < PUSH_HOUR) return;
   const jobs = [
     ...qa('SELECT * FROM clients WHERE push_expiry = 1 AND end_date = ?', addDays(td, 3)).map(c => ['expiry', c]),
+    ...qa('SELECT * FROM clients WHERE push_expiry = 1 AND end_date = ?', td).map(c => ['last', c]),
+    ...qa('SELECT * FROM clients WHERE push_expiry = 1 AND end_date = ?', addDays(td, -1)).map(c => ['ended', c]),
     ...qa("SELECT * FROM clients WHERE push_bday = 1 AND consent_bday = 1 AND substr(birthday, 6) = ?", td.slice(5)).map(c => ['bday', c]),
   ];
   for (const [type, c] of jobs) {
@@ -666,6 +678,29 @@ A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   });
   return { id, total };
 });
+db.exec('CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, opened_at TEXT NOT NULL, closed_at TEXT NOT NULL, n INTEGER NOT NULL, qty INTEGER NOT NULL, total INTEGER NOT NULL)');
+function shiftNow(admin) {
+  const td = today();
+  const last = q1('SELECT closed_at FROM shifts WHERE admin_id = ? AND substr(closed_at, 1, 10) = ? ORDER BY closed_at DESC LIMIT 1', admin.id, td);
+  const from = last ? last.closed_at : td + ' 00:00:00';
+  const first = q1('SELECT MIN(created_at) f FROM sales WHERE admin_id = ? AND created_at > ?', admin.id, from).f;
+  const items = qa('SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.admin_id = ? AND s.created_at > ? GROUP BY p.id ORDER BY s DESC', admin.id, from);
+  const n = q1('SELECT COUNT(*) n FROM sales WHERE admin_id = ? AND created_at > ?', admin.id, from).n;
+  return { from, first, n, items, qty: items.reduce((a, x) => a + x.q, 0), total: items.reduce((a, x) => a + x.s, 0) };
+}
+A('GET', '/api/admin/shift', 'bar_sell', ({ admin }) => shiftNow(admin));
+A('POST', '/api/admin/shift/close', 'bar_sell', ({ admin }) => {
+  const s = shiftNow(admin);
+  if (!s.n) fail(400, 'shift_empty');
+  const at = nowLocal();
+  const id = run('INSERT INTO shifts(admin_id, opened_at, closed_at, n, qty, total) VALUES(?,?,?,?,?,?)', admin.id, s.first || s.from, at, s.n, s.qty, s.total).lastInsertRowid;
+  audit(admin.id, 'bar.shift', `${s.n} · ${s.qty} · ${s.total} din`);
+  return { id, closed_at: at, ...s };
+});
+A('GET', '/api/admin/notifications', 'bar_manage', () => ({
+  low: qa('SELECT id, name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock * 1.0 / MAX(min_stock, 1), name'),
+  shifts: qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)),
+}));
 A('POST', '/api/admin/products', 'bar_manage', ({ body, admin }) => {
   const name = String(body.name || '').trim();
   if (!name || !(+body.price > 0)) fail(400, 'invalid');
