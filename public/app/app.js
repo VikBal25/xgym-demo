@@ -489,7 +489,7 @@ function lockerPick(r) {
   el.className = 'lkp'; el.dataset.max = r.max;
   let v = '';
   el.innerHTML = `<div class="lkh"><span class="lki">${KEY_IC}</span><h1>${t.keyT}</h1><p>${t.keyS}</p></div>
-    <div class="lktag"><i></i><b id="lkv">—</b></div>
+    <div class="ktg big"><img src="/shared/img/key-tag.jpg" alt=""><b id="lkv">—</b></div>
     <div class="msg"></div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button data-n="c" class="fn">C</button><button data-n="0">0</button><button data-n="b" class="fn">${ic('arrow')}</button></div>
     <button class="bigbtn lime" id="lkgo" disabled>${t.keyGo}</button>
@@ -519,10 +519,9 @@ function bye(r) {
   const mot = t.byeMot[Math.floor(Math.random() * t.byeMot.length)];
   const el = document.createElement('div');
   el.className = 'bye';
-  el.innerHTML = `<div class="byx"><img src="/shared/img/hero-x.png" alt=""></div>
-    <div class="byc">
+  el.innerHTML = `<div class="byc">
       <h1>${esc(greet)}</h1><p class="mot">${esc(mot)}</p>
-      ${r.locker ? `<div class="bkey"><div class="ktag"><i></i><span>№</span><b>${r.locker}</b></div><div><b>${t.byeKey}</b><small>${esc(t.byeKeyS(r.locker))}</small></div></div>` : ''}
+      ${r.locker ? `<div class="ktg sw"><img src="/shared/img/key-tag.jpg" alt=""><b>${r.locker}</b></div><div class="bkey"><b>${t.byeKey}</b><small>${esc(t.byeKeyS(r.locker))}</small></div>` : `<img class="byx" src="/shared/img/hero-x.png" alt="">`}
       <div class="bst"><div><small>${t.byeTime}</small><b>${dur(r.minutes)}</b></div><div><small>${t.byeMonth}</small><b>${r.month_visits ?? '—'}</b></div></div>
       <button class="bigbtn lime">${t.ok}</button>
     </div>`;

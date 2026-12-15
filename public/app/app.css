@@ -268,3 +268,27 @@ h3.sec{font:600 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase
 .kchip{background:linear-gradient(135deg,#ff8a2a,#ff5a1a)}
 .lki{color:#ff6a1a}
 .bye{--d0:#0b0b0c;color:#f4f4f5}
+
+.lkp{--d0:#000;background:#000;color:#f4f4f5;gap:10px}
+.lkp .lkh h1{color:#fff}
+.lkp .pad button{background:#1b1b1e;color:#f4f4f5;box-shadow:none}
+.lkp .lktag{display:none}
+.ktg{position:relative;container-type:inline-size;aspect-ratio:650/1100;flex:none}
+.ktg img{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:lighten;pointer-events:none}
+.ktg b{position:absolute;left:49%;top:68%;transform:translate(-50%,-50%);font:700 31cqw/1 var(--head);color:#fff3ea;letter-spacing:-.01em;text-shadow:0 .6cqw 0 rgba(130,40,0,.55),0 -.3cqw 0 rgba(255,225,190,.5),0 0 4cqw rgba(120,30,0,.35);white-space:nowrap}
+.ktg.big{height:min(34vh,300px)}
+.lkp.err .ktg img{filter:hue-rotate(-22deg) saturate(1.25)}
+.lkp.err .ktg b{color:#fff}
+.ktg.sw{height:min(30vh,250px);transform-origin:56% 4%;animation:tswing 2.4s ease-in-out 2}
+@keyframes tswing{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+.bye{background:#000 url(/shared/img/key-bg.jpg) center top/cover no-repeat;justify-content:flex-end}
+.bye::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,.15) 30%,rgba(0,0,0,.72) 62%,rgba(0,0,0,.94) 100%);pointer-events:none}
+.bye .byc{flex:none;margin-top:0;padding-top:calc(env(safe-area-inset-top) + 24px);gap:12px;z-index:1}
+.bye .byc h1{font-size:38px}
+.bye img.byx{height:min(30vh,250px);width:auto;mix-blend-mode:normal}
+.bkey{flex-direction:column;align-items:center;text-align:center;gap:2px;background:rgba(10,10,12,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:12px 16px}
+.bkey b{font-size:21px}
+.bst div{background:rgba(20,20,22,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.bye .byc{z-index:auto}
+.ktg.sw{mix-blend-mode:lighten}
+.ktg.sw img{mix-blend-mode:normal}
