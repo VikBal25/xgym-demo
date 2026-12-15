@@ -78,7 +78,7 @@ function rng(seed) {
 
 const pw = (env, local) => process.env[env] || (process.env.RENDER ? crypto.randomBytes(18).toString('base64url') : local);
 export const DEMO_ADMINS = [
-  { username: 'admin', password: pw('ADMIN_PASSWORD', 'xgym-demo'), name: 'Miljan R.', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
+  { username: 'admin', password: pw('ADMIN_PASSWORD', 'xgym-demo'), name: 'Admin', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
   { username: 'ana', password: pw('ANA_PASSWORD', 'ana-demo'), name: 'Ana S.', role: 'Administrator smene', is_owner: 0, perms: ['checkin', 'clients', 'payments', 'term', 'bar_sell'] },
 ];
 

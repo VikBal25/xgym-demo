@@ -17,6 +17,9 @@ const L = {
     inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
+    keyT: 'Broj ključa', keyS: 'Uzmite ključ od ormarića i upišite njegov broj — tako se ključevi ne gube.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić №${n} je zauzet — uzmite drugi ključ.`, keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (n) => `Ključ №${n}`,
+    byeDay: 'Prijatan dan!', byeEve: 'Prijatno veče!', byeNight: 'Laku noć!', byeKey: 'Vratite ključ na mesto', byeKeyS: (n) => `Okačite ključ №${n} na tablu kod recepcije`, byeTime: 'Trening danas', byeMonth: 'Dolazaka ovog meseca',
+    byeMot: ['Odličan posao. Vidimo se sledeći put!', 'Svaki trening se računa.', 'Telo pamti svaki dolazak.', 'Danas jači nego juče.', 'Odmorite se — mišići rastu u odmoru.'],
     actT: 'Dobrodošli u X‑GYM!', actS: 'Kartica je sačuvana u telefonu. Sledeći put samo skenirajte kod na ulazu.', codeUsed: 'Ovaj kod je već iskorišćen. Zamolite administratora za novi.', codeExp: 'Kod je istekao. Zamolite administratora za novi.', codeBad: 'Kod nije ispravan.',
     needLogin: 'Prvo se prijavite: administrator će vam pokazati QR kod.',
     histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
@@ -42,6 +45,9 @@ const L = {
     inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
+    keyT: 'Номер ключа', keyS: 'Возьмите ключ от шкафчика и введите его номер — так ключи не теряются.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик №${n} занят — возьмите другой ключ.`, keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (n) => `Ключ №${n}`,
+    byeDay: 'Хорошего дня!', byeEve: 'Хорошего вечера!', byeNight: 'Спокойной ночи!', byeKey: 'Верните ключ на место', byeKeyS: (n) => `Повесьте ключ №${n} на доску у ресепшена`, byeTime: 'Тренировка сегодня', byeMonth: 'Посещений в этом месяце',
+    byeMot: ['Отличная работа. До встречи!', 'Каждая тренировка на счету.', 'Тело помнит каждый приход.', 'Сегодня сильнее, чем вчера.', 'Отдыхайте — мышцы растут во время отдыха.'],
     actT: 'Добро пожаловать в X‑GYM!', actS: 'Карта сохранена в телефоне. В следующий раз просто сканируйте код у входа.', codeUsed: 'Этот код уже использован. Попросите администратора выдать новый.', codeExp: 'Код истёк. Попросите администратора выдать новый.', codeBad: 'Код не подходит.',
     needLogin: 'Сначала войдите: администратор покажет вам QR-код.',
     histT: 'История', visitsM: (n) => `Посещений: ${n}`, wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
@@ -67,6 +73,9 @@ const L = {
     inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
+    keyT: 'Key number', keyS: 'Take a locker key and enter its number — this way keys don’t get lost.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker №${n} is taken — please take another key.`, keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (n) => `Key №${n}`,
+    byeDay: 'Have a great day!', byeEve: 'Have a great evening!', byeNight: 'Good night!', byeKey: 'Return your key', byeKeyS: (n) => `Hang key №${n} back on the board at reception`, byeTime: 'Workout today', byeMonth: 'Visits this month',
+    byeMot: ['Great work. See you next time!', 'Every workout counts.', 'Your body remembers every visit.', 'Stronger today than yesterday.', 'Rest up — muscles grow while you rest.'],
     actT: 'Welcome to X‑GYM!', actS: 'Your card is saved on this phone. Next time just scan the code at the entrance.', codeUsed: 'This code was already used. Ask reception for a new one.', codeExp: 'The code has expired. Ask reception for a new one.', codeBad: 'Invalid code.',
     needLogin: 'Please sign in first: reception will show you a QR code.',
     histT: 'History', visitsM: (n) => `Visits: ${n}`, wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
@@ -456,23 +465,76 @@ async function activate(code) {
     if (st.token) result('bad', ic('x'), t.codeBad, msg); else loginScreen(msg);
   }
 }
-async function doorScan(k) {
+async function doorScan(k, extra) {
   try {
-    const r = await call('/api/app/scan', { method: 'POST', body: { k } });
+    const r = await call('/api/app/scan', { method: 'POST', body: extra || { k } });
+    if (r.result === 'need_locker') return lockerPick(r);
+    $('.lkp')?.remove();
     await refresh();
-    if (r.result === 'in') result('ok', ic('check'), t.inT, t.inS(r.days_left));
-    else if (r.result === 'out') result('out', ic('logout'), t.outT, t.outS, dur(r.minutes));
+    if (r.result === 'in') result('ok', ic('check'), t.inT, t.inS(r.days_left), r.locker ? `<span class="kchip">${KEY_IC}${t.keyIn(r.locker)}</span>` : '');
+    else if (r.result === 'out') bye(r);
     else if (r.result === 'already_in') result('ok', ic('check'), t.already, t.alreadyS);
     else result('bad', ic('lock'), t.deniedT, r.reason === 'expired' ? t.deniedS(dmy(r.end_date)) : t.noneS);
   } catch (e) {
     if (e.status === 401) { localStorage.removeItem('xg_token'); st.token = null; return loginScreen(t.needLogin); }
+    if (extra && (e.code === 'locker_taken' || e.code === 'locker_invalid')) { const m = $('.lkp .msg'); if (m) { m.textContent = e.code === 'locker_taken' ? t.keyTaken(extra.locker) : t.keyBad($('.lkp').dataset.max); m.classList.add('on'); } return; }
+    $('.lkp')?.remove();
     result('bad', ic('x'), e.code === 'door_invalid' ? t.badDoorT : t.netT, e.code === 'door_invalid' ? t.badDoor : t.net);
   }
 }
-function result(kind, icon, title, text, big) {
+const KEY_IC = '<svg class="ic" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/></svg>';
+function lockerPick(r) {
+  $('.lkp')?.remove();
+  const el = document.createElement('div');
+  el.className = 'lkp'; el.dataset.max = r.max;
+  let v = '';
+  el.innerHTML = `<div class="lkh"><span class="lki">${KEY_IC}</span><h1>${t.keyT}</h1><p>${t.keyS}</p></div>
+    <div class="lktag"><i></i><b id="lkv">—</b></div>
+    <div class="msg"></div>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button data-n="c" class="fn">C</button><button data-n="0">0</button><button data-n="b" class="fn">${ic('arrow')}</button></div>
+    <button class="bigbtn lime" id="lkgo" disabled>${t.keyGo}</button>
+    <button class="lknone" id="lkno">${t.keyNone}</button>`;
+  document.body.appendChild(el);
+  const taken = new Set(r.taken);
+  const draw = () => {
+    $('#lkv', el).textContent = v || '—';
+    const n = +v, m = $('.msg', el);
+    const bad = v && (n < 1 || n > r.max), busy = v && taken.has(n);
+    m.textContent = busy ? t.keyTaken(n) : bad ? t.keyBad(r.max) : '';
+    m.classList.toggle('on', !!(busy || bad));
+    el.classList.toggle('err', !!(busy || bad));
+    $('#lkgo', el).disabled = !v || bad || busy;
+  };
+  $$('.pad button', el).forEach(b => b.onclick = () => {
+    const k = b.dataset.n;
+    if (k === 'c') v = ''; else if (k === 'b') v = v.slice(0, -1); else if (v.length < 3) v = (v + k).replace(/^0+/, '');
+    draw();
+  });
+  $('#lkgo', el).onclick = () => { $('#lkgo', el).disabled = true; doorScan(null, { lt: r.lt, locker: +v }); };
+  $('#lkno', el).onclick = () => doorScan(null, { lt: r.lt, locker: 0 });
+}
+function bye(r) {
+  const h = new Date().getHours();
+  const greet = h < 17 ? t.byeDay : h < 22 ? t.byeEve : t.byeNight;
+  const mot = t.byeMot[Math.floor(Math.random() * t.byeMot.length)];
+  const el = document.createElement('div');
+  el.className = 'bye';
+  el.innerHTML = `<div class="byx"><img src="/shared/img/hero-x.png" alt=""></div>
+    <div class="byc">
+      <h1>${esc(greet)}</h1><p class="mot">${esc(mot)}</p>
+      ${r.locker ? `<div class="bkey"><div class="ktag"><i></i><span>№</span><b>${r.locker}</b></div><div><b>${t.byeKey}</b><small>${esc(t.byeKeyS(r.locker))}</small></div></div>` : ''}
+      <div class="bst"><div><small>${t.byeTime}</small><b>${dur(r.minutes)}</b></div><div><small>${t.byeMonth}</small><b>${r.month_visits ?? '—'}</b></div></div>
+      <button class="bigbtn lime">${t.ok}</button>
+    </div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); route(); };
+  $('button', el).onclick = close;
+  setTimeout(() => el.isConnected && close(), r.locker ? 20000 : 9000);
+}
+function result(kind, icon, title, text, big, extra = '') {
   const el = document.createElement('div');
   el.className = 'res r-' + kind;
-  el.innerHTML = `<div class="ring">${icon}</div><h1>${esc(title)}</h1>${big ? `<div class="big">${big}</div>` : ''}<p>${esc(text)}</p><button class="bigbtn lime">${t.ok}</button>`;
+  el.innerHTML = `<div class="ring">${icon}</div><h1>${esc(title)}</h1>${big ? `<div class="big">${big}</div>` : ''}<p>${esc(text)}</p>${extra}<button class="bigbtn lime">${t.ok}</button>`;
   document.body.appendChild(el);
   const close = () => { el.remove(); route(); };
   $('button', el).onclick = close;

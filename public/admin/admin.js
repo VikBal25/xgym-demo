@@ -64,10 +64,11 @@ function localNow() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europ
 async function loadNotif() {
   if (!$('#ntb')) return;
   let d; try { d = await api('/api/admin/notifications'); } catch { return; }
-  S.nt = d; S.ntLow = d.low.length; S.ntLast = d.shifts[0]?.closed_at || '';
+  d.low = d.low || []; d.keys = d.keys || [];
+  S.nt = d; S.ntLow = d.low.length + d.keys.length; S.ntLast = d.shifts?.[0]?.closed_at || '';
   let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
-  const fresh = d.shifts.filter(x => x.closed_at > seen).length;
-  const n = d.low.length + fresh;
+  const fresh = (d.shifts || []).filter(x => x.closed_at > seen).length;
+  const n = d.low.length + d.keys.length + fresh;
   $('#nbg').hidden = !n; $('#nbg').textContent = n > 9 ? '9+' : n;
   $('#nbg').classList.toggle('hot', fresh > 0);
   if (!$('#ntm').hidden) drawNotif();
@@ -76,10 +77,12 @@ function drawNotif() {
   const d = S.nt, m = $('#ntm'); if (!d || !m) return;
   let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
   const low = d.low.map(p => `<a class="ni lw" href="#/bar"><span class="nic">${ic('box')}</span><span><b>${esc(p.name)}</b><small>${p.stock <= 0 ? t.nt.out : t.nt.left(p.stock, p.min_stock)}</small></span></a>`).join('');
-  const sh = d.shifts.map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small></span><em>${din(s.total)}</em></div>`).join('');
+  const ky = d.keys.map(k => `<a class="ni ky" href="#/visits"><span class="nic">${ic('key')}</span><span><b>${t.nt.key(k.locker)}</b><small>${esc(k.name)} · ${dmy(k.day)}</small></span></a>`).join('');
+  const sh = (d.shifts || []).map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small></span><em>${din(s.total)}</em></div>`).join('');
   m.innerHTML = `<div class="nh">${t.nt.title}</div>
-    <div class="ns">${t.nt.stock}${d.low.length ? `<span>${d.low.length}</span>` : ''}</div>${low || `<div class="ne">${t.nt.stockOk}</div>`}
-    <div class="ns">${t.nt.shifts}</div>${sh || `<div class="ne">${t.nt.noShifts}</div>`}`;
+    ${S.nt.keys ? `<div class="ns">${t.nt.keys}${d.keys.length ? `<span>${d.keys.length}</span>` : ''}</div>${ky || `<div class="ne">${t.nt.keysOk}</div>`}` : ''}
+    ${d.shifts ? `<div class="ns">${t.nt.stock}${d.low.length ? `<span>${d.low.length}</span>` : ''}</div>${low || `<div class="ne">${t.nt.stockOk}</div>`}
+    <div class="ns">${t.nt.shifts}</div>${sh || `<div class="ne">${t.nt.noShifts}</div>`}` : ''}`;
 }
 async function shiftDialog() {
   let s; try { s = await api('/api/admin/shift'); } catch (e) { toast(errMsg(e), 'bad'); return; }
@@ -172,9 +175,9 @@ function shell() {
     <span class="sp"></span>
     <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
     <span class="clk" id="clk"></span><span class="gh" id="gh" hidden></span>
-    <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    <div class="lsw">${['sr', 'ru'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
     <div class="zmw"><button class="athm zm" id="azm" title="${L('Масштаб программы', 'Veličina prikaza', 'Display scale')}"></button><div class="zmm" id="zmm" hidden>${ZOOMS.map(z => `<button data-z="${z}">${z === 'auto' ? L('Авто', 'Auto', 'Auto') : z + '%'}</button>`).join('')}</div></div>
-    ${can('bar_manage') ? `<div class="ntw"><button class="athm" id="ntb" title="${esc(t.nt.title)}">${ic('bell')}<span class="nbg" id="nbg" hidden></span></button><div class="ntm" id="ntm" hidden></div></div>` : ''}
+    ${can('bar_manage') || can('checkin') ? `<div class="ntw"><button class="athm" id="ntb" title="${esc(t.nt.title)}">${ic('bell')}<span class="nbg" id="nbg" hidden></span></button><div class="ntm" id="ntm" hidden></div></div>` : ''}
     <button class="athm" id="afs" title="${L('Полный экран', 'Ceo ekran', 'Full screen')}">${fsOn() ? FS_OUT : FS_IN}</button>
     <button class="athm" id="athm" title="${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}">${admTheme() === 'dark' ? SUN : MOON}</button>
     <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
@@ -331,6 +334,7 @@ async function pageVisits(main, alive) {
           <div style="padding:0 20px 14px;position:relative"><input class="inp" id="ms" placeholder="${esc(t.search)}" style="padding-left:44px" autocomplete="off"><span style="position:absolute;left:34px;top:12px;color:#8b8b93">${ic('search')}</span></div>
           <div class="tbl" id="mr"></div></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><div id="ing"></div></div>
+        <div class="cardw lkc"><div class="ch"><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
@@ -344,9 +348,10 @@ async function pageVisits(main, alive) {
     if (!alive()) return;
     $('#vc').textContent = `${t.hk.visits}: ${d.visits_today}`;
     $('#ic').textContent = d.in_gym.length;
-    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
-      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 56px 76px 100px 96px">
+    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 64px 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.lk.col}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
+      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 64px 56px 76px 100px 96px">
         <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.source === 'admin' ? `<small>${t.vis.manual}</small>` : ''}</span></a>
+        <span><button class="kch ${v.locker ? '' : 'no'}" data-lk="${v.id}" data-n="${v.locker || ''}" title="${esc(t.lk.set)}">${v.locker ? '№' + v.locker : '+'}</button></span>
         <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
         <span>${v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
         <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
@@ -360,6 +365,14 @@ async function pageVisits(main, alive) {
     }).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
     fresh = new Set();
     $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
+    $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, b.dataset.n, load));
+    const lk = await api('/api/admin/lockers').catch(() => null);
+    if (!lk || !alive()) return;
+    const busy = Object.fromEntries(lk.used.map(u => [u.locker, u]));
+    $('#lks').textContent = t.lk.sum(lk.used.length, lk.max);
+    $('#lkg').innerHTML = Array.from({ length: lk.max }, (_, i) => i + 1).map(n => busy[n] ? `<span class="lb on" data-tt="${esc(busy[n].name + ' · ' + hm(busy[n].since))}">${n}</span>` : `<span class="lb">${n}</span>`).join('');
+    $('#lkm').innerHTML = lk.missing.length ? `<div class="lkw"><b>${ic('bell', 'ic tiny')} ${t.lk.miss}</b>${lk.missing.map(m => `<div class="lkr"><span class="lt">№${m.locker}</span><span><b>${esc(m.name)}</b><small>${dmy(m.day)} · ${hm(m.since)}${m.phone ? ' · ' + esc(m.phone) : ''}</small></span><button class="b w sm" data-kb="${m.id}">${ic('check')}${t.lk.back}</button></div>`).join('')}</div>` : '';
+    $$('[data-kb]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.kb}/locker`, { method: 'POST', body: { key_ok: 1 } }).catch(e => toast(errMsg(e), 'bad')); toast(t.lk.backDone, 'ok'); load(); loadNotif(); });
   };
   await load();
   onLive = (d) => { fresh.add(d.id); load(); };
@@ -393,6 +406,20 @@ async function pageVisits(main, alive) {
   $('#gb') && ($('#gb').onclick = async () => {
     await api('/api/admin/guest', { method: 'POST', body: { name: $('#gn').value } }).then(() => { $('#gn').value = ''; load(); }).catch(e => toast(errMsg(e), 'bad'));
   });
+}
+
+function lockerDialog(id, cur, done) {
+  const dlg = modal(`<div class="mh"><div><h2>${t.lk.set}</h2><small>${t.lk.setS}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb" style="display:flex;flex-direction:column;gap:14px"><input class="inp" id="lkn" type="number" min="1" inputmode="numeric" value="${esc(cur)}" style="font:700 28px var(--head);height:58px;text-align:center">
+    <div style="display:flex;gap:10px;justify-content:flex-end">${cur ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm' });
+  const save = async (n) => {
+    try { await api(`/api/admin/visits/${id}/locker`, { method: 'POST', body: { locker: n } }); dlg.close(); done(); }
+    catch (e) { toast(errMsg(e), 'bad'); }
+  };
+  setTimeout(() => $('#lkn')?.focus(), 50);
+  $('#lkok').onclick = () => save(+$('#lkn').value || null);
+  $('#lkn').onkeydown = (e) => { if (e.key === 'Enter') save(+$('#lkn').value || null); };
+  $('#lkx') && ($('#lkx').onclick = () => save(null));
 }
 
 async function pageDoor(main, alive) {

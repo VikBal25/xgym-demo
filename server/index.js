@@ -142,6 +142,23 @@ function autoClose() {
 autoClose();
 setInterval(autoClose, 60000);
 
+let lockerCol = true;
+try { db.exec('ALTER TABLE visits ADD COLUMN locker INTEGER'); } catch { lockerCol = false; }
+try { db.exec('ALTER TABLE visits ADD COLUMN key_ok INTEGER NOT NULL DEFAULT 0'); } catch {}
+const LOCKERS = () => +(getSetting(db, 'lockers') || 40);
+const lockerTaken = () => qa("SELECT locker FROM visits WHERE status = 'in' AND checkout_at IS NULL AND locker IS NOT NULL").map(r => r.locker);
+const lockTok = (cid, o = 0) => crypto.createHmac('sha256', derive('locker')).update(`${cid}:${Math.floor(Date.now() / 600000) + o}`).digest('base64url').slice(0, 20);
+if (lockerCol) {
+  const used = new Set();
+  const pick = () => { let n; do n = 1 + Math.floor(Math.random() * LOCKERS()); while (used.has(n)); used.add(n); return n; };
+  for (const v of qa("SELECT id FROM visits WHERE status = 'in' AND checkout_at IS NULL")) run('UPDATE visits SET locker = ? WHERE id = ?', pick(), v.id);
+  for (const v of qa("SELECT id, auto_closed FROM visits WHERE status = 'in' AND checkout_at IS NOT NULL AND checkin_at >= ?", addDays(today(), -10))) {
+    run('UPDATE visits SET locker = ?, key_ok = ? WHERE id = ?', 1 + Math.floor(Math.random() * LOCKERS()), v.auto_closed ? 0 : 1, v.id);
+  }
+  const ac = qa("SELECT id FROM visits WHERE auto_closed = 1 AND locker IS NOT NULL AND checkin_at >= ? ORDER BY checkin_at DESC", addDays(today(), -7));
+  ac.slice(1).forEach(v => run('UPDATE visits SET key_ok = 1 WHERE id = ?', v.id));
+}
+
 db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS push_log (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);`);
 for (const col of ['push_expiry', 'push_bday', 'push_close']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
@@ -272,15 +289,17 @@ function clientDto(c, lang = 'sr') {
   };
 }
 
-function toggleVisit(client, source, adminId) {
+function toggleVisit(client, source, adminId, locker) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
   if (open) {
     if (source === 'door' && minutesBetween(open.checkin_at, now) < 2) return { result: 'already_in', visit: open };
-    run('UPDATE visits SET checkout_at = ? WHERE id = ?', now, open.id);
+    run('UPDATE visits SET checkout_at = ?, key_ok = 1 WHERE id = ?', now, open.id);
     const v = q1('SELECT * FROM visits WHERE id = ?', open.id);
-    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source });
-    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now) };
+    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, locker: v.locker });
+    const mo = now.slice(0, 7);
+    const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", client.id, mo).n;
+    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now), locker: v.locker, month_visits: month };
   }
   const fz = freezeOf(client.id);
   if (fz && fz.from_date <= today()) { endFreeze(client, adminId, 'visit'); client = q1('SELECT * FROM clients WHERE id = ?', client.id); }
@@ -290,10 +309,16 @@ function toggleVisit(client, source, adminId) {
     broadcast('visit', { id, type: 'denied', client_id: client.id, name: shortName(client), at: now, reason: m.status, source });
     return { result: 'denied', reason: m.status, end_date: client.end_date };
   }
-  const id = run("INSERT INTO visits(client_id, status, checkin_at, source) VALUES(?, 'in', ?, ?)", client.id, now, source).lastInsertRowid;
-  broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left });
+  if (locker === undefined && source === 'door') return { result: 'need_locker', max: LOCKERS(), taken: lockerTaken(), lt: lockTok(client.id), days_left: m.days_left };
+  if (locker != null) {
+    locker = Math.round(+locker);
+    if (!(locker >= 1 && locker <= LOCKERS())) fail(400, 'locker_invalid');
+    if (lockerTaken().includes(locker)) fail(409, 'locker_taken');
+  }
+  const id = run("INSERT INTO visits(client_id, status, checkin_at, source, locker) VALUES(?, 'in', ?, ?, ?)", client.id, now, source, locker ?? null).lastInsertRowid;
+  broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left, locker: locker ?? null });
   if (adminId) audit(adminId, 'visit.manual', clientName(client));
-  return { result: 'in', visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left };
+  return { result: 'in', visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left, locker: locker ?? null };
 }
 
 const routes = [];
@@ -354,8 +379,11 @@ C('GET', '/api/app/history', ({ client, query }) => {
   };
 });
 C('POST', '/api/app/scan', ({ client, body }) => {
-  if (!validDoorKey(String(body.k || ''))) fail(400, 'door_invalid');
-  const r = toggleVisit(client, 'door');
+  const lt = String(body.lt || '');
+  const okLt = lt && (lt === lockTok(client.id) || lt === lockTok(client.id, -1));
+  if (!okLt && !validDoorKey(String(body.k || ''))) fail(400, 'door_invalid');
+  const lk = okLt ? (body.locker === null || body.locker === 0 ? null : body.locker) : undefined;
+  const r = toggleVisit(client, 'door', null, lk);
   return { ...r, client: clientDto(client, client.lang) };
 });
 C('GET', '/api/app/freeze', ({ client }) => ({ max: SELF_FREEZE_MAX, used: selfFreezeUsed(client), freeze: freezeDto(freezeOf(client.id)) }));
@@ -453,12 +481,37 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
 A('POST', '/api/admin/visits/toggle', 'checkin', ({ body, admin }) => {
   const c = q1('SELECT * FROM clients WHERE id = ?', +body.client_id);
   if (!c) fail(404, 'not_found');
-  return toggleVisit(c, 'admin', admin.id);
+  return toggleVisit(c, 'admin', admin.id, body.locker ? body.locker : null);
+});
+A('GET', '/api/admin/lockers', 'checkin', () => {
+  const td = today();
+  return {
+    max: LOCKERS(),
+    used: qa(`SELECT v.id, v.locker, v.checkin_at, v.client_id, v.guest_name, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+      WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.locker IS NOT NULL ORDER BY v.locker`).map(v => ({ id: v.id, locker: v.locker, since: v.checkin_at, name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, nowLocal()) })),
+    missing: qa(`SELECT v.id, v.locker, v.checkin_at, v.checkout_at, v.client_id, c.first_name, c.last_name, c.phone FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+      WHERE v.auto_closed = 1 AND v.key_ok = 0 AND v.locker IS NOT NULL AND v.checkin_at >= ? ORDER BY v.checkin_at DESC`, addDays(td, -30)).map(v => ({ id: v.id, locker: v.locker, day: v.checkin_at.slice(0, 10), since: v.checkin_at, name: v.client_id ? clientName(v) : '—', phone: v.phone })),
+  };
+});
+A('POST', '/api/admin/visits/:id/locker', 'checkin', ({ params, body, admin }) => {
+  const v = q1('SELECT * FROM visits WHERE id = ?', +params.id);
+  if (!v) fail(404, 'not_found');
+  if (body.key_ok) { run('UPDATE visits SET key_ok = 1 WHERE id = ?', v.id); audit(admin.id, 'locker.back', `#${v.locker}`); return { ok: true }; }
+  if (v.checkout_at) fail(400, 'not_open');
+  let n = body.locker ? Math.round(+body.locker) : null;
+  if (n != null) {
+    if (!(n >= 1 && n <= LOCKERS())) fail(400, 'locker_invalid');
+    if (lockerTaken().filter(x => x !== v.locker).includes(n)) fail(409, 'locker_taken');
+  }
+  run('UPDATE visits SET locker = ? WHERE id = ?', n, v.id);
+  broadcast('visit', { id: v.id, type: 'locker', locker: n });
+  audit(admin.id, 'locker.set', `#${n ?? '—'}`);
+  return { ok: true };
 });
 A('POST', '/api/admin/visits/:id/checkout', 'checkin', ({ params, admin }) => {
   const v = q1('SELECT * FROM visits WHERE id = ?', +params.id);
   if (!v || v.checkout_at) fail(400, 'not_open');
-  run('UPDATE visits SET checkout_at = ? WHERE id = ?', nowLocal(), v.id);
+  run('UPDATE visits SET checkout_at = ?, key_ok = 1 WHERE id = ?', nowLocal(), v.id);
   broadcast('visit', { id: v.id, type: 'out', client_id: v.client_id, at: nowLocal(), source: 'admin' });
   audit(admin.id, 'visit.checkout', v.client_id ? clientName(q1('SELECT * FROM clients WHERE id = ?', v.client_id)) : v.guest_name);
   return { ok: true };
@@ -697,10 +750,16 @@ A('POST', '/api/admin/shift/close', 'bar_sell', ({ admin }) => {
   audit(admin.id, 'bar.shift', `${s.n} · ${s.qty} · ${s.total} din`);
   return { id, closed_at: at, ...s };
 });
-A('GET', '/api/admin/notifications', 'bar_manage', () => ({
-  low: qa('SELECT id, name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock * 1.0 / MAX(min_stock, 1), name'),
-  shifts: qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)),
-}));
+A('GET', '/api/admin/notifications', null, ({ admin }) => {
+  const bm = can(admin, 'bar_manage'), ck = can(admin, 'checkin');
+  if (!bm && !ck) fail(403, 'forbidden');
+  return {
+    low: bm ? qa('SELECT id, name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock * 1.0 / MAX(min_stock, 1), name') : null,
+    shifts: bm ? qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)) : null,
+    keys: ck ? qa(`SELECT v.id, v.locker, v.checkin_at, v.checkout_at, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+      WHERE v.auto_closed = 1 AND v.key_ok = 0 AND v.locker IS NOT NULL AND v.checkin_at >= ? ORDER BY v.checkin_at DESC LIMIT 20`, addDays(today(), -30)).map(v => ({ id: v.id, locker: v.locker, day: v.checkin_at.slice(0, 10), name: v.first_name ? clientName(v) : "—" })) : null,
+  };
+});
 A('POST', '/api/admin/products', 'bar_manage', ({ body, admin }) => {
   const name = String(body.name || '').trim();
   if (!name || !(+body.price > 0)) fail(400, 'invalid');
