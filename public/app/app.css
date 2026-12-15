@@ -292,3 +292,21 @@ h3.sec{font:600 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase
 .bye .byc{z-index:auto}
 .ktg.sw{mix-blend-mode:lighten}
 .ktg.sw img{mix-blend-mode:normal}
+
+:root .lkp,:root[data-theme=light] .lkp{--d0:#000;background:#000;color:#f4f4f5;justify-content:space-between;gap:8px;height:100dvh;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 12px);overflow:hidden}
+:root[data-theme=light] .lkp .lkh h1{color:#fff}
+:root[data-theme=light] .lkp .lkh p,:root[data-theme=light] .lkp .lknone{color:#a1a1aa}
+:root .lkp .pad button,:root[data-theme=light] .lkp .pad button{background:#1c1c1f;color:#f4f4f5;box-shadow:none;height:clamp(44px,7.2dvh,62px);font-size:clamp(22px,3.4dvh,28px)}
+:root .lkp .pad .fn{color:#a1a1aa}
+.lkp .lki{width:44px;height:44px;margin-bottom:6px}.lkp .lki .ic{width:24px;height:24px}
+.lkp .lkh h1{font-size:clamp(24px,3.8dvh,32px)}
+.lkp .lkh p{font-size:clamp(12.5px,1.8dvh,14.5px);margin-top:4px}
+.lkp .ktg.big{height:clamp(120px,27dvh,290px);flex:0 1 auto}
+.lkp .pad{gap:8px}
+.lkp .msg{min-height:18px;font-size:13px}
+.lkp .bigbtn{flex:none;height:clamp(50px,7.4dvh,60px);margin:0}
+.lkp .lknone{padding:2px;flex:none}
+@media (max-height:640px){.lkp .lki{display:none}.lkp .lkh p{display:none}}
+.ktg.sw{height:min(36vh,310px);transform-origin:56% 3%;animation:tswing 2.2s ease-in-out infinite}
+@keyframes tswing{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+@media (prefers-reduced-motion:reduce){.ktg.sw{animation-duration:4s}}

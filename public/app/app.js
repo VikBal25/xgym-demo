@@ -528,7 +528,6 @@ function bye(r) {
   document.body.appendChild(el);
   const close = () => { el.remove(); route(); };
   $('button', el).onclick = close;
-  setTimeout(() => el.isConnected && close(), r.locker ? 20000 : 9000);
 }
 function result(kind, icon, title, text, big, extra = '') {
   const el = document.createElement('div');
