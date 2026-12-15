@@ -315,4 +315,10 @@ body{background:var(--d0);color:var(--fg)}
   :root[data-theme=light] .hdr.stuck .lsw{background:rgba(255,255,255,.75);border-color:rgba(17,17,17,.1);box-shadow:0 4px 14px rgba(17,17,17,.08)}
 }
 .hdr .lcur{border:1px solid rgba(255,255,255,.28)}
-@media (min-width:1101px){.hero-x{top:112px;transform:none;height:min(calc(100% - 150px),720px)}}
+@media (max-width:760px){
+  :root[data-theme=light] .lsel .lsw{background:rgba(255,255,255,.96);border-color:rgba(17,17,17,.12);box-shadow:0 16px 40px rgba(17,17,17,.18)}
+  :root[data-theme=light] .lsel .lsw button{color:#111}
+  :root[data-theme=light] .lsel .lsw button .lnm{color:#55554f;opacity:1}
+  :root[data-theme=light] .lsel .lsw button.on .lnm{color:#111}
+  .lcur:focus:not(:focus-visible){outline:none}
+}
