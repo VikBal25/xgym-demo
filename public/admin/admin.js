@@ -597,30 +597,108 @@ async function doorPrint(el, alive, cleanup) {
   draw();
 }
 
+const CSV_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#e8f1fb" stroke="#1f6fb2" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#1f6fb2" stroke-width="1.4"/><rect x="2" y="11" width="15" height="7.5" rx="1.6" fill="#1f6fb2"/><text x="9.5" y="16.9" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Arial" fill="#fff">CSV</text></svg>';
+const JSON_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#f1ebfb" stroke="#6b3fb8" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#6b3fb8" stroke-width="1.4"/><rect x="1.5" y="11" width="16" height="7.5" rx="1.6" fill="#6b3fb8"/><text x="9.5" y="16.9" text-anchor="middle" font-size="5.2" font-weight="800" font-family="Arial" fill="#fff">JSON</text></svg>';
+const VCF_IC = '<svg class="ic fic" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="#fff1e8" stroke="#e8590c" stroke-width="1.4"/><circle cx="8.5" cy="10.5" r="2.4" fill="#e8590c"/><path d="M4.8 16.6c.6-2 2.1-3 3.7-3s3.1 1 3.7 3" fill="#e8590c"/><path d="M14 9.5h5M14 12.5h5M14 15.5h3.2" stroke="#e8590c" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const SORT_IC = { '': '<svg class="ic so" viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>', asc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', desc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' };
+const CARET = '<svg class="ic cr" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
+function ddMenu(anchor, html, onPick, cls = '') {
+  document.querySelector('.ddm')?.remove();
+  const m = document.createElement('div');
+  m.className = 'ddm ' + cls;
+  m.innerHTML = html;
+  document.body.appendChild(m);
+  const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  let x = r.left * z, y = r.bottom * z + 6;
+  if (x + w > innerWidth - 8) x = Math.max(8, r.right * z - w);
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top * z - h - 6);
+  m.style.left = x + 'px'; m.style.top = y + 'px';
+  const off = (e) => { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', off, true); removeEventListener('hashchange', close); };
+  setTimeout(() => document.addEventListener('pointerdown', off, true));
+  addEventListener('hashchange', close);
+  $$('[data-v]', m).forEach(b => b.onclick = () => { close(); onPick(b.dataset.v, b); });
+  return m;
+}
 async function pageClients(main, alive) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  let filter = params.get('f') || 'all', q = '';
+  const st = S.cl || (S.cl = { sort: '', dir: 'asc', plan: '', status: '', page: 0, per: (() => { try { return +localStorage.xg_cl_per || 25; } catch { return 25; } })() });
+  let filter = params.get('f') || st.filter || 'all', q = st.q || '';
+  if (params.get('f')) { st.filter = filter; st.page = 0; }
+  const PERS = [25, 45, 65, 100];
+  const FMTS = [['xlsx', XLS_IC, 'Excel', '.xlsx', L('Таблица для Excel, Numbers, Google Таблиц', 'Tabela za Excel, Numbers, Google Tabele', 'Spreadsheet for Excel, Numbers, Google Sheets')],
+    ['csv', CSV_IC, 'CSV', '.csv', L('Простой текст с разделителями — для любых программ', 'Običan tekst sa razdvajačima — za sve programe', 'Plain text with separators — for any program')],
+    ['pdf', PDF_IC, 'PDF', L('печать', 'štampa', 'print'), L('Готовый к печати список, сохранить как PDF', 'Spisak spreman za štampu, sačuvaj kao PDF', 'Print-ready list, save as PDF')],
+    ['jsonfile', JSON_IC, 'JSON', '.json', L('Для программистов и переноса в другие системы', 'Za programere i prenos u druge sisteme', 'For developers and moving to other systems')],
+    ['vcf', VCF_IC, L('Контакты', 'Kontakti', 'Contacts'), '.vcf', L('Визитки vCard — импорт в телефон или Google Контакты', 'vCard vizitke — uvoz u telefon ili Google kontakte', 'vCard — import into phone or Google Contacts')]];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<a class="b fx ctb" href="/api/admin/export/clients" title="${esc(L('Вся база клиентов в Excel', 'Cela baza članova u Excel', 'Whole member list to Excel'))}">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}</a>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
-    
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<button class="b fx ctb" id="exb">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}${CARET}</button>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const act = can('clients') || can('clients_delete');
-  const cols = `grid-template-columns:52px minmax(0,1.6fr) 150px 140px 110px 170px 130px${act ? ' 84px' : ''}`;
+  const cols = `grid-template-columns:44px minmax(0,1.6fr) 150px 150px 112px 176px 140px${act ? ' 84px' : ''}`;
+  const plans = S.info?.plans || [];
+  const STS = ['active', 'expiring', 'future', 'frozen', 'expired', 'none'];
+  const stName = (k) => k === 'frozen' ? L('Заморожен', 'Zamrznuta', 'Frozen') : k === 'future' ? L('Начнётся позже', 'Počinje kasnije', 'Starts later') : t.st[k];
+  const qs = (extra = {}) => new URLSearchParams(Object.entries({ filter, q, status: st.status, plan: st.plan, sort: st.sort, dir: st.dir, ...extra }).filter(([, v]) => v !== '' && v != null)).toString();
+  const hdr = (k, label) => `<button class="sth ${st.sort === k ? 'on' : ''}" data-s="${k}">${esc(label)}${SORT_IC[st.sort === k ? st.dir : '']}</button>`;
+  const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k || cur ? 'on' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
+  let last = null, seq = 0;
   const load = async () => {
-    const r = await api(`/api/admin/clients?filter=${filter}&q=${encodeURIComponent(q)}&limit=300`);
-    if (!alive()) return;
+    const my = ++seq;
+    const r = await api(`/api/admin/clients?${qs({ limit: st.per, offset: st.page * st.per })}`);
+    if (!alive() || my !== seq) return;
+    last = r;
+    if (r.offset !== st.page * st.per) st.page = Math.floor(r.offset / st.per);
     $$('#fl button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.no}</span><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span>${act ? '<span></span>' : ''}</div>` +
+    const pages = Math.max(1, Math.ceil(r.total / st.per));
+    const planCur = st.plan === 'none' ? L('Без абонемента', 'Bez članarine', 'No membership') : st.plan ? planNameById(+st.plan) : '';
+    const from = r.total ? st.page * st.per + 1 : 0, to = Math.min(r.total, (st.page + 1) * st.per);
+    const pg = () => { const out = [], cur = st.page; for (let i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) out.push(i); else if (out[out.length - 1] !== '…') out.push('…'); } return out; };
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3><div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
+      <div class="tr th" style="${cols}">${hdr('no', t.cl.no)}${hdr('name', t.cl.name)}${hdr('phone', t.cl.phone)}${ddh('plan', t.cl.plan, planCur)}${hdr('end', t.cl.until)}${ddh('status', t.cl.status, st.status ? stName(st.status) : '')}${hdr('last', t.cl.last)}${act ? '<span></span>' : ''}</div>` +
       (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${c.id}</span><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
-        <span class="mono" data-n="№ ${c.id}">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">—</div>`);
+        <span class="mono" data-n="№ ${c.id}">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
+      (r.total > st.per ? `<div class="pgn"><span>${from}–${to} ${L('из', 'od', 'of')} ${r.total}</span><div class="pgb"><button class="b w sm" data-pg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button>${pg().map(i => i === '…' ? '<i>…</i>' : `<button class="b sm ${i === st.page ? 'k' : 'w'}" data-pg="${i}">${i + 1}</button>`).join('')}<button class="b w sm" data-pg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '');
     const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
     $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
     $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], load); });
+    $$('#ct [data-s]').forEach(b => b.onclick = () => {
+      const k = b.dataset.s;
+      if (st.sort !== k) { st.sort = k; st.dir = k === 'last' || k === 'end' ? 'desc' : 'asc'; }
+      else if ((st.dir === 'asc') === !(k === 'last' || k === 'end')) st.dir = st.dir === 'asc' ? 'desc' : 'asc';
+      else { st.sort = ''; st.dir = 'asc'; }
+      st.page = 0; load();
+    });
+    const sortItems = (k, a, d) => `<div class="ddt">${L('Сортировка', 'Sortiranje', 'Sort')}</div><button data-v="s:asc" class="${st.sort === k && st.dir === 'asc' ? 'on' : ''}">${SORT_IC.asc}${esc(a)}</button><button data-v="s:desc" class="${st.sort === k && st.dir === 'desc' ? 'on' : ''}">${SORT_IC.desc}${esc(d)}</button>${st.sort === k ? `<button data-v="s:">${SORT_IC['']}${L('Без сортировки', 'Bez sortiranja', 'No sorting')}</button>` : ''}`;
+    $$('#ct [data-dd]').forEach(b => b.onclick = () => {
+      const k = b.dataset.dd;
+      const html = k === 'plan'
+        ? sortItems('plan', L('По абонементу: А → Я', 'Po članarini: A → Ž', 'By membership: A → Z'), L('По абонементу: Я → А', 'Po članarini: Ž → A', 'By membership: Z → A')) + `<div class="ddt">${L('Показать', 'Prikaži', 'Show')}</div><button data-v="f:" class="${st.plan ? '' : 'on'}">${L('Все абонементы', 'Sve članarine', 'All memberships')}</button>${plans.map(p => `<button data-v="f:${p.id}" class="${String(st.plan) === String(p.id) ? 'on' : ''}">${esc(p.name[lang] || p.name.sr)}</button>`).join('')}<button data-v="f:none" class="${st.plan === 'none' ? 'on' : ''}">${L('Без абонемента', 'Bez članarine', 'No membership')}</button>`
+        : sortItems('status', L('Сначала активные', 'Prvo aktivne', 'Active first'), L('Сначала истёкшие', 'Prvo istekle', 'Expired first')) + `<div class="ddt">${L('Показать', 'Prikaži', 'Show')}</div><button data-v="f:" class="${st.status ? '' : 'on'}">${L('Все статусы', 'Svi statusi', 'All statuses')}</button>${STS.map(x => `<button data-v="f:${x}" class="${st.status === x ? 'on' : ''}"><i class="dot ${x}"></i>${esc(stName(x))}</button>`).join('')}`;
+      ddMenu(b, html, (v) => {
+        const [kind, val] = v.split(':');
+        if (kind === 's') { st.sort = val ? k : ''; st.dir = val || 'asc'; }
+        else st[k] = val;
+        st.page = 0; load();
+      });
+    });
+    $('#perb').onclick = () => ddMenu($('#perb'), PERS.map(n => `<button data-v="${n}" class="${n === st.per ? 'on' : ''}">${n} ${L('клиентов', 'članova', 'members')}</button>`).join(''), (v) => { st.per = +v; st.page = 0; try { localStorage.xg_cl_per = v; } catch {} load(); }, 'sm');
+    $('#clrs') && ($('#clrs').onclick = () => { Object.assign(st, { sort: '', dir: 'asc', plan: '', status: '', page: 0 }); load(); });
+    $$('#ct [data-pg]').forEach(b => b.onclick = () => { st.page = +b.dataset.pg; load().then(() => $('#ct').scrollIntoView({ block: 'start', behavior: 'smooth' })); });
   };
-  $$('#fl button').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
-  let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = $('#cq').value.trim(); load(); }, 180); };
+  if ($('#exb')) $('#exb').onclick = () => {
+    const n = last?.total ?? 0;
+    ddMenu($('#exb'), `<div class="ddt">${L(`Выгрузить ${n} клиентов — с текущими фильтрами и сортировкой`, `Izvezi ${n} članova — sa trenutnim filterima i sortiranjem`, `Export ${n} members — with current filters and sorting`)}</div>` +
+      FMTS.map(([k, icn, nm, ext, sub]) => `<button data-v="${k}" class="exi">${icn}<span><b>${esc(nm)} <em>${esc(ext)}</em></b><small>${esc(sub)}</small></span></button>`).join(''), (k) => {
+      if (k === 'pdf') return exportPdf('clients', t.cl.title, localToday(), localToday(), qs());
+      const a = document.createElement('a'); a.href = `/api/admin/export/clients?${qs({ fmt: k })}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+    }, 'ex');
+  };
+  $$('#fl button').forEach(b => b.onclick = () => { filter = st.filter = b.dataset.f; st.page = 0; load(); });
+  let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = st.q = $('#cq').value.trim(); st.page = 0; load(); }, 180); };
   await load();
 }
 
@@ -1253,9 +1331,9 @@ async function pageStats(main, alive) {
   exportPeriod();
 }
 
-async function exportPdf(k, title, f, to) {
+async function exportPdf(k, title, f, to, extra = '') {
   let r;
-  try { r = await api(`/api/admin/export/${k}?from=${f}&to=${to}&fmt=json`); } catch (e) { toast(errMsg(e), 'bad'); return; }
+  try { r = await api(`/api/admin/export/${k}?from=${f}&to=${to}&fmt=json${extra ? '&' + extra : ''}`); } catch (e) { toast(errMsg(e), 'bad'); return; }
   const rows = r.rows.filter(x => x.length && x.some(v => v !== '' && v != null));
   const hi = rows.findIndex(x => x.length > 1);
   const head = rows[hi] || [], body = rows.slice(hi + 1);

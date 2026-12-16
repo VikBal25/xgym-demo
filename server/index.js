@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { openDb, getSetting, setSetting, ALL_PERMS } from './db.js';
 import { makeVapid, sendPush } from './push.js';
@@ -551,26 +552,55 @@ A('GET', '/api/admin/door', 'checkin', ({ req }) => {
   return { mode: door.mode, rotate_sec: sec, expires_in: left, static_url: `${baseUrl(req)}/app/?d=${staticDoorKey()}`, rotating_url: `${baseUrl(req)}/app/?d=${rotatingDoorKey()}` };
 });
 
-A('GET', '/api/admin/clients', null, ({ query, admin }) => {
-  if (!can(admin, 'clients') && !can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
+const ST_ORDER = { active: 0, expiring: 1, future: 2, frozen: 3, expired: 4, none: 5 };
+function listClients(query) {
   const td = today();
   const qs = String(query.q || '').trim().toLowerCase();
   const digits = normPhone(qs);
-  let rows = qa('SELECT * FROM clients ORDER BY first_name, last_name');
-  if (qs) rows = rows.filter(c => clientName(c).toLowerCase().includes(qs) || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (c.card_no && c.card_no === qs));
+  let rows = qa('SELECT * FROM clients');
+  if (qs) rows = rows.filter(c => clientName(c).toLowerCase().includes(qs) || String(c.id) === qs.replace(/^№\s*/, '') || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (c.card_no && c.card_no === qs));
+  const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
+  const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
   rows = rows.filter(c => {
-    const m = membership(c, td).status;
+    const m = ms.get(c.id).status;
     if (f === 'active') return m === 'active' || m === 'expiring';
     if (f === 'expiring') return m === 'expiring';
     if (f === 'expired') return m === 'expired' || m === 'none';
     if (f === 'birthday') return c.birthday && [0, 1, 2, 3, 4, 5, 6].some(d => addDays(td, d).slice(5) === c.birthday.slice(5));
     return true;
   });
+  if (query.status && ST_ORDER[query.status] !== undefined) rows = rows.filter(c => stOf(c) === query.status);
+  if (query.plan === 'none') rows = rows.filter(c => !c.plan_id);
+  else if (+query.plan) rows = rows.filter(c => c.plan_id === +query.plan);
   const lastVisit = Object.fromEntries(qa("SELECT client_id, MAX(checkin_at) t FROM visits WHERE status = 'in' GROUP BY client_id").map(r => [r.client_id, r.t]));
+  const plans = Object.fromEntries(qa('SELECT id, name_sr, sort FROM plans').map(p => [p.id, p]));
+  const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
+  const nm = (c) => clientName(c);
+  const dir = query.dir === 'desc' ? -1 : 1;
+  const key = {
+    no: (a, b) => a.id - b.id,
+    name: (a, b) => coll.compare(nm(a), nm(b)),
+    phone: (a, b) => normPhone(a.phone).localeCompare(normPhone(b.phone)),
+    end: (a, b) => (a.end_date || '').localeCompare(b.end_date || ''),
+    last: (a, b) => (lastVisit[a.id] || '').localeCompare(lastVisit[b.id] || ''),
+    plan: (a, b) => ((plans[a.plan_id]?.sort ?? 999) - (plans[b.plan_id]?.sort ?? 999)) || coll.compare(plans[a.plan_id]?.name_sr || '', plans[b.plan_id]?.name_sr || ''),
+    status: (a, b) => ST_ORDER[stOf(a)] - ST_ORDER[stOf(b)],
+  }[query.sort];
+  const empty = { end: (c) => !c.end_date, last: (c) => !lastVisit[c.id], phone: (c) => !normPhone(c.phone) }[query.sort];
+  rows.sort((a, b) => {
+    if (empty) { const ea = empty(a), eb = empty(b); if (ea !== eb) return ea ? 1 : -1; }
+    return (key ? dir * key(a, b) : 0) || coll.compare(nm(a), nm(b)) || a.id - b.id;
+  });
+  return { rows, lastVisit, ms, stOf };
+}
+A('GET', '/api/admin/clients', null, ({ query, admin }) => {
+  if (!can(admin, 'clients') && !can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
+  const { rows, lastVisit } = listClients(query);
   const total = rows.length;
-  const limit = Math.min(+query.limit || 200, 500);
-  return { total, clients: rows.slice(0, limit).map(c => ({ ...clientDto(c), last_visit: lastVisit[c.id] || null })) };
+  const limit = Math.max(1, Math.min(+query.limit || 200, 500));
+  const offset = Math.max(0, Math.min(+query.offset || 0, Math.max(0, total - 1)));
+  return { total, offset, limit, clients: rows.slice(offset, offset + limit).map(c => ({ ...clientDto(c), last_visit: lastVisit[c.id] || null })) };
 });
 A('POST', '/api/admin/clients/check-dup', null, ({ body }) => {
   const p = normPhone(body.phone);
@@ -883,16 +913,57 @@ A('GET', '/api/admin/report/bar', null, ({ query, admin }) => {
   const n = q1("SELECT COUNT(*) n FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?", from, to).n;
   return { from, to, items, sales, n, total: items.reduce((a, x) => a + x.s, 0), qty: items.reduce((a, x) => a + x.q, 0) };
 });
+const xesc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+function zipStore(files) {
+  const parts = [], cen = []; let off = 0;
+  for (const [nameS, data] of files) {
+    const nm = Buffer.from(nameS), buf = Buffer.isBuffer(data) ? data : Buffer.from(data), crc = zlib.crc32(buf);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt32LE(crc, 14); h.writeUInt32LE(buf.length, 18); h.writeUInt32LE(buf.length, 22); h.writeUInt16LE(nm.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt32LE(crc, 16); c.writeUInt32LE(buf.length, 20); c.writeUInt32LE(buf.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, nm, buf); cen.push(c, nm); off += 30 + nm.length + buf.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+function xlsx(rows, sheet) {
+  const col = (i) => { let n = i + 1, s = ''; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const hi = rows.findIndex(r => r.length > 1);
+  const w = (rows[hi] || []).map((_, i) => Math.min(40, Math.max(8, ...rows.map(r => String(r[i] ?? '').length + 2))));
+  const cell = (v, ref, bold) => {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number') return `<c r="${ref}"${bold ? ' s="1"' : ''}><v>${v}</v></c>`;
+    return `<c r="${ref}" t="inlineStr"${bold ? ' s="1"' : ''}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+  };
+  const data = rows.map((r, y) => `<row r="${y + 1}">${r.map((v, x) => cell(v, col(x) + (y + 1), y === hi)).join('')}</row>`).join('');
+  const ws = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${hi >= 0 ? `<pane ySplit="${hi + 1}" topLeftCell="A${hi + 2}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><cols>${w.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData></worksheet>`;
+  const nm = xesc(String(sheet || 'X-GYM').slice(0, 31));
+  return zipStore([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${nm}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf fontId="1" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ['xl/worksheets/sheet1.xml', ws],
+  ]);
+}
+const vline = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/[,;]/g, (m) => '\\' + m).replace(/\r?\n/g, '\\n');
+const vcf = (list) => list.map(c => ['BEGIN:VCARD', 'VERSION:3.0', `N:${vline(c.last_name)};${vline(c.first_name)};;;`, `FN:${vline(clientName(c))}`, 'ORG:X-GYM', c.phone ? `TEL;TYPE=CELL:${String(c.phone).replace(/[^\d+]/g, '')}` : '', c.birthday ? `BDAY:${c.birthday}` : '', `NOTE:X-GYM № ${c.id}`, 'END:VCARD'].filter(Boolean).join('\r\n')).join('\r\n') + '\r\n';
 const csv = (rows) => '﻿' + rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
 A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : addDays(today(), -365);
   const to = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : today();
-  let rows, name;
+  let rows, name, vcards = null;
   switch (params.what) {
     case 'clients':
       name = 'clanovi';
-      rows = [['Br. člana', 'Ime', 'Prezime', 'Telefon', 'Datum rođenja', 'Adresa', 'Članarina', 'Od', 'Do', 'Status', 'Registrovan', 'Stara kartica'],
-        ...qa('SELECT c.*, p.name_sr FROM clients c LEFT JOIN plans p ON p.id = c.plan_id ORDER BY c.id').map(c => [c.id, c.first_name, c.last_name, c.phone, c.birthday, c.address, c.name_sr, c.start_date, c.end_date, membership(c).status, c.created_at.slice(0, 10), c.card_no])];
+      {
+        const L = listClients(query), pn = Object.fromEntries(qa('SELECT id, name_sr FROM plans').map(p => [p.id, p.name_sr]));
+        const ST = { active: 'aktivna', expiring: 'ističe', expired: 'istekla', none: 'nema članarine', future: 'počinje', frozen: 'zamrznuta' };
+        rows = [['Br. člana', 'Ime', 'Prezime', 'Telefon', 'Datum rođenja', 'Adresa', 'Članarina', 'Od', 'Do', 'Status', 'Poslednji dolazak', 'Registrovan', 'Stara kartica'],
+          ...L.rows.map(c => [c.id, c.first_name, c.last_name, c.phone, c.birthday, c.address, pn[c.plan_id] || '', c.start_date, c.end_date, ST[L.stOf(c)] || '', (L.lastVisit[c.id] || '').slice(0, 10), c.created_at.slice(0, 10), c.card_no])];
+        vcards = L.rows;
+      }
       break;
     case 'payments':
       name = 'uplate';
@@ -923,7 +994,14 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   }
   audit(admin.id, 'export', name);
   if (query.fmt === 'json') return { name, rows };
-  return { __download: { name: params.what === 'bar' ? `x-gym_${name}_${from}_${to}.csv` : `x-gym_${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: csv(rows) } };
+  const base = params.what === 'bar' ? `x-gym_${name}_${from}_${to}` : `x-gym_${name}_${today()}`;
+  if (query.fmt === 'xlsx') return { __download: { name: base + '.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: xlsx(rows, name) } };
+  if (query.fmt === 'jsonfile') {
+    const [head, ...body] = rows;
+    return { __download: { name: base + '.json', type: 'application/json; charset=utf-8', body: JSON.stringify({ export: name, created: nowLocal(), count: body.length, rows: body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? null]))) }, null, 2) } };
+  }
+  if (query.fmt === 'vcf' && vcards) return { __download: { name: base + '.vcf', type: 'text/vcard; charset=utf-8', body: vcf(vcards) } };
+  return { __download: { name: base + '.csv', type: 'text/csv; charset=utf-8', body: csv(rows) } };
 });
 
 A('GET', '/api/admin/admins', 'admins', () => ({
