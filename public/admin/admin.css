@@ -902,17 +902,17 @@ html.ph .hk{grid-template-columns:1fr 1fr!important;gap:10px}
 html.ph .ph1 .acts #cq,html.ph #cq{width:100%!important;flex:1 1 100%;order:-1}
 html.ph #ct .tr.th,html.ph #ing .tr.th,html.ph .stk .tr.th,html.ph .pays .tr.th{display:none}
 html.ph #ct .tr{grid-template-columns:minmax(0,1fr) auto auto!important;row-gap:2px;padding:10px 12px;min-height:0}
-html.ph #ct .tr>:nth-child(1){grid-column:1;grid-row:1}
-html.ph #ct .tr>:nth-child(5){grid-column:2;grid-row:1;justify-self:end}
-html.ph #ct .tr>:nth-child(7){grid-column:3;grid-row:1 / span 2}
-html.ph #ct .tr>:nth-child(2){grid-column:1;grid-row:2;padding-left:46px;font-size:12.5px;color:var(--lm)}
-html.ph #ct .tr>:nth-child(4){grid-column:2;grid-row:2;justify-self:end;font-size:12.5px;color:var(--lm)}
-html.ph #ct .tr>:nth-child(3),html.ph #ct .tr>:nth-child(6){display:none}
+html.ph #ct .tr>:nth-child(2){grid-column:1;grid-row:1}
+html.ph #ct .tr>:nth-child(6){grid-column:2;grid-row:1;justify-self:end}
+html.ph #ct .tr>:nth-child(8){grid-column:3;grid-row:1 / span 2}
+html.ph #ct .tr>:nth-child(3){grid-column:1;grid-row:2;padding-left:46px;font-size:12.5px;color:var(--lm)}
+html.ph #ct .tr>:nth-child(5){grid-column:2;grid-row:2;justify-self:end;font-size:12.5px;color:var(--lm)}
+html.ph #ct .tr>:nth-child(1),html.ph #ct .tr>:nth-child(4),html.ph #ct .tr>:nth-child(7){display:none}
 html.ph #ct .cact{flex-direction:column;gap:4px}
-html.ph #ing .tr{grid-template-columns:minmax(0,1fr) auto auto!important;row-gap:2px;padding:10px 12px;min-height:0}
+html.ph #ing .tr{grid-template-columns:minmax(0,1fr) auto!important;row-gap:6px;padding:10px 12px;min-height:0}
 html.ph #ing .tr>:nth-child(1){grid-column:1;grid-row:1}
-html.ph #ing .tr>:nth-child(2){grid-column:2;grid-row:1 / span 2}
-html.ph #ing .tr>:nth-child(6){grid-column:3;grid-row:1 / span 2}
+html.ph #ing .tr>:nth-child(2){grid-column:2;grid-row:2;justify-self:end}
+html.ph #ing .tr>:nth-child(6){grid-column:2;grid-row:1}
 html.ph #ing .tr>:nth-child(4){grid-column:1;grid-row:2;padding-left:46px;font-size:12.5px;color:var(--lm)}
 html.ph #ing .tr>:nth-child(3),html.ph #ing .tr>:nth-child(5){display:none}
 html.ph .stk .tr{grid-template-columns:minmax(0,1fr) auto auto!important;row-gap:8px;padding:10px 12px;min-height:0}
@@ -955,7 +955,7 @@ html.ph .tr:has([data-pp]){grid-template-columns:1fr 1fr!important;row-gap:6px;p
 html.ph .tr:has([data-pp])>b{grid-column:1 / -1}
 html.ph .tr:has([data-pp]) .fld{min-width:0;gap:6px}
 html.ph .tr:has([data-pp]) .fld .inp{flex:1 1 0;min-width:0;width:auto}
-html.ph #ct .tr>:nth-child(2){white-space:nowrap}
+html.ph #ct .tr>:nth-child(3){white-space:nowrap}
 html.ph .sr{flex-wrap:wrap;row-gap:8px}
 html.ph .sr>.segl{flex:1 1 100%}
 html.ph .sr>.segl button{flex:1}
@@ -975,3 +975,21 @@ html.ph .door{grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px}
 html.ph .door .qr{width:110px;height:110px}
 html.ph .door>div{min-width:0}
 html.ph .door .acts .b{white-space:normal;height:auto;min-height:34px;padding:6px 10px;text-align:left;justify-content:flex-start}
+.lkin .lksw{position:absolute;left:4px;top:4px;bottom:4px;width:34px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#ff6a1a;background:#fff3ec;z-index:1;transition:background .15s,transform .1s}
+.lkin .lksw:active{transform:scale(.94)}
+.lkin .lksw .pic{position:static;transform:none;width:16px;height:16px;color:inherit}
+.lkin .lksw small{font:700 10px var(--body);line-height:1}
+.lkin label.f .lksw{color:#e0457b;background:#ffeef5}
+.lkin .inp{padding-left:42px}
+.lkin label.f .inp{border-color:#f5c2d6}
+.lkin label.act .inp{box-shadow:0 0 0 2px #111}
+.lkin label.f.act .inp{box-shadow:0 0 0 2px #e0457b}
+.lkin label.m.act .inp{box-shadow:0 0 0 2px #ff6a1a}
+.lkhint{font-size:12px;color:var(--lm);margin-top:8px;line-height:1.35}
+.lkhint[hidden]{display:none}
+:root[data-theme=dark] .lkin .lksw{background:#2a1c14}
+:root[data-theme=dark] .lkin label.f .lksw{background:#2c1620}
+:root[data-theme=dark] .lkin label.f .inp{border-color:#5a2a3c}
+.cno{font:600 13px var(--body);color:var(--lm);font-variant-numeric:tabular-nums}
+.kv .cno{color:inherit;font-size:14px}
+html.ph #ct .tr>[data-n]::before{content:attr(data-n) " · ";font-weight:700}

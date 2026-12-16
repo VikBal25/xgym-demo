@@ -240,7 +240,7 @@ function globalSearch() {
   let timer, items = [], sel = 0;
   const draw = () => {
     box.hidden = !items.length;
-    box.innerHTML = items.map((c, i) => `<a href="#/client/${c.id}" class="${i === sel ? 'on' : ''}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}${c.card_no ? ' · #' + esc(c.card_no) : ''}</small></span>${statusPill(c)}</a>`).join('');
+    box.innerHTML = items.map((c, i) => `<a href="#/client/${c.id}" class="${i === sel ? 'on' : ''}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone)}${c.card_no ? ' · #' + esc(c.card_no) : ''}</small></span>${statusPill(c)}</a>`).join('');
   };
   inp.oninput = () => {
     clearTimeout(timer);
@@ -376,7 +376,7 @@ async function pageVisits(main, alive) {
     $('#ic').textContent = d.in_gym.length;
     $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.lk.col}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
       <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">
-        <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.source === 'admin' ? `<small>${t.vis.manual}</small>` : ''}</span></a>
+        <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.client_id || v.source === 'admin' ? `<small>${[v.client_id ? '№ ' + v.client_id : '', v.source === 'admin' ? t.vis.manual : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></a>
         <span><button class="kch ${v.keys.length ? (keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
         <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
         <span>${v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
@@ -441,28 +441,43 @@ async function pageVisits(main, alive) {
 }
 
 function lockerDialog(id, cur, gender, done) {
-  let side = cur.length ? keySide(cur[0]) : gender === 'f' ? 'F' : 'M';
+  const def = gender === 'f' ? 'F' : 'M';
+  let sides = cur.map(keySide);
   let nums = cur.map(k => String(k).slice(1));
-  let cnt = Math.max(1, nums.length);
+  let cnt = Math.max(1, nums.length), act = 0;
   const dlg = modal(`<div class="mh"><div><h2>${t.lk.set}</h2><small>${t.lk.setS}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb lkd"><div class="lks2" id="lkside">${['M', 'F'].map(sd => `<button type="button" data-sd="${sd}" class="${sd === 'F' ? 'f' : 'm'}">${PERSON[sd]}<span><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>1 – ${S.lkMax?.[sd.toLowerCase()] || (sd === 'F' ? 16 : 32)}</small></span></button>`).join('')}</div>
     <div class="lkcnt"><span>${t.lk.count}</span><div class="segl" id="lkc">${[1, 2, 3].map(n => `<button type="button" data-c="${n}">${n}</button>`).join('')}</div></div>
-    <div class="lkin" id="lkin"></div><div class="lkerr" id="lke"></div>
+    <div class="lkin" id="lkin"></div><div class="lkhint" id="lkh">${t.lk.mix}</div><div class="lkerr" id="lke"></div>
     <div class="lkbt">${cur.length ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm' });
+  const sideOf = (i) => sides[i] || sides[i - 1] || sides[0] || def;
+  const mark = () => {
+    $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === sideOf(act)));
+    $$('#lkin label', dlg).forEach((l, i) => l.classList.toggle('act', cnt > 1 && i === act));
+    $('#lkh', dlg).hidden = cnt < 2;
+  };
   const draw = () => {
-    $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === side));
     $$('#lkc button', dlg).forEach(b => b.classList.toggle('on', +b.dataset.c === cnt));
     nums = nums.slice(0, cnt);
-    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<label class="${side === 'F' ? 'f' : 'm'}">${PERSON[side]}<input class="inp" type="number" min="1" inputmode="numeric" data-i="${i}" value="${esc(nums[i] || '')}" placeholder="№"></label>`).join('');
-    $$('#lkin input', dlg).forEach(inp => { inp.oninput = () => { nums[+inp.dataset.i] = inp.value.replace(/\D/g, '').slice(0, 3); $('#lke', dlg).textContent = ''; }; inp.onkeydown = (e) => { if (e.key === 'Enter') save(); }; });
+    for (let i = 0; i < cnt; i++) sides[i] = sideOf(i);
+    sides = sides.slice(0, cnt);
+    if (act >= cnt) act = cnt - 1;
+    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<label class="${sides[i] === 'F' ? 'f' : 'm'}"><button type="button" class="lksw" data-i="${i}" title="${esc(sides[i] === 'F' ? t.lk.women : t.lk.men)}">${PERSON[sides[i]]}<small>${sides[i] === 'F' ? t.lk.fL : t.lk.mL}</small></button><input class="inp" type="number" min="1" inputmode="numeric" data-i="${i}" value="${esc(nums[i] || '')}" placeholder="№"></label>`).join('');
+    $$('#lkin input', dlg).forEach(inp => {
+      inp.oninput = () => { nums[+inp.dataset.i] = inp.value.replace(/\D/g, '').slice(0, 3); $('#lke', dlg).textContent = ''; };
+      inp.onfocus = () => { act = +inp.dataset.i; mark(); };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+    });
+    $$('#lkin .lksw', dlg).forEach(b => b.onclick = () => { const i = +b.dataset.i; act = i; sides[i] = sides[i] === 'F' ? 'M' : 'F'; $('#lke', dlg).textContent = ''; draw(); $$('#lkin input', dlg)[i]?.focus(); });
+    mark();
   };
   const save = async (clear) => {
-    const keys = clear ? [] : nums.slice(0, cnt).filter(Boolean).map(n => side + (+n));
+    const keys = clear ? [] : nums.slice(0, cnt).map((n, i) => n ? sides[i] + (+n) : '').filter(Boolean);
     try { await api(`/api/admin/visits/${id}/locker`, { method: 'POST', body: { keys } }); dlg.close(); done(); }
     catch (e) { $('#lke', dlg).textContent = keyErr(e); }
   };
-  $$('#lkside button', dlg).forEach(b => b.onclick = () => { side = b.dataset.sd; draw(); });
-  $$('#lkc button', dlg).forEach(b => b.onclick = () => { cnt = +b.dataset.c; draw(); $$('#lkin input', dlg)[cnt - 1]?.focus(); });
+  $$('#lkside button', dlg).forEach(b => b.onclick = () => { sides[act] = b.dataset.sd; if (cnt === 1) sides = [b.dataset.sd]; $('#lke', dlg).textContent = ''; draw(); $$('#lkin input', dlg)[act]?.focus(); });
+  $$('#lkc button', dlg).forEach(b => b.onclick = () => { const was = cnt; cnt = +b.dataset.c; draw(); if (cnt > was) { act = cnt - 1; mark(); } $$('#lkin input', dlg)[act]?.focus(); });
   draw();
   setTimeout(() => $('#lkin input', dlg)?.focus(), 50);
   $('#lkok', dlg).onclick = () => save();
@@ -592,14 +607,14 @@ async function pageClients(main, alive) {
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const act = can('clients') || can('clients_delete');
-  const cols = `grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px${act ? ' 84px' : ''}`;
+  const cols = `grid-template-columns:52px minmax(0,1.6fr) 150px 140px 110px 170px 130px${act ? ' 84px' : ''}`;
   const load = async () => {
     const r = await api(`/api/admin/clients?filter=${filter}&q=${encodeURIComponent(q)}&limit=300`);
     if (!alive()) return;
     $$('#fl button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span>${act ? '<span></span>' : ''}</div>` +
-      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
-        <span class="mono">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">—</div>`);
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.no}</span><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span>${act ? '<span></span>' : ''}</div>` +
+      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${c.id}</span><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
+        <span class="mono" data-n="№ ${c.id}">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">—</div>`);
     const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
     $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
     $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], load); });
@@ -870,7 +885,7 @@ async function pageClient(id, main = $('#main')) {
     <div class="g21">
       <div class="cardw"><div class="prof"><div class="ph" style="${c.has_photo ? `background-image:url(/api/admin/clients/${c.id}/photo?v=${S.photoVer});color:transparent` : ''}">${esc(initials(c.name))}</div>
         <h2>${esc(c.name)}</h2>${statusPill(c)}${c.in_gym ? `<span class="pill ok">● ${t.cc.inGym(hm(c.in_gym.since))}</span>` : ''}</div>
-        <dl class="kv"><dt>${t.cc.phone}</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>
+        <dl class="kv"><dt>${t.cc.no}</dt><dd><b class="cno">№ ${c.id}</b></dd><dt>${t.cc.phone}</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>
           <dt>${t.cc.bday}</dt><dd>${c.birthday ? dmy(c.birthday) : '—'}</dd>
           ${c.address ? `<dt>${t.cc.addr}</dt><dd>${esc(c.address)}</dd>` : ''}
           <dt>${t.cc.since}</dt><dd>${dmy(c.created_at.slice(0, 10))}</dd>

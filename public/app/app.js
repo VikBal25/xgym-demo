@@ -17,7 +17,7 @@ const L = {
     inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
-    keyT: 'Ključevi ormarića', keyS: 'Izaberite svlačionicu i koliko ključeva ste uzeli, pa upišite brojeve sa privezaka.', keyM: 'Muška', keyF: 'Ženska', keyCnt: 'Koliko ključeva', mL: 'M', fL: 'Ž', keyDup: 'Isti broj je upisan dva puta.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić ${n} je zauzet — uzmite drugi ključ.`, keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (l) => l.length > 1 ? `Ključevi ${l.join(', ')}` : `Ključ ${l[0]}`,
+    keyT: 'Ključevi ormarića', keyS: 'Koliko ključeva ste uzeli i brojevi sa privezaka. Za svaki privezak možete izabrati svlačionicu.', keyM: 'Muška', keyF: 'Ženska', keyCnt: 'Koliko ključeva', mL: 'M', fL: 'Ž', keyDup: 'Isti broj je upisan dva puta.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić ${n} je zauzet — uzmite drugi ključ.`, keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (l) => l.length > 1 ? `Ključevi ${l.join(', ')}` : `Ključ ${l[0]}`,
     byeDay: 'Prijatan dan!', byeEve: 'Prijatno veče!', byeNight: 'Laku noć!', byeKey: (k) => k > 1 ? 'Vratite ključeve na mesto' : 'Vratite ključ na mesto', byeKeyS: (l) => l.length > 1 ? `Okačite ključeve ${l.join(', ')} na tablu kod recepcije` : `Okačite ključ ${l[0]} na tablu kod recepcije`, byeTime: 'Trening danas', byeMonth: 'Dolazaka ovog meseca',
     byeMot: ['Odličan posao. Vidimo se sledeći put!', 'Svaki trening se računa.', 'Telo pamti svaki dolazak.', 'Danas jači nego juče.', 'Odmorite se — mišići rastu u odmoru.'],
     actT: 'Dobrodošli u X‑GYM!', actS: 'Kartica je sačuvana u telefonu. Sledeći put samo skenirajte kod na ulazu.', codeUsed: 'Ovaj kod je već iskorišćen. Zamolite administratora za novi.', codeExp: 'Kod je istekao. Zamolite administratora za novi.', codeBad: 'Kod nije ispravan.',
@@ -45,7 +45,7 @@ const L = {
     inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
-    keyT: 'Ключи от шкафчика', keyS: 'Выберите раздевалку и сколько ключей взяли, затем введите номера с бирок.', keyM: 'Мужская', keyF: 'Женская', keyCnt: 'Сколько ключей', mL: 'М', fL: 'Ж', keyDup: 'Один и тот же номер введён дважды.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик ${n} занят — возьмите другой ключ.`, keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (l) => l.length > 1 ? `Ключи ${l.join(', ')}` : `Ключ ${l[0]}`,
+    keyT: 'Ключи от шкафчика', keyS: 'Сколько ключей взяли и номера с бирок. Для каждой бирки можно выбрать свою раздевалку.', keyM: 'Мужская', keyF: 'Женская', keyCnt: 'Сколько ключей', mL: 'М', fL: 'Ж', keyDup: 'Один и тот же номер введён дважды.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик ${n} занят — возьмите другой ключ.`, keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (l) => l.length > 1 ? `Ключи ${l.join(', ')}` : `Ключ ${l[0]}`,
     byeDay: 'Хорошего дня!', byeEve: 'Хорошего вечера!', byeNight: 'Спокойной ночи!', byeKey: (k) => k > 1 ? 'Верните ключи на место' : 'Верните ключ на место', byeKeyS: (l) => l.length > 1 ? `Повесьте ключи ${l.join(', ')} на доску у ресепшена` : `Повесьте ключ ${l[0]} на доску у ресепшена`, byeTime: 'Тренировка сегодня', byeMonth: 'Посещений в этом месяце',
     byeMot: ['Отличная работа. До встречи!', 'Каждая тренировка на счету.', 'Тело помнит каждый приход.', 'Сегодня сильнее, чем вчера.', 'Отдыхайте — мышцы растут во время отдыха.'],
     actT: 'Добро пожаловать в X‑GYM!', actS: 'Карта сохранена в телефоне. В следующий раз просто сканируйте код у входа.', codeUsed: 'Этот код уже использован. Попросите администратора выдать новый.', codeExp: 'Код истёк. Попросите администратора выдать новый.', codeBad: 'Код не подходит.',
@@ -73,7 +73,7 @@ const L = {
     inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
-    keyT: 'Locker keys', keyS: 'Choose the locker room and how many keys you took, then enter the tag numbers.', keyM: 'Men', keyF: 'Women', keyCnt: 'How many keys', mL: 'M', fL: 'W', keyDup: 'The same number is entered twice.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker ${n} is taken — please take another key.`, keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (l) => l.length > 1 ? `Keys ${l.join(', ')}` : `Key ${l[0]}`,
+    keyT: 'Locker keys', keyS: 'How many keys you took and the tag numbers. Each tag can have its own locker room.', keyM: 'Men', keyF: 'Women', keyCnt: 'How many keys', mL: 'M', fL: 'W', keyDup: 'The same number is entered twice.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker ${n} is taken — please take another key.`, keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (l) => l.length > 1 ? `Keys ${l.join(', ')}` : `Key ${l[0]}`,
     byeDay: 'Have a great day!', byeEve: 'Have a great evening!', byeNight: 'Good night!', byeKey: (k) => k > 1 ? 'Return your keys' : 'Return your key', byeKeyS: (l) => l.length > 1 ? `Hang keys ${l.join(', ')} back on the board at reception` : `Hang key ${l[0]} back on the board at reception`, byeTime: 'Workout today', byeMonth: 'Visits this month',
     byeMot: ['Great work. See you next time!', 'Every workout counts.', 'Your body remembers every visit.', 'Stronger today than yesterday.', 'Rest up — muscles grow while you rest.'],
     actT: 'Welcome to X‑GYM!', actS: 'Your card is saved on this phone. Next time just scan the code at the entrance.', codeUsed: 'This code was already used. Ask reception for a new one.', codeExp: 'The code has expired. Ask reception for a new one.', codeBad: 'Invalid code.',
@@ -490,7 +490,8 @@ function lockerPick(r) {
   el.className = 'lkp';
   const max = r.max && typeof r.max === 'object' ? r.max : { m: +r.max || 32, f: 16 };
   const taken = new Set(r.taken || []);
-  let side = r.gender === 'f' ? 'F' : 'M', cnt = 1, act = 0, vals = [''], srv = null;
+  const def = r.gender === 'f' ? 'F' : 'M';
+  let sides = [def], cnt = 1, act = 0, vals = [''], srv = null;
   el.innerHTML = `<div class="lkh"><h1>${t.keyT}</h1><p>${t.keyS}</p></div>
     <div class="lksd">${['M', 'F'].map(sd => `<button data-sd="${sd}" class="${sd === 'F' ? 'f' : 'm'}">${PERSON[sd]}<span><b>${sd === 'F' ? t.keyF : t.keyM}</b><small>1 – ${max[sd.toLowerCase()]}</small></span></button>`).join('')}</div>
     <div class="lkn"><span>${t.keyCnt}</span><div>${[1, 2, 3].map(n => `<button data-c="${n}">${n}</button>`).join('')}</div></div>
@@ -500,35 +501,35 @@ function lockerPick(r) {
     <button class="bigbtn lime" id="lkgo" disabled>${t.keyGo}</button>
     <button class="lknone" id="lkno">${t.keyNone}</button>`;
   document.body.appendChild(el);
-  const lim = () => max[side.toLowerCase()];
+  const lim = (i = act) => max[sides[i].toLowerCase()];
   const issue = (i) => {
     const v = vals[i]; if (!v) return null;
-    const n = +v;
-    if (n < 1 || n > lim()) return 'bad';
-    if (taken.has(side + n)) return 'busy';
-    if (vals.some((x, j) => j < i && x && +x === n)) return 'dup';
-    if (srv && srv.key === side + n) return 'busy';
+    const n = +v, sd = sides[i];
+    if (n < 1 || n > lim(i)) return 'bad';
+    if (taken.has(sd + n)) return 'busy';
+    if (vals.some((x, j) => j < i && x && +x === n && sides[j] === sd)) return 'dup';
+    if (srv && srv.key === sd + n) return 'busy';
     return null;
   };
   const draw = () => {
-    $$('.lksd button', el).forEach(b => b.classList.toggle('on', b.dataset.sd === side));
+    $$('.lksd button', el).forEach(b => b.classList.toggle('on', b.dataset.sd === sides[act]));
     $$('.lkn button', el).forEach(b => b.classList.toggle('on', +b.dataset.c === cnt));
-    el.classList.toggle('fem', side === 'F');
     const box = $('#ktgs', el);
     box.style.setProperty('--n', cnt);
-    box.innerHTML = vals.map((v, i) => `<button class="ktg ${cnt > 1 && i === act ? 'act' : ''} ${cnt > 1 && i !== act ? 'dim' : ''} ${issue(i) ? 'bad' : ''}" data-i="${i}"><img src="/shared/img/key-tag.jpg" alt=""><b>${v || '—'}</b></button>`).join('');
+    box.innerHTML = vals.map((v, i) => `<button class="ktg ${sides[i] === 'F' ? 'f' : ''} ${cnt > 1 && i === act ? 'act' : ''} ${cnt > 1 && i !== act ? 'dim' : ''} ${issue(i) ? 'bad' : ''}" data-i="${i}"><img src="/shared/img/key-tag.jpg" alt=""><b>${v || '—'}</b>${cnt > 1 ? `<i class="ksd">${sides[i] === 'F' ? t.fL : t.mL}</i>` : ''}</button>`).join('');
     $$('#ktgs .ktg', el).forEach(b => b.onclick = () => { act = +b.dataset.i; draw(); });
     const k = vals.map((_, i) => [i, issue(i)]).find(x => x[1]);
     const m = $('.msg', el);
-    m.textContent = !k ? '' : k[1] === 'bad' ? t.keyBad(lim()) : k[1] === 'dup' ? t.keyDup : t.keyTaken(keyLbl(side + (+vals[k[0]])));
+    m.textContent = !k ? '' : k[1] === 'bad' ? t.keyBad(lim(k[0])) : k[1] === 'dup' ? t.keyDup : t.keyTaken(keyLbl(sides[k[0]] + (+vals[k[0]])));
     m.classList.toggle('on', !!k);
     el.classList.toggle('err', !!k);
     $('#lkgo', el).disabled = !!k || vals.some(v => !v);
   };
-  $$('.lksd button', el).forEach(b => b.onclick = () => { side = b.dataset.sd; srv = null; draw(); });
+  $$('.lksd button', el).forEach(b => b.onclick = () => { if (cnt === 1) sides = [b.dataset.sd]; else sides[act] = b.dataset.sd; srv = null; draw(); });
   $$('.lkn button', el).forEach(b => b.onclick = () => {
     cnt = +b.dataset.c;
     vals = Array.from({ length: cnt }, (_, i) => vals[i] || '');
+    sides = Array.from({ length: cnt }, (_, i) => sides[i] || sides[i - 1] || def);
     const e = vals.findIndex(v => !v); act = e >= 0 ? e : Math.min(act, cnt - 1);
     srv = null; draw();
   });
@@ -543,7 +544,7 @@ function lockerPick(r) {
     draw();
   });
   el.addEventListener('kerr', (ev) => { srv = ev.detail; if (ev.detail.key) taken.add(ev.detail.key); $('#lkgo', el).disabled = false; draw(); });
-  $('#lkgo', el).onclick = () => { $('#lkgo', el).disabled = true; doorScan(null, { lt: r.lt, keys: vals.map(v => side + (+v)) }); };
+  $('#lkgo', el).onclick = () => { $('#lkgo', el).disabled = true; doorScan(null, { lt: r.lt, keys: vals.map((v, i) => sides[i] + (+v)) }); };
   $('#lkno', el).onclick = () => doorScan(null, { lt: r.lt, keys: [] });
   draw();
 }

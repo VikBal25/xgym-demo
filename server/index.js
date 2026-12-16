@@ -891,20 +891,20 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
   switch (params.what) {
     case 'clients':
       name = 'clanovi';
-      rows = [['ID', 'Ime', 'Prezime', 'Telefon', 'Datum rođenja', 'Adresa', 'Članarina', 'Od', 'Do', 'Status', 'Registrovan', 'Stara kartica'],
+      rows = [['Br. člana', 'Ime', 'Prezime', 'Telefon', 'Datum rođenja', 'Adresa', 'Članarina', 'Od', 'Do', 'Status', 'Registrovan', 'Stara kartica'],
         ...qa('SELECT c.*, p.name_sr FROM clients c LEFT JOIN plans p ON p.id = c.plan_id ORDER BY c.id').map(c => [c.id, c.first_name, c.last_name, c.phone, c.birthday, c.address, c.name_sr, c.start_date, c.end_date, membership(c).status, c.created_at.slice(0, 10), c.card_no])];
       break;
     case 'payments':
       name = 'uplate';
-      rows = [['Datum', 'Član', 'Telefon', 'Paket', 'Iznos (din)', 'Od', 'Do', 'Administrator'],
+      rows = [['Datum', 'Br. člana', 'Član', 'Telefon', 'Paket', 'Iznos (din)', 'Od', 'Do', 'Administrator'],
         ...qa("SELECT p.*, c.first_name, c.last_name, c.phone, pl.name_sr, a.name admin_name FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE substr(p.created_at, 1, 10) BETWEEN ? AND ? ORDER BY p.created_at", from, to)
-          .map(p => [p.created_at, p.client_id ? clientName(p) : (p.note || 'Gost'), p.phone, p.name_sr, p.amount, p.start_date, p.end_date, p.admin_name])];
+          .map(p => [p.created_at, p.client_id || '', p.client_id ? clientName(p) : (p.note || 'Gost'), p.phone, p.name_sr, p.amount, p.start_date, p.end_date, p.admin_name])];
       break;
     case 'visits':
       name = 'dolasci';
-      rows = [['Član', 'Ulaz', 'Izlaz', 'Minuta', 'Izvor', 'Ključevi', 'Automatski zatvoreno'],
+      rows = [['Br. člana', 'Član', 'Ulaz', 'Izlaz', 'Minuta', 'Izvor', 'Ključevi', 'Automatski zatvoreno'],
         ...qa("SELECT v.*, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND substr(v.checkin_at, 1, 10) BETWEEN ? AND ? ORDER BY v.checkin_at", from, to)
-          .map(v => [v.client_id ? clientName(v) : v.guest_name, v.checkin_at, v.checkout_at, v.checkout_at ? minutesBetween(v.checkin_at, v.checkout_at) : '', v.source === 'door' ? 'QR' : 'administrator', keysOf(v).map(k => (k[0] === 'F' ? 'Ž' : 'M') + k.slice(1)).join(', '), v.auto_closed ? 'da' : ''])];
+          .map(v => [v.client_id || '', v.client_id ? clientName(v) : v.guest_name, v.checkin_at, v.checkout_at, v.checkout_at ? minutesBetween(v.checkin_at, v.checkout_at) : '', v.source === 'door' ? 'QR' : 'administrator', keysOf(v).map(k => (k[0] === 'F' ? 'Ž' : 'M') + k.slice(1)).join(', '), v.auto_closed ? 'da' : ''])];
       break;
     case 'bar':
       name = 'mini-bar';

@@ -347,3 +347,7 @@ button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
 .bye .ktgs.sw[style*="--n:3"] .ktg.sw{--h:min(22vh,165px)}
 .ktg.sw.f img{filter:hue-rotate(-38deg) saturate(1.15)}
 @media (max-height:600px){.lkp .lknone{display:none}}
+.lkp .ktgs .ktg.f img{filter:hue-rotate(-38deg) saturate(1.15)}
+.lkp .ktgs .ktg.f.bad img{filter:hue-rotate(-28deg) saturate(1.5) brightness(.95)}
+.ktg .ksd{position:absolute;left:50%;top:6%;transform:translateX(-50%);font:700 11px/1 var(--body);font-style:normal;color:#fff;background:#ff6a1a;border-radius:999px;padding:4px 8px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.ktg.f .ksd{background:#e0457b}
