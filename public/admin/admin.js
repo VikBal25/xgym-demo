@@ -1,4 +1,4 @@
-import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO } from '/shared/ui.js';
+import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO, PERSON } from '/shared/ui.js';
 import { VERSION } from '/shared/version.js';
 import { T } from './i18n.js';
 import { PRESETS, ICONS } from '/shared/special.js';
@@ -26,6 +26,10 @@ const dur = (m) => m == null ? '—' : (m >= 60 ? `${Math.floor(m / 60)} ${t.vis
 const errMsg = (e) => e.status === 403 ? t.err.forbidden : e.status ? (typeof t.err[e.code] === 'string' ? t.err[e.code] : `${t.err.generic}: ${e.code}`) : t.err.net;
 const later = (fn, ms) => { const id = setTimeout(fn, ms); S.timers.push(id); return id; };
 const every = (fn, ms) => { const id = setInterval(fn, ms); S.timers.push(id); return id; };
+const keySide = (k) => String(k)[0] === 'F' ? 'F' : 'M';
+const keyTxt = (k) => (keySide(k) === 'F' ? t.lk.fL : t.lk.mL) + String(k).slice(1);
+const keyChip = (k) => `<span class="kc ${keySide(k) === 'F' ? 'f' : 'm'}">${PERSON[keySide(k)]}${esc(String(k).slice(1))}</span>`;
+const keyErr = (e) => e.data?.key && ['locker_taken', 'locker_invalid', 'locker_dup'].includes(e.code) ? t.lk.errK[e.code](keyTxt(e.data.key)) : errMsg(e);
 function localToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()); }
 let HRS = null;
 async function loadHours() { try { HRS = await api('/api/public/info'); } catch {} drawGh(); }
@@ -77,7 +81,7 @@ function drawNotif() {
   const d = S.nt, m = $('#ntm'); if (!d || !m) return;
   let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
   const low = d.low.map(p => `<a class="ni lw" href="#/bar"><span class="nic">${ic('box')}</span><span><b>${esc(p.name)}</b><small>${p.stock <= 0 ? t.nt.out : t.nt.left(p.stock, p.min_stock)}</small></span></a>`).join('');
-  const ky = d.keys.map(k => `<a class="ni ky" href="#/visits"><span class="nic">${ic('key')}</span><span><b>${t.nt.key(k.locker)}</b><small>${esc(k.name)} · ${dmy(k.day)}</small></span></a>`).join('');
+  const ky = d.keys.map(k => `<a class="ni ky" href="#/visits"><span class="nic">${ic('key')}</span><span><b>${t.nt.key(k.keys.map(keyTxt).join(', '))}</b><small>${esc(k.name)} · ${dmy(k.day)}</small></span></a>`).join('');
   const sh = (d.shifts || []).map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small></span><em>${din(s.total)}</em></div>`).join('');
   m.innerHTML = `<div class="nh">${t.nt.title}</div>
     ${S.nt.keys ? `<div class="ns">${t.nt.keys}${d.keys.length ? `<span>${d.keys.length}</span>` : ''}</div>${ky || `<div class="ne">${t.nt.keysOk}</div>`}` : ''}
@@ -348,10 +352,10 @@ async function pageVisits(main, alive) {
     if (!alive()) return;
     $('#vc').textContent = `${t.hk.visits}: ${d.visits_today}`;
     $('#ic').textContent = d.in_gym.length;
-    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 64px 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.lk.col}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
-      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 64px 56px 76px 100px 96px">
+    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px"><span>${t.cl.name}</span><span>${t.lk.col}</span><span>${t.vis.in}</span><span>${t.vis.time}</span><span>${t.cl.plan}</span><span></span></div>` + d.in_gym.map(v => `
+      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">
         <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.source === 'admin' ? `<small>${t.vis.manual}</small>` : ''}</span></a>
-        <span><button class="kch ${v.locker ? '' : 'no'}" data-lk="${v.id}" data-n="${v.locker || ''}" title="${esc(t.lk.set)}">${v.locker ? '№' + v.locker : '+'}</button></span>
+        <span><button class="kch ${v.keys.length ? (keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
         <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
         <span>${v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
         <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
@@ -365,13 +369,19 @@ async function pageVisits(main, alive) {
     }).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
     fresh = new Set();
     $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
-    $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, b.dataset.n, load));
+    $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, JSON.parse(b.dataset.k || '[]'), b.dataset.g, load));
     const lk = await api('/api/admin/lockers').catch(() => null);
     if (!lk || !alive()) return;
-    const busy = Object.fromEntries(lk.used.map(u => [u.locker, u]));
-    $('#lks').textContent = t.lk.sum(lk.used.length, lk.max);
-    $('#lkg').innerHTML = Array.from({ length: lk.max }, (_, i) => i + 1).map(n => busy[n] ? `<span class="lb on" data-tt="${esc(busy[n].name + ' · ' + hm(busy[n].since))}">${n}</span>` : `<span class="lb">${n}</span>`).join('');
-    $('#lkm').innerHTML = lk.missing.length ? `<div class="lkw"><b>${ic('bell', 'ic tiny')} ${t.lk.miss}</b>${lk.missing.map(m => `<div class="lkr"><span class="lt">№${m.locker}</span><span><b>${esc(m.name)}</b><small>${dmy(m.day)} · ${hm(m.since)}${m.phone ? ' · ' + esc(m.phone) : ''}</small></span><button class="b w sm" data-kb="${m.id}">${ic('check')}${t.lk.back}</button></div>`).join('')}</div>` : '';
+    S.lkMax = lk.max;
+    const busy = Object.fromEntries(lk.used.map(u => [u.key, u]));
+    $('#lks').textContent = t.lk.sum(lk.used.length, lk.max.m + lk.max.f);
+    $('#lkg').innerHTML = ['M', 'F'].map(sd => {
+      const max = lk.max[sd.toLowerCase()], n = lk.used.filter(u => keySide(u.key) === sd).length;
+      return `<div class="lkz ${sd === 'F' ? 'f' : 'm'}"><div class="lkzh"><span class="lkav">${PERSON[sd]}</span><span class="lkzt"><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>${t.lk.sum(n, max)}</small></span><span class="lkfree"><b>${max - n}</b><small>${t.lk.free}</small></span></div>
+        <i class="lkbar"><i style="width:${Math.round(n / max * 100)}%"></i></i>
+        <div class="lkcells">${Array.from({ length: max }, (_, i) => i + 1).map(i => { const u = busy[sd + i]; return u ? `<span class="lb on" data-tt="${esc(u.name + ' · ' + hm(u.since))}">${i}</span>` : `<span class="lb">${i}</span>`; }).join('')}</div></div>`;
+    }).join('');
+    $('#lkm').innerHTML = lk.missing.length ? `<div class="lkw"><b>${ic('bell', 'ic tiny')} ${t.lk.miss}</b>${lk.missing.map(m => `<div class="lkr"><span class="lt">${m.keys.map(keyChip).join('')}</span><span><b>${esc(m.name)}</b><small>${dmy(m.day)} · ${hm(m.since)}${m.phone ? ' · ' + esc(m.phone) : ''}</small></span><button class="b w sm" data-kb="${m.id}">${ic('check')}${t.lk.back}</button></div>`).join('')}</div>` : '';
     $$('[data-kb]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.kb}/locker`, { method: 'POST', body: { key_ok: 1 } }).catch(e => toast(errMsg(e), 'bad')); toast(t.lk.backDone, 'ok'); load(); loadNotif(); });
   };
   await load();
@@ -408,18 +418,47 @@ async function pageVisits(main, alive) {
   });
 }
 
-function lockerDialog(id, cur, done) {
+function lockerDialog(id, cur, gender, done) {
+  let side = cur.length ? keySide(cur[0]) : gender === 'f' ? 'F' : 'M';
+  let nums = cur.map(k => String(k).slice(1));
+  let cnt = Math.max(1, nums.length);
   const dlg = modal(`<div class="mh"><div><h2>${t.lk.set}</h2><small>${t.lk.setS}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb" style="display:flex;flex-direction:column;gap:14px"><input class="inp" id="lkn" type="number" min="1" inputmode="numeric" value="${esc(cur)}" style="font:700 28px var(--head);height:58px;text-align:center">
-    <div style="display:flex;gap:10px;justify-content:flex-end">${cur ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm' });
-  const save = async (n) => {
-    try { await api(`/api/admin/visits/${id}/locker`, { method: 'POST', body: { locker: n } }); dlg.close(); done(); }
-    catch (e) { toast(errMsg(e), 'bad'); }
+    <div class="mb lkd"><div class="lks2" id="lkside">${['M', 'F'].map(sd => `<button type="button" data-sd="${sd}" class="${sd === 'F' ? 'f' : 'm'}">${PERSON[sd]}<span><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>1 – ${S.lkMax?.[sd.toLowerCase()] || (sd === 'F' ? 16 : 32)}</small></span></button>`).join('')}</div>
+    <div class="lkcnt"><span>${t.lk.count}</span><div class="segl" id="lkc">${[1, 2, 3].map(n => `<button type="button" data-c="${n}">${n}</button>`).join('')}</div></div>
+    <div class="lkin" id="lkin"></div><div class="lkerr" id="lke"></div>
+    <div class="lkbt">${cur.length ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm' });
+  const draw = () => {
+    $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === side));
+    $$('#lkc button', dlg).forEach(b => b.classList.toggle('on', +b.dataset.c === cnt));
+    nums = nums.slice(0, cnt);
+    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<label class="${side === 'F' ? 'f' : 'm'}">${PERSON[side]}<input class="inp" type="number" min="1" inputmode="numeric" data-i="${i}" value="${esc(nums[i] || '')}" placeholder="№"></label>`).join('');
+    $$('#lkin input', dlg).forEach(inp => { inp.oninput = () => { nums[+inp.dataset.i] = inp.value.replace(/\D/g, '').slice(0, 3); $('#lke', dlg).textContent = ''; }; inp.onkeydown = (e) => { if (e.key === 'Enter') save(); }; });
   };
-  setTimeout(() => $('#lkn')?.focus(), 50);
-  $('#lkok').onclick = () => save(+$('#lkn').value || null);
-  $('#lkn').onkeydown = (e) => { if (e.key === 'Enter') save(+$('#lkn').value || null); };
-  $('#lkx') && ($('#lkx').onclick = () => save(null));
+  const save = async (clear) => {
+    const keys = clear ? [] : nums.slice(0, cnt).filter(Boolean).map(n => side + (+n));
+    try { await api(`/api/admin/visits/${id}/locker`, { method: 'POST', body: { keys } }); dlg.close(); done(); }
+    catch (e) { $('#lke', dlg).textContent = keyErr(e); }
+  };
+  $$('#lkside button', dlg).forEach(b => b.onclick = () => { side = b.dataset.sd; draw(); });
+  $$('#lkc button', dlg).forEach(b => b.onclick = () => { cnt = +b.dataset.c; draw(); $$('#lkin input', dlg)[cnt - 1]?.focus(); });
+  draw();
+  setTimeout(() => $('#lkin input', dlg)?.focus(), 50);
+  $('#lkok', dlg).onclick = () => save();
+  $('#lkx', dlg) && ($('#lkx', dlg).onclick = () => save(true));
+}
+
+function deleteClientDialog(c, after) {
+  const dlg = modal(`<div class="mh"><div><h2>${t.cl.delT}</h2><small>${esc(c.name)}${c.phone ? ' · ' + esc(c.phone) : ''}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb cdel"><div class="cdw">${ic('trash')}<span>${t.cl.delS}</span></div>
+    <ul><li>${t.cl.delA}</li><li>${t.cl.delB}</li></ul>
+    <div class="lkerr" id="cde"></div>
+    <div class="lkbt"><button class="b w" data-close>${t.reg.cancel}</button><button class="b rd" id="cdgo">${ic('trash')}${t.cl.delGo}</button></div></div>`, { cls: 'sm' });
+  $$('[data-close]', dlg).forEach(b => b.onclick = () => dlg.close());
+  $('#cdgo', dlg).onclick = async () => {
+    $('#cdgo', dlg).disabled = true;
+    try { await api(`/api/admin/clients/${c.id}`, { method: 'DELETE' }); dlg.close(); toast(t.cl.delDone(c.name), 'ok'); after(); }
+    catch (e) { $('#cde', dlg).textContent = errMsg(e); $('#cdgo', dlg).disabled = false; }
+  };
 }
 
 async function pageDoor(main, alive) {
@@ -530,14 +569,18 @@ async function pageClients(main, alive) {
     
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
-  const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px';
+  const act = can('clients') || can('clients_delete');
+  const cols = `grid-template-columns:minmax(0,1.6fr) 150px 140px 110px 170px 130px${act ? ' 84px' : ''}`;
   const load = async () => {
     const r = await api(`/api/admin/clients?filter=${filter}&q=${encodeURIComponent(q)}&limit=300`);
     if (!alive()) return;
     $$('#fl button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span></div>` +
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3></div><div class="tr th" style="${cols}"><span>${t.cl.name}</span><span>${t.cl.phone}</span><span>${t.cl.plan}</span><span>${t.cl.until}</span><span>${t.cl.status}</span><span>${t.cl.last}</span>${act ? '<span></span>' : ''}</div>` +
       (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
-        <span class="mono">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span></a>`).join('') || `<div class="empty">—</div>`);
+        <span class="mono">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">—</div>`);
+    const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
+    $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
+    $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], load); });
   };
   $$('#fl button').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
   let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = $('#cq').value.trim(); load(); }, 180); };
@@ -609,7 +652,7 @@ async function pageForm(id, main = $('#main')) {
   const st = { plan: c ? null : memPlans[0]?.id, method: 'cash', photo: null, stream: null };
   const td = localToday();
   main.innerHTML = `<div class="ph1"><h1><small>${c ? `<a href="#/client/${c.id}">${esc(c.name)}</a>` : t.reg.crumb}</small>${c ? t.reg.edit : t.reg.title}</h1>
-    <div class="acts"><a class="b w" href="${c ? '#/client/' + c.id : '#/clients'}">${t.reg.cancel}</a><button class="b o big" id="save">${ic('check')}${c ? t.reg.saveEdit : t.reg.save}</button></div></div>
+    <div class="acts">${c && can('clients_delete') ? `<button class="b r" id="cdel" type="button">${ic('trash')}${t.cl.del}</button>` : ''}<a class="b w" href="${c ? '#/client/' + c.id : '#/clients'}">${t.reg.cancel}</a><button class="b o big" id="save">${ic('check')}${c ? t.reg.saveEdit : t.reg.save}</button></div></div>
     <div class="regg ${c ? 'ed' : ''}">
       <div class="cam"><div class="ch"><h3>${t.reg.photo}</h3>${ic('cam')}</div>
         <div class="view" id="cv">${c?.has_photo ? `<img src="/api/admin/clients/${c.id}/photo?v=${S.photoVer}">` : `<div class="hint">${ic('cam')}<br>${t.reg.camHint}</div>`}</div>
@@ -684,6 +727,7 @@ async function pageForm(id, main = $('#main')) {
   const clearErr = (el) => { el.classList.remove('err'); const ch = el.closest('.chk'); if (ch) { ch.classList.remove('err'); if (ch.nextElementSibling?.classList.contains('ferr')) ch.nextElementSibling.remove(); } else el.closest('.fld')?.querySelector('.ferr')?.remove(); };
   $$('.inp, input[type=checkbox]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'input', () => clearErr(i)));
   addrSuggest(form.address, $('#adr'));
+  $('#cdel') && ($('#cdel').onclick = () => deleteClientDialog(c, () => { location.hash = '#/clients'; }));
   $('#save').onclick = async () => {
     const f = form; $$('.inp, input[type=checkbox]', f).forEach(clearErr); $('#fe').textContent = '';
     const bad = [];
@@ -765,11 +809,11 @@ async function auditWeeks(box, w = 0) {
 function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
 const AUD = {
-  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
+  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.checkout': 'Выход вручную',
     login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
-  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
+  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.checkout': 'Ručni izlaz',
     login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
-  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
+  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.checkout': 'Manual check-out',
     login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
 };
 async function pageClient(id, main = $('#main')) {
@@ -1162,8 +1206,8 @@ async function pageStats(main, alive) {
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         ${can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>
-          <div class="exp"><span>${t.stt.period}</span><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}" class="${k === 'm0' ? 'on' : ''}">${n}</button>`).join('')}</div>
-            <div class="xd"><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div>
+          <div class="exp"><span>${t.stt.period}</span><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}" class="${k === 'm' ? 'on' : ''}">${n}</button>`).join('')}</div>
+            <div class="xd" id="xdd" hidden><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div>
           <div id="xl"></div></div>` : ''}
         <div class="cardw tbl"><div class="ch"><h3>${t.stt.bdays}</h3>${ic('gift')}</div>${d.birthdays.map(b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
         <div class="cardw tbl"><div class="ch"><h3>${t.stt.expiring}</h3>${ic('clock')}</div>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
@@ -1208,20 +1252,23 @@ function exportPeriod() {
   const set = (k) => {
     const y = +td.slice(0, 4), m = +td.slice(5, 7);
     const ms = (yy, mm) => { const d = new Date(Date.UTC(yy, mm - 1, 1)); return d.toISOString().slice(0, 10); };
-    const me = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
-    const r = { m0: [ms(y, m), td], m1: [ms(y, m - 1), me(y, m - 1)], m3: [ms(y, m - 2), td], y: [addDaysLocal(td, -364), td] }[k];
+    const wd = (new Date(td + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const r = { d: [td, td], w: [addDaysLocal(td, -wd), td], m: [ms(y, m), td], m3: [ms(y, m - 2), td], y: [`${y}-01-01`, td] }[k];
+    $('#xdd').hidden = k !== 'c';
+    if (k === 'c' && !$('#xf').value) { $('#xf').value = ms(y, m); $('#xt').value = td; }
     if (r) { $('#xf').value = r[0]; $('#xt').value = r[1]; }
     $$('#xp button').forEach(b => b.classList.toggle('on', b.dataset.xp === k));
     draw();
   };
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${dmy(f)} – ${dmy(to)}`}</small></span><a class="b fx sm" href="/api/admin/export/${k}${qs}">${XLS_IC}Excel</a><button class="b fp sm" data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}PDF</button></div>`; }).join('');
+    const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><a class="b fx sm" href="/api/admin/export/${k}${qs}">${XLS_IC}Excel</a><button class="b fp sm" data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}PDF</button></div>`; }).join('');
     $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
-  ['#xf', '#xt'].forEach(id => $(id).onchange = () => { $$('#xp button').forEach(b => b.classList.toggle('on', b.dataset.xp === 'c')); draw(); });
-  set('m0');
+  ['#xf', '#xt'].forEach(id => $(id).onchange = () => { if ($('#xf').value && $('#xt').value && $('#xf').value > $('#xt').value) [$('#xf').value, $('#xt').value] = [$('#xt').value, $('#xf').value]; draw(); });
+  set('m');
 }
 
 async function pageAdmins(selId, main = $('#main')) {
