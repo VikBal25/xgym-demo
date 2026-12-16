@@ -1,13 +1,16 @@
 {
-  "name": "X-GYM Administrator",
+  "name": "X-GYM Admin",
   "short_name": "X-GYM Admin",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0b0c",
+  "orientation": "any",
+  "background_color": "#121214",
   "theme_color": "#0b0b0c",
   "icons": [
-    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

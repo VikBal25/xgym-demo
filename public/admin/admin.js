@@ -155,15 +155,17 @@ const FS_OUT = '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9
 const ZOOMS = ['auto', 80, 90, 100, 110, 125];
 const zoomPref = () => { try { const v = localStorage.xg_admin_zoom; return v && v !== 'auto' ? +v : 'auto'; } catch { return 'auto'; } };
 function autoZoom() { const w = innerWidth, h = innerHeight; return Math.max(0.72, Math.min(1.3, Math.min(w / 1440, h / 820))); }
+const isPh = () => Math.min(innerWidth, screen.width || innerWidth) <= 720;
 function applyZoom() {
-  const p = zoomPref(), z = p === 'auto' ? autoZoom() : p / 100;
+  const ph = isPh(); document.documentElement.classList.toggle('ph', ph);
+  const p = zoomPref(), z = ph ? 1 : p === 'auto' ? autoZoom() : p / 100;
   const de = document.documentElement, ew = innerWidth / z;
   de.style.setProperty('--z', z.toFixed(3));
   for (const n of [1500, 1300, 1280, 1250, 1100, 1050, 980]) de.classList.toggle('w' + n, ew <= n);
   const b = document.getElementById('azm'); if (b) b.textContent = `${Math.round(z * 100)}%`;
 }
 applyZoom();
-addEventListener('resize', () => { if (zoomPref() === 'auto') applyZoom(); });
+addEventListener('resize', () => { if (zoomPref() === 'auto' || isPh() !== document.documentElement.classList.contains('ph')) applyZoom(); });
 const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function toggleFs() {
   if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
@@ -171,6 +173,8 @@ function toggleFs() {
 }
 document.addEventListener('fullscreenchange', () => { const b = document.getElementById('afs'); if (b) b.innerHTML = fsOn() ? FS_OUT : FS_IN; applyZoom(); });
 const navOk = (perm) => !perm || perm.split('|').some(can);
+const PH_MAIN = ['', 'visits', 'clients', 'bar'];
+const MORE_IC = '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>';
 function shell() {
   root.innerHTML = `
   <header class="tb">
@@ -184,17 +188,33 @@ function shell() {
     ${can('bar_manage') || can('checkin') ? `<div class="ntw"><button class="athm" id="ntb" title="${esc(t.nt.title)}">${ic('bell')}<span class="nbg" id="nbg" hidden></span></button><div class="ntm" id="ntm" hidden></div></div>` : ''}
     <button class="athm" id="afs" title="${L('Полный экран', 'Ceo ekran', 'Full screen')}">${fsOn() ? FS_OUT : FS_IN}</button>
     <button class="athm" id="athm" title="${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}">${admTheme() === 'dark' ? SUN : MOON}</button>
-    <div class="me"><span class="av">${esc(initials(S.me.name))}</span><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
+    <button class="athm phb" id="gsb" aria-label="${esc(t.search)}">${ic('search')}</button>
+    <div class="me"><button class="av" id="mav">${esc(initials(S.me.name))}</button><span>${esc(S.me.name)}</span><button id="logout" title="${esc(t.nav.logout)}">${ic('logout')}</button></div>
+    <div class="pmn" id="pmn" hidden><div class="pmh"><span class="av">${esc(initials(S.me.name))}</span><span><b>${esc(S.me.name)}</b><small>${esc(S.me.role || t.admin)}</small></span></div>
+      <div class="pml">${['sr', 'ru'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l === 'sr' ? 'Srpski' : 'Русский'}</button>`).join('')}</div>
+      <button class="pmi" id="pmt">${admTheme() === 'dark' ? SUN : MOON}<span>${L('Светлая / тёмная тема', 'Svetla / tamna tema', 'Light / dark theme')}</span></button>
+      <button class="pmi" id="pmo">${ic('logout')}<span>${esc(t.nav.logout)}</span></button><span class="pmv">X-GYM Admin · v${VERSION.admin}</span></div>
   </header>
   <div class="body">
-    <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span class="lbl">${esc(t.nav[n[2]])}</span><span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
-      <span class="gap"></span><a href="#/settings" data-r="settings">${ic('gear')}<span class="lbl">${esc(t.nav.settings)}</span><span class="tip">${esc(t.nav.settings)}</span></a>
+    <nav class="rail">${NAV.filter(n => navOk(n[3])).map(n => `<a href="#/${n[0]}" data-r="${n[0]}" class="${PH_MAIN.includes(n[0]) ? '' : 'ps'}">${ic(n[1])}<span class="lbl">${esc(t.nav[n[2]])}</span><span class="pl">${esc(n[0] === 'visits' ? L('Посещения', 'Dolasci', 'Visits') : n[0] ? t.nav[n[2]] : L('Главная', 'Početna', 'Home'))}</span><span class="tip">${esc(t.nav[n[2]])}</span></a>`).join('')}
+      <button class="rmr" id="rmr">${MORE_IC}<span class="pl">${L('Ещё', 'Još', 'More')}</span></button>
+      <span class="gap"></span><a href="#/settings" data-r="settings" class="ps">${ic('gear')}<span class="lbl">${esc(t.nav.settings)}</span><span class="tip">${esc(t.nav.settings)}</span></a>
       <button class="rtg" id="rtg" data-tt="${esc(railLbl() ? t.nav.hideL : t.nav.showL)}">${RAIL_TOG}<span class="lbl">${esc(t.nav.hideL)}</span></button><span class="ver" title="${L('Версия программы', 'Verzija programa', 'Program version')} · ${VERSION.date}">v${VERSION.admin}</span></nav>
     <main class="main" id="main"></main>
-  </div>`;
-  $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
+  </div>
+  <div class="rms" id="rms" hidden><div class="rmsb">${NAV.filter(n => navOk(n[3]) && !PH_MAIN.includes(n[0])).concat([['settings', 'gear', 'settings']]).map(n => `<a href="#/${n[0]}" data-r="${n[0]}">${ic(n[1])}<span>${esc(t.nav[n[2]])}</span></a>`).join('')}</div></div>`;
+  $$('.lsw button,.pml button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
   $('#athm').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); };
   $('#afs').onclick = toggleFs;
+  const rms = $('#rms');
+  $('#rmr').onclick = (e) => { e.stopPropagation(); rms.hidden = !rms.hidden; $('#rmr').classList.toggle('on', !rms.hidden); };
+  rms.onclick = () => { rms.hidden = true; $('#rmr').classList.remove('on'); };
+  $('#mav').onclick = (e) => { if (!isPh()) return; e.stopPropagation(); $('#pmn').hidden = !$('#pmn').hidden; };
+  document.addEventListener('click', (e) => { const m = $('#pmn'); if (m && !m.hidden && !e.target.closest('.pmn')) m.hidden = true; });
+  $('#pmt').onclick = () => { try { localStorage.xg_admin_theme = admTheme() === 'dark' ? 'light' : 'dark'; } catch {} applyAdmTheme(); $('#pmt').firstElementChild.outerHTML = admTheme() === 'dark' ? SUN : MOON; };
+  $('#pmo').onclick = () => $('#logout').click();
+  $('#gsb').onclick = () => { $('.tb').classList.add('so'); $('#gs').focus(); };
+  $('#gs').addEventListener('blur', () => setTimeout(() => $('.tb')?.classList.remove('so'), 220));
   $('#rtg').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); $('#rtg').dataset.tt = railLbl() ? t.nav.hideL : t.nav.showL; tipEl?.classList.remove('on'); };
   if ($('#ntb')) {
     $('#ntb').onclick = (e) => { e.stopPropagation(); const m = $('#ntm'); m.hidden = !m.hidden; if (!m.hidden) { drawNotif(); try { localStorage.xg_nt_seen = S.ntLast || ''; } catch {} $('#nbg').hidden = !S.ntLow; $('#nbg').textContent = S.ntLow || ''; } };
@@ -269,7 +289,9 @@ async function render() {
   const id = ++S.pageId;
   const h = location.hash.replace(/^#\/?/, '').split('?')[0];
   const [p, a, b] = h.split('/');
-  $$('.rail a').forEach(el => el.classList.toggle('on', el.dataset.r === (p === 'client' ? 'clients' : p || '')));
+  const cur = p === 'client' ? 'clients' : p === 'door' ? 'visits' : p || '';
+  $$('.rail a,.rmsb a').forEach(el => el.classList.toggle('on', el.dataset.r === cur));
+  $('#rmr')?.classList.toggle('cur', !PH_MAIN.includes(cur));
   const main = $('#main');
   main.scrollTop = 0;
   const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
@@ -1343,12 +1365,12 @@ function pageAppSettings(main, tab, selId) {
   const draw = () => {
     main.innerHTML = head + `
       <div class="g12"><div class="cardw sset"><div class="ch"><h3>${t.aset.look}</h3></div>
-        ${row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
+        ${isPh() ? '' : row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
         ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
       </div>
       <div class="cardw sset"><div class="ch"><h3>${t.aset.soon}</h3></div><div class="empty" style="text-align:left;padding:4px 20px 22px">${t.aset.soonS}</div></div></div>`;
-    $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
+    if ($('#s_rl')) $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
     $$('[data-th]').forEach(b => b.onclick = () => { try { localStorage.xg_admin_theme = b.dataset.th; } catch {} applyAdmTheme(); draw(); });
     $$('[data-lg]').forEach(b => b.onclick = () => { lang = b.dataset.lg; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
   };
