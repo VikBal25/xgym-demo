@@ -549,15 +549,16 @@ A('POST', '/api/admin/visits/:id/checkout', 'checkin', ({ params, admin }) => {
 });
 A('POST', '/api/admin/guest', 'payments', ({ body, admin }) => {
   const p = q1("SELECT * FROM plans WHERE kind = 'single' AND active = 1 ORDER BY sort LIMIT 1");
-  const name = String(body.name || '').trim() || 'Gost';
+  const name = String(body.name || '').trim().slice(0, 80) || 'Gost';
   const now = nowLocal();
+  const ks = body.keys ? normKeys(body.keys, 0) : [];
   const id = tx(() => {
     run("INSERT INTO payments(client_id, plan_id, kind, amount, method, start_date, end_date, created_at, admin_id, note) VALUES(NULL, ?, 'single', ?, ?, ?, ?, ?, ?, ?)",
       p.id, p.price, body.method === 'card' ? 'card' : 'cash', today(), today(), now, admin.id, name);
-    return run("INSERT INTO visits(guest_name, status, checkin_at, source) VALUES(?, 'in', ?, 'admin')", name, now).lastInsertRowid;
+    return run("INSERT INTO visits(guest_name, status, checkin_at, source, keys) VALUES(?, 'in', ?, 'admin', ?)", name, now, ks.length ? JSON.stringify(ks) : null).lastInsertRowid;
   });
   broadcast('visit', { id, type: 'in', name, at: now, source: 'admin', guest: true });
-  audit(admin.id, 'guest', `${name} · ${fmtDin(p.price)}`);
+  audit(admin.id, 'guest', `${name} · ${fmtDin(p.price)}${ks.length ? ' · ' + ks.join(', ') : ''}`);
   return { ok: true, id };
 });
 A('GET', '/api/admin/clients/find', null, ({ query, admin }) => {
@@ -855,21 +856,23 @@ A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   return { id, total };
 });
 db.exec('CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, opened_at TEXT NOT NULL, closed_at TEXT NOT NULL, n INTEGER NOT NULL, qty INTEGER NOT NULL, total INTEGER NOT NULL)');
-function shiftNow(admin) {
+try { db.exec('ALTER TABLE shifts ADD COLUMN sellers TEXT'); } catch {}
+function shiftNow() {
   const td = today();
-  const last = q1('SELECT closed_at FROM shifts WHERE admin_id = ? AND substr(closed_at, 1, 10) = ? ORDER BY closed_at DESC LIMIT 1', admin.id, td);
+  const last = q1('SELECT closed_at FROM shifts WHERE substr(closed_at, 1, 10) = ? ORDER BY closed_at DESC LIMIT 1', td);
   const from = last ? last.closed_at : td + ' 00:00:00';
-  const first = q1('SELECT MIN(created_at) f FROM sales WHERE admin_id = ? AND created_at > ?', admin.id, from).f;
-  const items = qa('SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.admin_id = ? AND s.created_at > ? GROUP BY p.id ORDER BY s DESC', admin.id, from);
-  const n = q1('SELECT COUNT(*) n FROM sales WHERE admin_id = ? AND created_at > ?', admin.id, from).n;
-  return { from, first, n, items, qty: items.reduce((a, x) => a + x.q, 0), total: items.reduce((a, x) => a + x.s, 0) };
+  const first = q1('SELECT MIN(created_at) f FROM sales WHERE created_at > ?', from).f;
+  const items = qa('SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.created_at > ? GROUP BY p.id ORDER BY s DESC', from);
+  const n = q1('SELECT COUNT(*) n FROM sales WHERE created_at > ?', from).n;
+  const sellers = qa("SELECT s.admin_id id, COALESCE(a.name, '—') name, COUNT(DISTINCT s.id) n, SUM(i.qty) q, SUM(i.qty * i.price) total FROM sales s JOIN sale_items i ON i.sale_id = s.id LEFT JOIN admins a ON a.id = s.admin_id WHERE s.created_at > ? GROUP BY s.admin_id ORDER BY total DESC", from);
+  return { from, first, n, items, sellers, qty: items.reduce((a, x) => a + x.q, 0), total: items.reduce((a, x) => a + x.s, 0) };
 }
-A('GET', '/api/admin/shift', 'bar_sell', ({ admin }) => shiftNow(admin));
-A('POST', '/api/admin/shift/close', 'bar_sell', ({ admin }) => {
-  const s = shiftNow(admin);
+A('GET', '/api/admin/shift', null, () => shiftNow());
+A('POST', '/api/admin/shift/close', null, ({ admin }) => {
+  const s = shiftNow();
   if (!s.n) fail(400, 'shift_empty');
   const at = nowLocal();
-  const id = run('INSERT INTO shifts(admin_id, opened_at, closed_at, n, qty, total) VALUES(?,?,?,?,?,?)', admin.id, s.first || s.from, at, s.n, s.qty, s.total).lastInsertRowid;
+  const id = run('INSERT INTO shifts(admin_id, opened_at, closed_at, n, qty, total, sellers) VALUES(?,?,?,?,?,?,?)', admin.id, s.first || s.from, at, s.n, s.qty, s.total, JSON.stringify(s.sellers.map(x => ({ name: x.name, n: x.n, total: x.total })))).lastInsertRowid;
   audit(admin.id, 'bar.shift', `${s.n} · ${s.qty} · ${s.total} din`);
   return { id, closed_at: at, ...s };
 });
@@ -878,7 +881,7 @@ A('GET', '/api/admin/notifications', null, ({ admin }) => {
   if (!bm && !ck) fail(403, 'forbidden');
   return {
     low: bm ? qa('SELECT id, name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock * 1.0 / MAX(min_stock, 1), name') : null,
-    shifts: bm ? qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)) : null,
+    shifts: bm ? qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)).map(x => { let sl = []; try { sl = JSON.parse(x.sellers || '[]'); } catch {} return { ...x, sellers: sl }; }) : null,
     keys: ck ? qa(`SELECT v.id, v.keys, v.checkin_at, v.checkout_at, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.auto_closed = 1 AND v.key_ok = 0 AND v.keys IS NOT NULL AND v.checkin_at >= ? ORDER BY v.checkin_at DESC LIMIT 20`, addDays(today(), -30)).map(v => ({ id: v.id, keys: keysOf(v), day: v.checkin_at.slice(0, 10), name: v.first_name ? clientName(v) : "—" })) : null,
   };

@@ -80,9 +80,9 @@ async function loadNotif() {
 function drawNotif() {
   const d = S.nt, m = $('#ntm'); if (!d || !m) return;
   let seen = ''; try { seen = localStorage.xg_nt_seen || ''; } catch {}
-  const low = d.low.map(p => `<a class="ni lw" href="#/bar"><span class="nic">${ic('box')}</span><span><b>${esc(p.name)}</b><small>${p.stock <= 0 ? t.nt.out : t.nt.left(p.stock, p.min_stock)}</small></span></a>`).join('');
+  const low = d.low.map(p => `<a class="ni lw ${p.stock <= 0 ? 'out' : 'low'}" href="#/bar"><span class="nic">${ic('box')}</span><span><b>${esc(p.name)}</b><small>${p.stock <= 0 ? t.nt.out : t.nt.left(p.stock, p.min_stock)}</small></span></a>`).join('');
   const ky = d.keys.map(k => `<a class="ni ky" href="#/visits"><span class="nic">${ic('key')}</span><span><b>${t.nt.key(k.keys.map(keyTxt).join(', '))}</b><small>${esc(k.name)} · ${dmy(k.day)}</small></span></a>`).join('');
-  const sh = (d.shifts || []).map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small></span><em>${din(s.total)}</em></div>`).join('');
+  const sh = (d.shifts || []).map(s => `<div class="ni sh ${s.closed_at > seen ? 'new' : ''}"><span class="nic">${ic('check')}</span><span><b>${t.nt.closed(esc(s.admin_name || '—'))}</b><small>${dmy(s.closed_at.slice(0, 10))} · ${hm(s.opened_at)}–${hm(s.closed_at)} · ${s.n} ${t.nt.sales} · ${s.qty} ${t.nt.pcs}</small>${s.sellers?.length ? `<small class="nsl">${s.sellers.map(x => `${esc(x.name)} <b>${din(x.total)}</b>`).join(' · ')}</small>` : ''}</span><em>${din(s.total)}</em></div>`).join('');
   m.innerHTML = `<div class="nh">${t.nt.title}</div>
     ${S.nt.keys ? `<div class="ns">${t.nt.keys}${d.keys.length ? `<span>${d.keys.length}</span>` : ''}</div>${ky || `<div class="ne">${t.nt.keysOk}</div>`}` : ''}
     ${d.shifts ? `<div class="ns">${t.nt.stock}${d.low.length ? `<span>${d.low.length}</span>` : ''}</div>${low || `<div class="ne">${t.nt.stockOk}</div>`}
@@ -90,13 +90,14 @@ function drawNotif() {
 }
 async function shiftDialog() {
   let s; try { s = await api('/api/admin/shift'); } catch (e) { toast(errMsg(e), 'bad'); return; }
-  const dlg = modal(`<div class="mh"><div><h2>${t.sh.title}</h2><small>${esc(S.me.name)} · ${s.first ? hm(s.first) : '—'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
+  const dlg = modal(`<div class="mh"><div><h2>${t.sh.title}</h2><small>${L('Закрывает', 'Zatvara', 'Closed by')}: ${esc(S.me.name)} · ${s.first ? hm(s.first) : '—'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><div class="xv"><div class="xsum"><div><small>${t.nt.salesN}</small><b>${s.n}</b></div><div><small>${t.bar.total}</small><b>${din(s.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${s.qty}</b></div></div>
+      ${s.sellers?.length ? `<div class="xsel"><div class="xslh">${L('Кто продавал', 'Ko je prodavao', 'Who sold')}</div>${s.sellers.map(x => `<div class="xsl"><span class="xav">${esc(initials(x.name))}</span><b>${esc(x.name)}</b><small>${x.n} ${t.nt.sales} · ${x.q} ${t.nt.pcs}</small><em class="mono">${din(x.total)} din</em></div>`).join('')}</div>` : ''}
       ${s.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${s.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>` : `<div class="empty">${t.sh.empty}</div>`}</div>
       <p class="muted" style="font-size:13px;margin-top:14px">${t.sh.note}</p>
       <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="shc" ${s.n ? '' : 'disabled'}>${ic('check')}${t.sh.close}</button></div></div>`, { cls: 'xmod' });
   $('#shc', dlg).onclick = async () => {
-    try { await api('/api/admin/shift/close', { method: 'POST' }); dlg.close(); toast(t.sh.done(din(s.total))); render(); } catch (e) { toast(errMsg(e), 'bad'); }
+    try { await api('/api/admin/shift/close', { method: 'POST' }); dlg.close(); toast(t.sh.done(din(s.total))); render(); loadNotif(); } catch (e) { toast(errMsg(e), 'bad'); }
   };
 }
 
@@ -1246,7 +1247,33 @@ function openArrive(opt = {}) {
       <label class="fld">${t.reg.first}<input class="inp" id="a_fn" autocomplete="off"></label>
       <label class="fld">${t.reg.last}<input class="inp" id="a_ln" autocomplete="off"></label>
       <label class="fld">${t.reg.phone}<input class="inp" id="a_ph" inputmode="tel" autocomplete="off"></label></div>
-      <div class="arl" id="a_res"></div><div id="a_card"></div></div>`, { cls: 'arm' });
+      ${can('payments') ? `<div class="arg" id="a_g"></div>` : ''}<div class="arl" id="a_res"></div><div id="a_card"></div></div>`, { cls: 'arm' });
+  const gPrice = S.info.plans.find(p => p.kind === 'single')?.price || 300;
+  const gBox = $('#a_g', m);
+  const gBtn = () => { if (!gBox) return; gBox.className = 'arg'; gBox.innerHTML = `<button type="button" class="b w argb" id="a_gb">${ic('user')}<span><b>${L('Гость · разовый', 'Gost · jednokratno', 'Guest · single visit')}</b><small>${L('Не клиент зала — только имя и оплата', 'Nije član — samo ime i uplata', 'Not a member — just a name and payment')}</small></span><em>${din(gPrice)} din</em></button>`; $('#a_gb', gBox).onclick = gForm; };
+  const gForm = () => {
+    let gm = 'cash';
+    gBox.className = 'arg on';
+    gBox.innerHTML = `<div class="argh">${ic('user')}<b>${L('Гость · разовый', 'Gost · jednokratno', 'Guest · single visit')}</b>${pk ? keyChip(pk) : ''}<button type="button" class="x" id="a_gx" aria-label="close">${ic('x')}</button></div>
+      <div class="argf"><input class="inp" id="a_gn" autocomplete="off" placeholder="${esc(L('Имя гостя', 'Ime gosta', 'Guest name'))}"><div class="segl" id="a_gm"><button type="button" data-m="cash" class="on">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${L('Карта', 'Kartica', 'Card')}</button></div>
+      <button class="b g" id="a_gok">${ic('check')}${L('Принять', 'Naplati', 'Accept')} ${din(gPrice)} din</button></div>`;
+    const inp = $('#a_gn', gBox); inp.focus();
+    $$('#a_gm button', gBox).forEach(b => b.onclick = () => { gm = b.dataset.m; $$('#a_gm button', gBox).forEach(x => x.classList.toggle('on', x === b)); });
+    $('#a_gx', gBox).onclick = gBtn;
+    const ok = async () => {
+      const name = inp.value.trim();
+      if (!name) { inp.classList.add('bad'); inp.focus(); toast(L('Впишите имя гостя', 'Upišite ime gosta', 'Enter the guest name'), 'bad'); return; }
+      $('#a_gok', gBox).disabled = true;
+      try { await api('/api/admin/guest', { method: 'POST', body: { name, method: gm, keys: pk ? [pk] : [] } }); }
+      catch (e) { toast(errMsg(e), 'bad'); $('#a_gok', gBox).disabled = false; return; }
+      toast(`${esc(name)} · ${L('гость', 'gost', 'guest')} · ${din(gPrice)} din${pk ? ' · ' + L('ключ', 'ključ', 'key') + ' ' + keyTxt(pk) : ''}`, 'ok');
+      m.close(); opt.done?.();
+    };
+    inp.oninput = () => inp.classList.remove('bad');
+    inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+    $('#a_gok', gBox).onclick = ok;
+  };
+  gBtn();
   const F = ['no', 'fn', 'ln', 'ph'].map(k => $('#a_' + k, m));
   let cur = null, seq = 0, tm, list = [];
   const fill = (c) => { F[0].value = c.id; F[1].value = c.first_name || ''; F[2].value = c.last_name || ''; F[3].value = c.phone || ''; };
@@ -1423,7 +1450,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b fx" id="bxl" title="${esc(t.bar.repT)}">${XLS_IC}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${!S.me.is_owner && can('bar_sell') ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<button class="b fx" id="bxl" title="${esc(t.bar.repT)}">${XLS_IC}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>din</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
