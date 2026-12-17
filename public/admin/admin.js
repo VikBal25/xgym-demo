@@ -105,7 +105,7 @@ function modal(html, { wide = false, cls = '' } = {}) {
   d.className = 'dim';
   d.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${cls}">${html}</div>`;
   const close = () => { d.remove(); document.removeEventListener('keydown', onKey); d.onclose?.(); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && d === [...document.querySelectorAll('.dim')].pop()) { e.stopImmediatePropagation(); close(); } };
   d.addEventListener('mousedown', (e) => { if (e.target === d) close(); });
   document.addEventListener('keydown', onKey);
   window.addEventListener('hashchange', () => d.isConnected && close(), { once: true });
@@ -280,6 +280,7 @@ function connectEvents() {
     toast(t.ev.act(esc(d.name)));
     if (S.accessFor === d.client_id) $('#accOk')?.removeAttribute('hidden');
   });
+  es.addEventListener('home', (e) => { const d = JSON.parse(e.data); S.home = { order: d.order, hidden: d.hidden }; if (d.by !== S.me?.id || !S.homeEdit) S.homeLive?.(); });
   es.addEventListener('settings', () => api('/api/public/info').then(i => S.info = i).catch(() => {}));
 }
 let onLive = null;
@@ -333,8 +334,7 @@ async function pageHome(main, alive) {
   const TL = { visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   main.innerHTML = `<div class="home">
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
-      ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}
-      <div class="hed"><button class="b w sm" id="hrs" hidden>${L('По умолчанию', 'Podrazumevano', 'Default')}</button><button class="b w sm" id="hed">${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span></button></div></div>
+      <div class="hed"><span class="hqa">${quickBtns()}</span>${can('settings') ? `<span class="hlay"><button class="b w sm" id="hrs" hidden>${L('По умолчанию', 'Podrazumevano', 'Default')}</button><button class="b w sm" id="hed">${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span></button></span>` : ''}</div></div>
     <div class="hk ${can('stats') ? '' : 'hk3'}">
       <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
       <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
@@ -344,19 +344,20 @@ async function pageHome(main, alive) {
     <div class="tiles" id="tiles">
       ${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}
     </div></div>`;
+  bindQuick(main);
   homeTiles(main);
   onLive = () => later(() => alive() && !S.homeEdit && pageHome(main, alive), 300);
+  S.homeLive = () => alive() && !S.homeEdit && pageHome(main, alive);
 }
 const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
-const homeKey = () => `xg_home_${S.me?.id || 0}`;
-const homeHidden = () => { try { return JSON.parse(localStorage[`xg_home_hide_${S.me?.id || 0}`] || '[]'); } catch { return []; } };
+const homeHidden = () => S.home?.hidden || [];
+const homeSave = (patch) => { S.home = { ...(S.home || { order: [], hidden: [] }), ...patch }; return api('/api/admin/home-layout', { method: 'PUT', body: patch }).then(h => { S.home = h; }).catch(e => toast(errMsg(e), 'bad')); };
 const homeTileDefs = () => [['visits', 'scan', 'checkin'], ['new', 'add', 'clients'], ['clients', 'users'], ['exp', 'clock'], ['bday', 'gift'], ['bar', 'cup', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats'], ['door', 'qr', 'checkin'], ...(can('admins') ? [['admins', 'lock']] : can('settings') ? [['settings', 'globe']] : [])].filter(x => !x[2] || navOk(x[2]));
 function homeTiles(main) {
   S.homeOff?.();
   const box = $('#tiles', main);
   if (!box) return;
-  let saved = [];
-  try { saved = JSON.parse(localStorage[homeKey()] || '[]'); } catch {}
+  const saved = S.home?.order || [];
   const all = [...box.children];
   const def = all.map(el => el.dataset.k);
   if (saved.length) all.slice().sort((a, b) => { const ia = saved.indexOf(a.dataset.k), ib = saved.indexOf(b.dataset.k); return (ia < 0 ? 99 + def.indexOf(a.dataset.k) : ia) - (ib < 0 ? 99 + def.indexOf(b.dataset.k) : ib); }).forEach(el => box.appendChild(el));
@@ -389,13 +390,16 @@ function homeTiles(main) {
   if (S.homeFit) removeEventListener('resize', S.homeFit);
   S.homeFit = () => box.isConnected ? fit() : removeEventListener('resize', S.homeFit);
   addEventListener('resize', S.homeFit);
-  const btn = $('#hed', main), rst = $('#hrs', main);
-  const label = () => { btn.innerHTML = S.homeEdit ? `${ic('check')}<span>${L('Готово', 'Gotovo', 'Done')}</span>` : `${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span>`; btn.classList.toggle('k', !!S.homeEdit); btn.classList.toggle('w', !S.homeEdit); rst.hidden = !S.homeEdit; };
-  const save = () => { try { localStorage[homeKey()] = JSON.stringify([...box.children].map(el => el.dataset.k)); } catch {} };
+  const btn = $('#hed', main), rst = $('#hrs', main), mayEdit = !!btn;
+  if (!mayEdit) S.homeEdit = false;
+  const label = () => { if (!mayEdit) return; btn.innerHTML = S.homeEdit ? `${ic('check')}<span>${L('Готово', 'Gotovo', 'Done')}</span>` : `${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span>`; btn.classList.toggle('k', !!S.homeEdit); btn.classList.toggle('w', !S.homeEdit); rst.hidden = !S.homeEdit; };
+  const save = () => { if (!mayEdit) return; const o = [...box.children].map(el => el.dataset.k); const full = [...o, ...(S.home?.order || []).filter(k => !o.includes(k))]; if (JSON.stringify(full) !== JSON.stringify(S.home?.order || [])) homeSave({ order: full }); };
   const setEdit = (on) => { S.homeEdit = on; box.classList.toggle('edit', on); [...box.children].forEach((el, i) => el.style.setProperty('--jd', `${(i % 3) * -0.09}s`)); label(); if (!on) save(); };
   setEdit(!!S.homeEdit);
-  btn.onclick = () => setEdit(!S.homeEdit);
-  rst.onclick = () => { const first = rects(); def.forEach(k => box.appendChild(box.querySelector(`[data-k="${k}"]`))); fit(); flip(first); try { localStorage.removeItem(homeKey()); } catch {} };
+  if (mayEdit) {
+    btn.onclick = () => setEdit(!S.homeEdit);
+    rst.onclick = () => { const first = rects(); def.forEach(k => box.appendChild(box.querySelector(`[data-k="${k}"]`))); fit(); flip(first); homeSave({ order: [] }); };
+  }
   const rects = () => new Map([...box.children].map(el => [el, el.getBoundingClientRect()]));
   const flip = (first, skip) => {
     for (const el of box.children) {
@@ -456,7 +460,7 @@ function homeTiles(main) {
   };
   box.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('#tiles > .tile');
-    if (!el || e.button > 0) return;
+    if (!el || e.button > 0 || !mayEdit) return;
     const sx = e.clientX, sy = e.clientY;
     const cancel = () => { clearTimeout(hold); hold = null; removeEventListener('pointermove', pre); };
     const pre = (ev) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { if (S.homeEdit && !drag) { cancel(); start(el, e); move(ev); } else if (!drag) cancel(); } };
@@ -476,7 +480,7 @@ function homeTiles(main) {
 async function pageVisits(main, alive) {
   if (!can('checkin')) { main.innerHTML = `<div class="empty">${t.err.forbidden}</div>`; return; }
   main.innerHTML = `<div class="ph1"><h1><small>${t.vis.sub}, ${longDate(localToday())}</small>${t.vis.title}</h1>
-      <div class="acts"><span class="pill ok" style="padding:9px 14px;font-size:13px" id="vc"></span></div></div>
+      <div class="acts">${quickBtns()}<span class="pill ok" style="padding:9px 14px;font-size:13px" id="vc"></span></div></div>
     <div class="g12">
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="cardw"><div class="ch"><h3>${t.vis.manualT}</h3><small>${t.vis.manualS}</small></div>
@@ -491,6 +495,7 @@ async function pageVisits(main, alive) {
           <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
         <div class="cardw"><div class="ch"><h3>${t.vis.feed}</h3></div><div id="feed"></div></div>
       </div></div>`;
+  bindQuick(main);
   let fresh = new Set();
   const load = async () => {
     const d = await api('/api/admin/visits/live');
@@ -1134,6 +1139,92 @@ function openRenew(c, done) {
     catch (e) { toast(errMsg(e), 'bad'); }
   };
 }
+function openArrive() {
+  const m = modal(`<div class="mh"><div><h2>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</h2><small>${L('Клиент без телефона: найдите по номеру, имени или телефону', 'Član bez telefona: pronađite po broju, imenu ili telefonu', 'Member without a phone: find by number, name or phone')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb arv"><div class="arf">
+      <label class="fld">№<input class="inp" id="a_no" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld">${t.reg.first}<input class="inp" id="a_fn" autocomplete="off"></label>
+      <label class="fld">${t.reg.last}<input class="inp" id="a_ln" autocomplete="off"></label>
+      <label class="fld">${t.reg.phone}<input class="inp" id="a_ph" inputmode="tel" autocomplete="off"></label></div>
+      <div class="arl" id="a_res"></div><div id="a_card"></div></div>`, { cls: 'arm' });
+  const F = ['no', 'fn', 'ln', 'ph'].map(k => $('#a_' + k, m));
+  let cur = null, seq = 0, tm, list = [];
+  const fill = (c) => { F[0].value = c.id; F[1].value = c.first_name || ''; F[2].value = c.last_name || ''; F[3].value = c.phone || ''; };
+  const pName = (id) => { const p = S.info.plans.find(x => x.id === id); return p ? p.name[lang] : ''; };
+  const card = () => {
+    const box = $('#a_card', m);
+    if (!cur) { box.innerHTML = ''; return; }
+    const c = cur, inG = c.in_gym, lp = c.last_payment, ok = ['active', 'expiring'].includes(c.status) || c.freeze?.active;
+    const vt = (c.visits_today || []).filter(v => v.status === 'in').slice(-3).map(v => `<span class="arv1">${ic('login', 'ic tiny')}${hm(v.checkin_at)}${v.checkout_at ? ` <i>→</i> ${ic('logout', 'ic tiny')}${hm(v.checkout_at)} <small>${dur(Math.round((new Date(v.checkout_at.replace(' ', 'T')) - new Date(v.checkin_at.replace(' ', 'T'))) / 60000))}</small>` : ` <small>· ${L('в зале', 'u teretani', 'in the gym')}</small>`}</span>`).join('');
+    box.innerHTML = `<div class="arc ${inG ? 'in' : ''}">
+      <div class="arh">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone || '')}</small></span>${statusPill(c)}</div>
+      <div class="ari">
+        <div><small>${t.cl.plan}</small><b>${esc(c.plan ? pName(c.plan.id) || c.plan.name : '—')}</b></div>
+        <div><small>${L('Действует до', 'Važi do', 'Valid until')}</small><b>${c.end_date ? dmy(c.end_date) : '—'}${c.end_date && c.days_left != null && c.days_left >= 0 ? ` <span class="muted">· ${t.daysLeft(c.days_left)}</span>` : ''}</b></div>
+        ${lp ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b>${dmy(lp.created_at.slice(0, 10))} · ${din(lp.amount)} din${lp.plan_id && pName(lp.plan_id) ? ` <span class="muted">· ${esc(pName(lp.plan_id))}</span>` : ''}</b></div>` : c.last_payment === null && can('payments') ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b class="muted">—</b></div>` : ''}
+        <div><small>${L('Сегодня', 'Danas', 'Today')}</small><b class="arvt">${vt || `<span class="muted">${L('ещё не приходил', 'još nije dolazio', 'not here yet')}</span>`}</b></div>
+      </div>
+      ${!ok ? `<div class="arw">${ic('bell', 'ic tiny')}${L('Абонемент не активен. Сначала добавьте оплату.', 'Članarina nije aktivna. Prvo dodajte uplatu.', 'Membership is not active. Add a payment first.')}</div>` : ''}
+      ${inG && can('checkin') ? `<div class="ark"><span>${ic('key', 'ic tiny')} ${t.lk.col}:</span>${c.keys?.length ? c.keys.map(keyChip).join('') : `<span class="muted">—</span>`}<button class="b w sm" id="a_key">${c.keys?.length ? L('Изменить', 'Izmeni', 'Change') : L('Выдать ключ', 'Daj ključ', 'Give key')}</button></div>` : ''}
+      <div class="arb">
+        ${can('checkin') ? `<button class="b k" id="a_in" ${inG ? 'disabled' : ''}>${ic('login')}${L('Пришёл', 'Došao', 'Arrived')}</button><button class="b w" id="a_out" ${inG ? '' : 'disabled'}>${ic('logout')}${L('Ушёл', 'Otišao', 'Left')}</button>` : ''}
+        ${can('payments') ? `<button class="b o" id="a_pay">${ic('cash')}${L('Добавить оплату', 'Dodaj uplatu', 'Add payment')}</button>` : ''}
+      </div></div>`;
+    const refresh = async () => { const r = await api(`/api/admin/clients/find?id=${c.id}`).catch(() => null); if (r?.clients[0] && m.isConnected) { cur = r.clients[0]; card(); } };
+    $('#a_in', box) && ($('#a_in', box).onclick = async () => {
+      if (!ok && !confirm(L('Абонемент не активен. Всё равно отметить?', 'Članarina nije aktivna. Ipak evidentirati?', 'Membership is not active. Check in anyway?'))) return;
+      const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id, keys: [] } }).catch(e => (toast(errMsg(e), 'bad'), null));
+      if (!r) return;
+      if (r.result === 'denied') toast(`${t.vis.denied}: ${t.vis['reason' + (r.reason === 'none' ? 'None' : r.reason === 'future' ? 'Future' : 'Expired')]}`, 'bad');
+      else toast(`${esc(c.name)} · ${L('пришёл', 'došao', 'arrived')} ${hm(r.visit.checkin_at)}`, 'ok');
+      await refresh();
+      if (r.result === 'in') lockerDialog(r.visit.id, [], c.gender, refresh);
+    });
+    $('#a_out', box) && ($('#a_out', box).onclick = async () => {
+      const r = await api(`/api/admin/visits/${inG.visit_id}/checkout`, { method: 'POST' }).catch(e => (toast(errMsg(e), 'bad'), null));
+      if (r) toast(`${esc(c.name)} · ${L('ушёл', 'otišao', 'left')} ${localNow()}`, 'ok');
+      refresh();
+    });
+    $('#a_key', box) && ($('#a_key', box).onclick = () => lockerDialog(inG.visit_id, c.keys || [], c.gender, refresh));
+    $('#a_pay', box) && ($('#a_pay', box).onclick = () => openRenew(c, refresh));
+  };
+  const pick = (c) => { cur = c; list = []; $('#a_res', m).innerHTML = ''; fill(c); card(); };
+  const search = async (src) => {
+    if (cur && src) { F.forEach(i => { if (i !== src) i.value = ''; }); cur = null; card(); }
+    const [no, fn, ln, ph] = F.map(i => i.value.trim());
+    if (cur) return;
+    const my = ++seq;
+    const r = await api(`/api/admin/clients/find?no=${encodeURIComponent(no)}&fn=${encodeURIComponent(fn)}&ln=${encodeURIComponent(ln)}&ph=${encodeURIComponent(ph)}`).catch(() => null);
+    if (my !== seq || !r || !m.isConnected) return;
+    list = r.clients;
+    const box = $('#a_res', m);
+    if (!no && !fn && !ln && !ph) { box.innerHTML = ''; return; }
+    if (list.length === 1 && (no ? String(list[0].id) === no : true) && (no || ph.replace(/\D/g, '').length >= 6 || (fn && ln))) return pick(list[0]);
+    box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone || '')}</small></span>${c.in_gym ? `<span class="pill ok">${L('в зале', 'u teretani', 'in gym')}</span>` : statusPill(c)}</button>`).join('') : `<div class="empty">${L('Клиент не найден', 'Član nije pronađen', 'No member found')}</div>`;
+    $$('[data-i]', box).forEach(b => b.onclick = () => pick(list[+b.dataset.i]));
+  };
+  F.forEach(i => { i.oninput = () => { if (i === F[0]) i.value = i.value.replace(/\D/g, ''); if (cur) search(i); clearTimeout(tm); tm = setTimeout(search, 180); }; i.onkeydown = (e) => { if (e.key === 'Enter' && list.length) pick(list[0]); }; });
+  setTimeout(() => F[0].focus(), 30);
+}
+function openGuest() {
+  const pr = S.info.plans.find(p => p.kind === 'single')?.price || 300;
+  let method = 'cash';
+  const m = modal(`<div class="mh"><div><h2>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</h2><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(pr)} din</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><label class="fld">${esc(t.vis.guestName)}<input class="inp" id="g_n" autocomplete="off"></label>
+      <div class="segl gmth" id="g_m"><button type="button" data-m="cash" class="on">${ic('cash')}${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${ic('card')}${L('Карта', 'Kartica', 'Card')}</button></div>
+      <button class="b o big" id="g_ok">${ic('check')}${t.vis.guestBtn(din(pr))}</button></div>`, { cls: 'sm' });
+  $$('#g_m button', m).forEach(b => b.onclick = () => { method = b.dataset.m; $$('#g_m button', m).forEach(x => x.classList.toggle('on', x === b)); });
+  const go = async () => {
+    const name = $('#g_n', m).value.trim();
+    try { await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} din`, 'ok'); m.close(); }
+    catch (e) { toast(errMsg(e), 'bad'); }
+  };
+  $('#g_ok', m).onclick = go;
+  $('#g_n', m).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  setTimeout(() => $('#g_n', m).focus(), 30);
+}
+const quickBtns = () => `${can('checkin') ? `<button class="b k sm" data-qa="arrive">${ic('login')}<span>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</span></button>` : ''}${can('payments') ? `<button class="b o sm" data-qa="guest">${ic('cash')}<span>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</span></button>` : ''}`;
+const bindQuick = (root) => $$('[data-qa]', root).forEach(b => b.onclick = () => b.dataset.qa === 'arrive' ? openArrive() : openGuest());
 function openFreeze(c, done) {
   const td = localToday();
   const m = modal(`<div class="mh"><div><h2>${t.cc.frzT}</h2><small>${esc(c.name)} · ${t.cc.until} ${dmy(c.end_date)}</small></div><button class="x" data-close>${ic('x')}</button></div>
@@ -1585,10 +1676,10 @@ function pageAppSettings(main, tab, selId) {
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
         ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
       </div>
-      <div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
+      ${can('settings') ? `<div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
-        <div class="htn">${L('Скрытые плитки остаются доступны через меню слева. Настройка сохраняется для вашего входа на этом устройстве.', 'Skrivene pločice ostaju dostupne iz menija levo. Podešavanje se čuva za vašu prijavu na ovom uređaju.', 'Hidden tiles stay available in the left menu. Saved for your sign-in on this device.')}</div></div></div>`;
-    $$('[data-ht]').forEach(b => b.onclick = () => { const k = b.dataset.ht, h = homeHidden(), vis = homeTileDefs().filter(x => !h.includes(x[0])).length; if (!h.includes(k) && vis <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad'); const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; try { localStorage[`xg_home_hide_${S.me?.id || 0}`] = JSON.stringify(n); } catch {} b.classList.toggle('on', !n.includes(k)); });
+        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}</div>`;
+    $$('[data-ht]').forEach(b => b.onclick = () => { const k = b.dataset.ht, h = homeHidden(), vis = homeTileDefs().filter(x => !h.includes(x[0])).length; if (!h.includes(k) && vis <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad'); const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; homeSave({ hidden: n }); b.classList.toggle('on', !n.includes(k)); });
     if ($('#s_ho')) $('#s_ho').onclick = () => { S.homeEdit = true; };
     if ($('#s_rl')) $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
     $$('[data-th]').forEach(b => b.onclick = () => { try { localStorage.xg_admin_theme = b.dataset.th; } catch {} applyAdmTheme(); draw(); });
@@ -1655,6 +1746,7 @@ async function boot() {
   try { S.me = await api('/api/admin/me'); } catch { S.me = null; }
   if (!S.me) return pageLogin();
   S.info = await api('/api/public/info');
+  S.home = await api('/api/admin/home-layout').catch(() => ({ order: [], hidden: [] }));
   shell();
   connectEvents();
   render();

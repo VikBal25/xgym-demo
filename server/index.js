@@ -545,6 +545,33 @@ A('POST', '/api/admin/guest', 'payments', ({ body, admin }) => {
   audit(admin.id, 'guest', `${name} · ${fmtDin(p.price)}`);
   return { ok: true, id };
 });
+const fold = (s) => String(s || '').toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+A('GET', '/api/admin/clients/find', null, ({ query, admin }) => {
+  if (!can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
+  const id = +query.id || 0, no = String(query.no || '').replace(/\D/g, ''), fn = fold(query.fn), ln = fold(query.ln), ph = normPhone(query.ph || '');
+  if (!id && !no && fn.length < 2 && ln.length < 2 && ph.length < 3) return { clients: [] };
+  const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base' });
+  const rows = id ? qa('SELECT * FROM clients WHERE id = ?', id) : qa('SELECT * FROM clients').filter(c => (!no || String(c.id).startsWith(no)) && (!fn || fold(c.first_name).includes(fn)) && (!ln || fold(c.last_name).includes(ln)) && (ph.length < 3 || normPhone(c.phone).includes(ph)))
+    .sort((a, b) => (String(b.id) === no) - (String(a.id) === no) || coll.compare(clientName(a), clientName(b))).slice(0, 8);
+  const td = today(), pay = can(admin, 'payments') || can(admin, 'stats');
+  return {
+    clients: rows.map(c => {
+      const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
+      return { ...clientDto(c), keys: keysOf(open), visits_today: qa("SELECT id, status, checkin_at, checkout_at, reason FROM visits WHERE client_id = ? AND substr(checkin_at, 1, 10) = ? ORDER BY id", c.id, td),
+        last_payment: pay ? q1('SELECT amount, method, created_at, start_date, end_date, plan_id, kind FROM payments WHERE client_id = ? ORDER BY created_at DESC LIMIT 1', c.id) || null : null };
+    }),
+  };
+});
+const HOME_KEYS = ['visits', 'new', 'clients', 'exp', 'bday', 'bar', 'stats', 'door', 'admins', 'settings'];
+const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [] }; };
+A('GET', '/api/admin/home-layout', null, () => homeLayout());
+A('PUT', '/api/admin/home-layout', 'settings', ({ body, admin }) => {
+  const cur = homeLayout(), clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter(k => HOME_KEYS.includes(k)))];
+  const next = { order: body.order !== undefined ? clean(body.order) : cur.order, hidden: body.hidden !== undefined ? clean(body.hidden) : cur.hidden };
+  setSetting(db, 'home_layout', next);
+  broadcast('home', { ...next, by: admin.id });
+  return next;
+});
 A('GET', '/api/admin/door', 'checkin', ({ req }) => {
   const door = getSetting(db, 'door');
   const sec = door.rotate_sec || 30;
