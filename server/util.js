@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const TZ = 'Europe/Belgrade';
 const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -23,7 +26,18 @@ export function checkPassword(password, salt, hash) {
 }
 export const token = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const SECRET = crypto.createHash('sha256').update('xgym|' + (process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'local-demo') + '|' + (process.env.ANA_PASSWORD || '')).digest();
+function fileSecret() {
+  const dir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+  const f = path.join(dir, '.secret');
+  try { const s = fs.readFileSync(f, 'utf8').trim(); if (s.length >= 32) return s; } catch {}
+  const s = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(f, s, { mode: 0o600 });
+  return s;
+}
+const SECRET = crypto.createHash('sha256').update(process.env.XGYM_PROD
+  ? 'xgym-prod|' + (process.env.SESSION_SECRET || fileSecret())
+  : 'xgym|' + (process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'local-demo') + '|' + (process.env.ANA_PASSWORD || '')).digest();
 export const derive = (label) => crypto.createHmac('sha256', SECRET).update(label).digest();
 export function signToken(data) {
   const body = Buffer.from(JSON.stringify(data)).toString('base64url');

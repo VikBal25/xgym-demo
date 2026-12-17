@@ -11,7 +11,7 @@ import { nowLocal, today, addDays, daysBetween, weekday, minutesBetween, hashPas
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
-const DATA = path.join(ROOT, 'data');
+const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 const PHOTOS = path.join(DATA, 'photos');
 const PORT = +process.env.PORT || 3000;
 const ADMIN_PATH = (process.env.ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '');
@@ -242,9 +242,8 @@ async function pushDaily() {
   ];
   for (const [type, c] of jobs) {
     const key = `${type}:${c.id}:${td}`;
-    if (q1('SELECT 1 FROM push_log WHERE key = ?', key)) continue;
     if (!q1('SELECT 1 FROM push_subs WHERE client_id = ?', c.id)) continue;
-    run('INSERT INTO push_log(key, sent_at) VALUES(?, ?)', key, now);
+    if (!run('INSERT OR IGNORE INTO push_log(key, sent_at) VALUES(?, ?)', key, now).changes) continue;
     await pushToClient(c, pushText(type, c, c.lang));
   }
 }
@@ -259,9 +258,8 @@ async function pushClosing() {
   const rows = qa("SELECT c.* FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.checkin_at >= ? AND c.push_close = 1", td);
   for (const c of rows) {
     const key = `close:${c.id}:${td}`;
-    if (q1('SELECT 1 FROM push_log WHERE key = ?', key)) continue;
     if (!q1('SELECT 1 FROM push_subs WHERE client_id = ?', c.id)) continue;
-    run('INSERT INTO push_log(key, sent_at) VALUES(?, ?)', key, now);
+    if (!run('INSERT OR IGNORE INTO push_log(key, sent_at) VALUES(?, ?)', key, now).changes) continue;
     await pushToClient(c, pushText('close', c, c.lang, left));
   }
 }
@@ -1271,6 +1269,21 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.code || 'server_error', message: e.message, ...(e.data ? { data: e.data } : {}) }));
   }
 });
+
+const BACKUPS = path.join(DATA, 'backups');
+function dailyBackup() {
+  const f = path.join(BACKUPS, `xgym-${today()}.db`);
+  if (fs.existsSync(f)) return;
+  try {
+    fs.mkdirSync(BACKUPS, { recursive: true });
+    db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
+    const keep = +process.env.BACKUP_DAYS || 14;
+    const all = fs.readdirSync(BACKUPS).filter(x => /^xgym-\d{4}-\d{2}-\d{2}\.db$/.test(x)).sort();
+    for (const x of all.slice(0, Math.max(0, all.length - keep))) fs.rmSync(path.join(BACKUPS, x));
+    console.log(`[backup] ${f}`);
+  } catch (e) { console.error('[backup] failed:', e.message); }
+}
+if (process.env.XGYM_PROD) { setTimeout(dailyBackup, 30000).unref?.(); setInterval(dailyBackup, 3600000).unref?.(); }
 
 server.listen(PORT, () => {
   const lan = Object.values(os.networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal)?.address;

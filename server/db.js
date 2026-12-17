@@ -77,12 +77,18 @@ function rng(seed) {
 }
 
 const pw = (env, local) => process.env[env] || (process.env.RENDER ? crypto.randomBytes(18).toString('base64url') : local);
+const prodOwner = () => {
+  const p = process.env.ADMIN_PASSWORD;
+  if (!p || p.length < 8) throw new Error('XGYM_PROD: set ADMIN_PASSWORD (at least 8 characters) for the first start');
+  return [{ username: (process.env.ADMIN_USER || 'admin').toLowerCase(), password: p, name: process.env.ADMIN_NAME || 'Administrator', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS }];
+};
 export const DEMO_ADMINS = [
   { username: 'admin', password: pw('ADMIN_PASSWORD', 'xgym-demo'), name: 'Admin', role: 'Glavni administrator', is_owner: 1, perms: ALL_PERMS },
   { username: 'ana', password: pw('ANA_PASSWORD', 'ana-demo'), name: 'Ana S.', role: 'Administrator smene', is_owner: 0, perms: ['checkin', 'clients', 'payments', 'term', 'bar_sell'] },
 ];
 
 function seed(db) {
+  const ADMINS = process.env.XGYM_PROD ? prodOwner() : DEMO_ADMINS;
   const r = rng(2008);
   const pick = (a) => a[Math.floor(r() * a.length)];
   const now = nowLocal();
@@ -123,7 +129,7 @@ function seed(db) {
   const plans = Object.fromEntries(db.prepare('SELECT * FROM plans').all().map(p => [p.code, p]));
 
   const insAdmin = db.prepare('INSERT INTO admins(username, name, role, pass_hash, pass_salt, is_owner, perms, created_at) VALUES(?,?,?,?,?,?,?,?)');
-  for (const a of DEMO_ADMINS) { const h = hashPassword(a.password); insAdmin.run(a.username, a.name, a.role, h.hash, h.salt, a.is_owner, JSON.stringify(a.perms), addDays(td, -40) + ' 09:03:00'); }
+  for (const a of ADMINS) { const h = hashPassword(a.password); insAdmin.run(a.username, a.name, a.role, h.hash, h.salt, a.is_owner, JSON.stringify(a.perms), addDays(td, -40) + ' 09:03:00'); }
 
   const M = ['Marko', 'Nikola', 'Stefan', 'Luka', 'Milan', 'Nemanja', 'Aleksandar', 'Dušan', 'Filip', 'Vuk', 'Petar', 'Jovan', 'Miloš', 'Uroš', 'Lazar', 'Đorđe', 'Bojan', 'Dejan', 'Igor', 'Vladimir', 'Ognjen', 'Mihajlo', 'Strahinja', 'Andrej'];
   const F = ['Ivana', 'Jelena', 'Milica', 'Tamara', 'Ana', 'Jovana', 'Marija', 'Sara', 'Teodora', 'Katarina', 'Dragana', 'Nina', 'Tijana', 'Sanja', 'Mina', 'Anđela'];
@@ -135,6 +141,7 @@ function seed(db) {
   const hm = (h, m) => String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':00';
   const nowHour = +now.slice(11, 13), nowMin = +now.slice(14, 16);
 
+  if (process.env.XGYM_PROD) return;
   db.exec('BEGIN');
   const N = 11;
   for (let i = 0; i < N; i++) {

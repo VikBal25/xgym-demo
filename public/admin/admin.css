@@ -1337,3 +1337,4 @@ html.ph .xmod .xr>:nth-child(3){text-align:right}
 .sset .sr.cur small+small{margin-top:4px;font-family:var(--mono,ui-monospace,monospace);font-size:11.5px}
 .sset .segl button:disabled{opacity:.45;cursor:not-allowed}
 .sset .segl:has([data-cu]){flex-wrap:nowrap;white-space:nowrap;flex-shrink:0}
+.g12>.scol{display:flex;flex-direction:column;gap:16px;min-width:0}
