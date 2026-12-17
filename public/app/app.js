@@ -17,6 +17,7 @@ const L = {
     inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
+    kbT: (n) => n > 1 ? 'Vaši ključevi' : 'Vaš ključ', kbS: 'Uzeto na ovaj trening · vratite na recepciju pri izlasku', kbM: 'Muška svlačionica', kbF: 'Ženska svlačionica',
     keyT: 'Ključevi ormarića', keyS: 'Koliko ključeva ste uzeli i brojevi sa privezaka. Za svaki privezak možete izabrati svlačionicu.', keyM: 'Muška', keyF: 'Ženska', keyCnt: 'Koliko ključeva', mL: 'M', fL: 'Ž', keyDup: 'Isti broj je upisan dva puta.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić ${n} je zauzet — uzmite drugi ključ.`, keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (l) => l.length > 1 ? `Ključevi ${l.join(', ')}` : `Ključ ${l[0]}`,
     byeDay: 'Prijatan dan!', byeEve: 'Prijatno veče!', byeNight: 'Laku noć!', byeKey: (k) => k > 1 ? 'Vratite ključeve na mesto' : 'Vratite ključ na mesto', byeKeyS: (l) => l.length > 1 ? `Okačite ključeve ${l.join(', ')} na tablu kod recepcije` : `Okačite ključ ${l[0]} na tablu kod recepcije`, byeTime: 'Trening danas', byeMonth: 'Dolazaka ovog meseca',
     byeMot: ['Odličan posao. Vidimo se sledeći put!', 'Svaki trening se računa.', 'Telo pamti svaki dolazak.', 'Danas jači nego juče.', 'Odmorite se — mišići rastu u odmoru.'],
@@ -45,6 +46,7 @@ const L = {
     inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
+    kbT: (n) => n > 1 ? 'Ваши ключи' : 'Ваш ключ', kbS: 'Взяты на эту тренировку · верните на ресепшен при выходе', kbM: 'Мужская раздевалка', kbF: 'Женская раздевалка',
     keyT: 'Ключи от шкафчика', keyS: 'Сколько ключей взяли и номера с бирок. Для каждой бирки можно выбрать свою раздевалку.', keyM: 'Мужская', keyF: 'Женская', keyCnt: 'Сколько ключей', mL: 'М', fL: 'Ж', keyDup: 'Один и тот же номер введён дважды.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик ${n} занят — возьмите другой ключ.`, keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (l) => l.length > 1 ? `Ключи ${l.join(', ')}` : `Ключ ${l[0]}`,
     byeDay: 'Хорошего дня!', byeEve: 'Хорошего вечера!', byeNight: 'Спокойной ночи!', byeKey: (k) => k > 1 ? 'Верните ключи на место' : 'Верните ключ на место', byeKeyS: (l) => l.length > 1 ? `Повесьте ключи ${l.join(', ')} на доску у ресепшена` : `Повесьте ключ ${l[0]} на доску у ресепшена`, byeTime: 'Тренировка сегодня', byeMonth: 'Посещений в этом месяце',
     byeMot: ['Отличная работа. До встречи!', 'Каждая тренировка на счету.', 'Тело помнит каждый приход.', 'Сегодня сильнее, чем вчера.', 'Отдыхайте — мышцы растут во время отдыха.'],
@@ -73,6 +75,7 @@ const L = {
     inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
+    kbT: (n) => n > 1 ? 'Your keys' : 'Your key', kbS: 'Taken for this workout · return them to reception when you leave', kbM: "Men's locker room", kbF: "Women's locker room",
     keyT: 'Locker keys', keyS: 'How many keys you took and the tag numbers. Each tag can have its own locker room.', keyM: 'Men', keyF: 'Women', keyCnt: 'How many keys', mL: 'M', fL: 'W', keyDup: 'The same number is entered twice.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker ${n} is taken — please take another key.`, keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (l) => l.length > 1 ? `Keys ${l.join(', ')}` : `Key ${l[0]}`,
     byeDay: 'Have a great day!', byeEve: 'Have a great evening!', byeNight: 'Good night!', byeKey: (k) => k > 1 ? 'Return your keys' : 'Return your key', byeKeyS: (l) => l.length > 1 ? `Hang keys ${l.join(', ')} back on the board at reception` : `Hang key ${l[0]} back on the board at reception`, byeTime: 'Workout today', byeMonth: 'Visits this month',
     byeMot: ['Great work. See you next time!', 'Every workout counts.', 'Your body remembers every visit.', 'Stronger today than yesterday.', 'Rest up — muscles grow while you rest.'],
@@ -203,6 +206,7 @@ async function home() {
     ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
     ${rmd(c, ok, fza)}
     ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
+    ${c.in_gym?.keys?.length ? `<div class="kbx"><div class="kbh"><span class="kbi">${KEY_IC}</span><div><b>${esc(t.kbT(c.in_gym.keys.length))}</b><small>${esc(t.kbS)}</small></div></div><div class="kbl">${c.in_gym.keys.map(k => `<div class="kbk ${String(k)[0] === 'F' ? 'f' : ''}"><div class="ktg"><img src="/shared/img/key-tag.jpg" alt=""><b>${esc(String(k).slice(1))}</b></div><small>${esc(String(k)[0] === 'F' ? t.kbF : t.kbM)}</small></div>`).join('')}</div></div>` : ''}
     ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
     <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
     <div class="row2"><div class="box"><div class="k">${t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
@@ -265,7 +269,7 @@ function visitRow(v) {
   const d = v.checkin_at.slice(0, 10);
   const wd = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const m = v.checkout_at ? Math.round((new Date(v.checkout_at.replace(' ', 'T')) - new Date(v.checkin_at.replace(' ', 'T'))) / 60000) : null;
-  return `<div class="vi"><span class="d"><b>${+d.slice(8)}</b><small>${t.wd[wd]}</small></span><span class="t">${hm(v.checkin_at)} → ${v.checkout_at ? hm(v.checkout_at) : '…'}${v.auto_closed ? ` <small style="color:var(--dm)">· ${t.auto}</small>` : ''}</span><span class="m">${m != null ? dur(m) : '●'}</span></div>`;
+  return `<div class="vi"><span class="d"><b>${+d.slice(8)}</b><small>${t.wd[wd]}</small></span><span class="t">${hm(v.checkin_at)} → ${v.checkout_at ? hm(v.checkout_at) : '…'}${v.auto_closed ? ` <small style="color:var(--dm)">· ${t.auto}</small>` : ''}${(() => { let k = []; try { k = JSON.parse(v.keys || '[]') || []; } catch {} return k.length ? ` <span class="vk">${KEY_IC}${esc(k.map(keyLbl).join(', '))}</span>` : ''; })()}</span><span class="m">${m != null ? dur(m) : '●'}</span></div>`;
 }
 
 async function history() {

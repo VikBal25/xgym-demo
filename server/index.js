@@ -309,7 +309,7 @@ function clientDto(c, lang = 'sr') {
     consent_data: !!c.consent_data, consent_bday: !!c.consent_bday,
     plan_id: c.plan_id, plan: plan ? { id: plan.id, code: plan.code, name: planName(plan, lang), days: plan.days, price: plan.price } : null,
     start_date: c.start_date, end_date: c.end_date, created_at: c.created_at, ...membership(c),
-    in_gym: open ? { visit_id: open.id, since: open.checkin_at } : null,
+    in_gym: open ? { visit_id: open.id, since: open.checkin_at, keys: keysOf(open), unpaid: open.reason === 'unpaid' } : null,
   };
 }
 
@@ -387,7 +387,7 @@ C('GET', '/api/app/me', ({ client, query }) => {
   const td = today();
   const month = td.slice(0, 7);
   const st = q1("SELECT COUNT(*) n, SUM((julianday(checkout_at) - julianday(checkin_at)) * 1440) mins FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", client.id, month);
-  const last = qa("SELECT checkin_at, checkout_at, auto_closed FROM visits WHERE client_id = ? AND status = 'in' ORDER BY checkin_at DESC LIMIT 5", client.id);
+  const last = qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' ORDER BY checkin_at DESC LIMIT 5", client.id);
   const week = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", client.id, addDays(td, -((weekday(td) + 6) % 7))).n;
   return { client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
 });
@@ -501,6 +501,16 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
 A('POST', '/api/admin/visits/toggle', 'checkin', ({ body, admin }) => {
   const c = q1('SELECT * FROM clients WHERE id = ?', +body.client_id);
   if (!c) fail(404, 'not_found');
+  if (body.unpaid && !q1("SELECT 1 FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL", c.id)) {
+    const m = membership(c);
+    if (m.status === 'expired' || m.status === 'none' || m.status === 'future') {
+      const now = nowLocal();
+      const id = run("INSERT INTO visits(client_id, status, checkin_at, source, reason) VALUES(?, 'in', ?, 'admin', 'unpaid')", c.id, now).lastInsertRowid;
+      broadcast('visit', { id, type: 'in', client_id: c.id, name: shortName(c), at: now, source: 'admin', keys: [] });
+      audit(admin.id, 'visit.unpaid', `${clientName(c)} #${c.id}`);
+      return { result: 'in', unpaid: true, visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left, keys: [] };
+    }
+  }
   return toggleVisit(c, 'admin', admin.id, Array.isArray(body.keys) ? body.keys : []);
 });
 A('GET', '/api/admin/lockers', 'checkin', () => {
