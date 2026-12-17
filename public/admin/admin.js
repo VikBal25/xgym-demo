@@ -119,8 +119,9 @@ const NAV = [
   ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
   ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['site', 'globe', 'site', 'settings'],
 ];
-const XLS_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#e8f5ec" stroke="#1d6f42" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#1d6f42" stroke-width="1.4"/><rect x="2" y="10.5" width="13" height="8.5" rx="1.6" fill="#1d6f42"/><path d="M5 12.6l3.2 4.4M8.2 12.6L5 17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M10 12.6V17h3" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const PDF_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#fdecec" stroke="#c0392b" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#c0392b" stroke-width="1.4"/><rect x="1.5" y="10.5" width="15" height="8.5" rx="1.6" fill="#c0392b"/><text x="9" y="17.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="800" fill="#fff">PDF</text></svg>';
+const fileIc = (c, lb, fs = 6.4) => `<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><path d="M5.2 1.5h9.3l5.8 5.8v13.4a1.8 1.8 0 0 1-1.8 1.8H5.2a1.8 1.8 0 0 1-1.8-1.8V3.3a1.8 1.8 0 0 1 1.8-1.8z" fill="${c}"/><path d="M14.5 1.5v4a1.8 1.8 0 0 0 1.8 1.8h4z" fill="#fff" fill-opacity=".5"/><text x="11.85" y="18.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="${fs}" font-weight="900" fill="#fff" stroke="none" letter-spacing="-.15">${lb}</text></svg>`;
+const XLS_IC = fileIc('#1d7a46', 'XLS');
+const PDF_IC = fileIc('#d93025', 'PDF');
 const RAIL_TOG = '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M14 10l2 2-2 2"/></svg>';
 const railLbl = () => { try { return localStorage.xg_rail_lbl !== '0'; } catch { return true; } };
 const applyRail = () => document.documentElement.classList.toggle('rl', railLbl());
@@ -324,30 +325,152 @@ async function pageHome(main, alive) {
   if (!alive()) return;
   const td = localToday(), now = localNow();
   const open = now >= d.today_hours[0] && now < d.today_hours[1];
-  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}">${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
-  const others = 3 + ['clients', 'bar_sell|bar_manage', 'stats', 'checkin'].filter(navOk).length + (can('admins') || can('settings') ? 1 : 0);
+  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" data-k="${key}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}" draggable="false"><i class="tgrip">${MOVE_IC}</i>${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
+  const hid = homeHidden();
+  const defs = homeTileDefs().filter(x => !hid.includes(x[0]));
+  const others = defs.filter(x => x[0] !== 'visits').length;
   const bigCls = (4 + others) % 4 !== 0 && (2 + others) % 4 === 0 ? 'big low' : 'big';
+  const TL = { visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   main.innerHTML = `<div class="home">
-    <div class="hello"><div><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
-      ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}</div>
+    <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
+      ${d.birthdays_today.length ? `<span class="pill" style="background:var(--grad);color:#fff;padding:9px 14px;font-size:13px">${ic('gift', 'ic tiny')} ${t.bdayToday}: ${d.birthdays_today.map(c => esc(c.first_name + (c.last_name ? ' ' + c.last_name[0] + '.' : ''))).join(', ')}</span>` : ''}
+      <div class="hed"><button class="b w sm" id="hrs" hidden>${L('По умолчанию', 'Podrazumevano', 'Default')}</button><button class="b w sm" id="hed">${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span></button></div></div>
     <div class="hk ${can('stats') ? '' : 'hk3'}">
       <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
       <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
       ${can('stats') && d.revenue_today != null ? `<div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">din</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>` : ''}
       <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
     </div>
-    <div class="tiles">
-      ${tile('#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin')}
-      ${tile('#/new', 'add', 'new', 'or', '', 'clients')}
-      ${tile('#/clients', 'users', 'clients', '', d.total_clients)}
-      ${tile('#/clients?f=expiring', 'clock', 'exp', '', d.expiring)}
-      ${tile('#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || '')}
-      ${tile('#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage')}
-      ${tile('#/stats', 'chart', 'stats', '', '', 'stats')}
-      ${tile('#/door', 'qr', 'door', '', '', 'checkin')}
-      ${can('admins') ? tile('#/settings/admins', 'lock', 'admins') : can('settings') ? tile('#/site', 'globe', 'settings') : ''}
+    <div class="tiles" id="tiles">
+      ${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}
     </div></div>`;
-  onLive = () => later(() => alive() && pageHome(main, alive), 300);
+  homeTiles(main);
+  onLive = () => later(() => alive() && !S.homeEdit && pageHome(main, alive), 300);
+}
+const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+const homeKey = () => `xg_home_${S.me?.id || 0}`;
+const homeHidden = () => { try { return JSON.parse(localStorage[`xg_home_hide_${S.me?.id || 0}`] || '[]'); } catch { return []; } };
+const homeTileDefs = () => [['visits', 'scan', 'checkin'], ['new', 'add', 'clients'], ['clients', 'users'], ['exp', 'clock'], ['bday', 'gift'], ['bar', 'cup', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats'], ['door', 'qr', 'checkin'], ...(can('admins') ? [['admins', 'lock']] : can('settings') ? [['settings', 'globe']] : [])].filter(x => !x[2] || navOk(x[2]));
+function homeTiles(main) {
+  S.homeOff?.();
+  const box = $('#tiles', main);
+  if (!box) return;
+  let saved = [];
+  try { saved = JSON.parse(localStorage[homeKey()] || '[]'); } catch {}
+  const all = [...box.children];
+  const def = all.map(el => el.dataset.k);
+  if (saved.length) all.slice().sort((a, b) => { const ia = saved.indexOf(a.dataset.k), ib = saved.indexOf(b.dataset.k); return (ia < 0 ? 99 + def.indexOf(a.dataset.k) : ia) - (ib < 0 ? 99 + def.indexOf(b.dataset.k) : ib); }).forEach(el => box.appendChild(el));
+  const fit = () => {
+    const big = box.querySelector('.tile.big');
+    if (!big) return;
+    const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 4;
+    const kids = [...box.children];
+    const sim = (cw, rh) => {
+      const g = [], free = (r, c, w, h) => { if (c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (g[y]?.[x]) return false; return true; };
+      let cells = 0, rows = 0;
+      for (const el of kids) {
+        const [w, h] = el === big ? [Math.min(cw, cols), rh] : [1, 1];
+        let done = false;
+        for (let r = 0; !done; r++) for (let c = 0; c < cols && !done; c++) if (free(r, c, w, h)) {
+          for (let y = r; y < r + h; y++) { g[y] = g[y] || []; for (let x = c; x < c + w; x++) g[y][x] = 1; }
+          cells += w * h; rows = Math.max(rows, r + h); done = true;
+        }
+      }
+      return rows * cols - cells;
+    };
+    const ph = document.documentElement.classList.contains('ph');
+    const opts = (ph ? [[cols, 1], [1, 1]] : [[2, 2], [2, 1], [cols, 1], [3, 1], [1, 2], [1, 1]]).filter(([w]) => w <= cols);
+    let best = opts[0], bh = Infinity;
+    for (const o of opts) { const h = sim(...o); if (h < bh) { bh = h; best = o; } if (!h) break; }
+    big.style.gridColumn = `span ${Math.min(best[0], cols)}`; big.style.gridRow = `span ${best[1]}`;
+    big.classList.toggle('low', !ph && best[1] === 1);
+  };
+  fit();
+  if (S.homeFit) removeEventListener('resize', S.homeFit);
+  S.homeFit = () => box.isConnected ? fit() : removeEventListener('resize', S.homeFit);
+  addEventListener('resize', S.homeFit);
+  const btn = $('#hed', main), rst = $('#hrs', main);
+  const label = () => { btn.innerHTML = S.homeEdit ? `${ic('check')}<span>${L('Готово', 'Gotovo', 'Done')}</span>` : `${MOVE_IC}<span>${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</span>`; btn.classList.toggle('k', !!S.homeEdit); btn.classList.toggle('w', !S.homeEdit); rst.hidden = !S.homeEdit; };
+  const save = () => { try { localStorage[homeKey()] = JSON.stringify([...box.children].map(el => el.dataset.k)); } catch {} };
+  const setEdit = (on) => { S.homeEdit = on; box.classList.toggle('edit', on); [...box.children].forEach((el, i) => el.style.setProperty('--jd', `${(i % 3) * -0.09}s`)); label(); if (!on) save(); };
+  setEdit(!!S.homeEdit);
+  btn.onclick = () => setEdit(!S.homeEdit);
+  rst.onclick = () => { const first = rects(); def.forEach(k => box.appendChild(box.querySelector(`[data-k="${k}"]`))); fit(); flip(first); try { localStorage.removeItem(homeKey()); } catch {} };
+  const rects = () => new Map([...box.children].map(el => [el, el.getBoundingClientRect()]));
+  const flip = (first, skip) => {
+    for (const el of box.children) {
+      if (el === skip) continue;
+      const a = first.get(el), b = el.getBoundingClientRect();
+      if (!a) continue;
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (!dx && !dy) continue;
+      el.style.transition = 'none'; el.style.translate = `${dx}px ${dy}px`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'translate .28s cubic-bezier(.2,.8,.2,1)'; el.style.translate = '0 0'; }));
+    }
+  };
+  let hold = null, drag = null, suppress = false;
+  box.addEventListener('click', (e) => { if (S.homeEdit || suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; } }, true);
+  box.addEventListener('contextmenu', (e) => { if (S.homeEdit || hold) e.preventDefault(); });
+  const place = (cx, cy) => {
+    const { el, gx, gy } = drag;
+    const r = el.getBoundingClientRect(), sc = r.width / el.offsetWidth || 1;
+    const bl = r.left - drag.tx * sc, bt = r.top - drag.ty * sc;
+    drag.tx = (cx - gx - bl) / sc; drag.ty = (cy - gy - bt) / sc;
+    el.style.translate = `${drag.tx}px ${drag.ty}px`;
+  };
+  const start = (el, e) => {
+    const r = el.getBoundingClientRect();
+    el.style.transition = 'none'; el.style.translate = '0 0';
+    drag = { el, gx: e.clientX - r.left, gy: e.clientY - r.top, tx: 0, ty: 0, last: 0 };
+    el.classList.add('tdrag'); box.classList.add('dragging');
+    try { navigator.vibrate?.(15); } catch {}
+  };
+  const move = (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    place(e.clientX, e.clientY);
+    const now = performance.now();
+    if (now - drag.last < 110) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('#tiles > .tile');
+    const el = drag.el;
+    if (!over || over === el) return;
+    const kids = [...box.children], from = kids.indexOf(el), to = kids.indexOf(over);
+    const first = rects();
+    if (from < to) over.after(el); else over.before(el);
+    drag.last = now;
+    fit();
+    flip(first, el);
+    place(e.clientX, e.clientY);
+  };
+  const end = () => {
+    clearTimeout(hold); hold = null;
+    if (!drag) return;
+    const { el } = drag;
+    drag = null;
+    el.style.transition = 'translate .22s cubic-bezier(.2,.8,.2,1), scale .22s, box-shadow .22s';
+    el.style.translate = '0 0';
+    el.classList.remove('tdrag'); box.classList.remove('dragging');
+    setTimeout(() => { el.style.transition = ''; el.style.translate = ''; }, 260);
+    suppress = true; setTimeout(() => { suppress = false; }, 350);
+    save();
+  };
+  box.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('#tiles > .tile');
+    if (!el || e.button > 0) return;
+    const sx = e.clientX, sy = e.clientY;
+    const cancel = () => { clearTimeout(hold); hold = null; removeEventListener('pointermove', pre); };
+    const pre = (ev) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { if (S.homeEdit && !drag) { cancel(); start(el, e); move(ev); } else if (!drag) cancel(); } };
+    addEventListener('pointermove', pre);
+    addEventListener('pointerup', cancel, { once: true });
+    hold = setTimeout(() => { removeEventListener('pointermove', pre); if (!S.homeEdit) setEdit(true); suppress = true; start(el, e); }, S.homeEdit ? 160 : 550);
+  });
+  addEventListener('pointermove', move, { passive: false });
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  const detach = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); removeEventListener('hashchange', off); };
+  const off = () => { detach(); if (S.homeEdit) { save(); S.homeEdit = false; } };
+  S.homeOff = detach;
+  addEventListener('hashchange', off);
 }
 
 async function pageVisits(main, alive) {
@@ -597,9 +720,9 @@ async function doorPrint(el, alive, cleanup) {
   draw();
 }
 
-const CSV_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#e8f1fb" stroke="#1f6fb2" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#1f6fb2" stroke-width="1.4"/><rect x="2" y="11" width="15" height="7.5" rx="1.6" fill="#1f6fb2"/><text x="9.5" y="16.9" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Arial" fill="#fff">CSV</text></svg>';
-const JSON_IC = '<svg class="ic fic" viewBox="0 0 24 24"><path d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z" fill="#f1ebfb" stroke="#6b3fb8" stroke-width="1.4"/><path d="M14.5 2.5V7.5h5" fill="none" stroke="#6b3fb8" stroke-width="1.4"/><rect x="1.5" y="11" width="16" height="7.5" rx="1.6" fill="#6b3fb8"/><text x="9.5" y="16.9" text-anchor="middle" font-size="5.2" font-weight="800" font-family="Arial" fill="#fff">JSON</text></svg>';
-const VCF_IC = '<svg class="ic fic" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="#fff1e8" stroke="#e8590c" stroke-width="1.4"/><circle cx="8.5" cy="10.5" r="2.4" fill="#e8590c"/><path d="M4.8 16.6c.6-2 2.1-3 3.7-3s3.1 1 3.7 3" fill="#e8590c"/><path d="M14 9.5h5M14 12.5h5M14 15.5h3.2" stroke="#e8590c" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const CSV_IC = fileIc('#1f6fc5', 'CSV');
+const JSON_IC = fileIc('#7b3fd0', 'JSON', 5.1);
+const VCF_IC = '<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><rect x="2" y="4" width="20" height="16" rx="3" fill="#ea6a1f"/><circle cx="8.4" cy="10.3" r="2.5" fill="#fff"/><path d="M4.6 16.8c.5-2.2 2-3.4 3.8-3.4s3.3 1.2 3.8 3.4z" fill="#fff"/><rect x="13.4" y="8.6" width="5.8" height="1.7" rx=".85" fill="#fff"/><rect x="13.4" y="11.7" width="5.8" height="1.7" rx=".85" fill="#fff" fill-opacity=".8"/><rect x="13.4" y="14.8" width="3.8" height="1.7" rx=".85" fill="#fff" fill-opacity=".6"/></svg>';
 const SORT_IC = { '': '<svg class="ic so" viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>', asc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', desc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' };
 const CARET = '<svg class="ic cr" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
 function ddMenu(anchor, html, onPick, cls = '') {
@@ -621,17 +744,24 @@ function ddMenu(anchor, html, onPick, cls = '') {
   $$('[data-v]', m).forEach(b => b.onclick = () => { close(); onPick(b.dataset.v, b); });
   return m;
 }
+const expFmts = (what) => [['xlsx', XLS_IC, 'Excel', '.xlsx', L('Таблица для Excel, Numbers, Google Таблиц', 'Tabela za Excel, Numbers, Google Tabele', 'Spreadsheet for Excel, Numbers, Google Sheets')],
+  ['pdf', PDF_IC, 'PDF', L('печать', 'štampa', 'print'), L('Готовый к печати документ, сохранить как PDF', 'Dokument spreman za štampu, sačuvaj kao PDF', 'Print-ready document, save as PDF')],
+  ['csv', CSV_IC, 'CSV', '.csv', L('Простой текст с разделителями — для любых программ', 'Običan tekst sa razdvajačima — za sve programe', 'Plain text with separators — for any program')],
+  ['jsonfile', JSON_IC, 'JSON', '.json', L('Для программистов и переноса в другие системы', 'Za programere i prenos u druge sisteme', 'For developers and moving to other systems')],
+  ...(what === 'clients' ? [['vcf', VCF_IC, L('Контакты', 'Kontakti', 'Contacts'), '.vcf', L('Визитки vCard — импорт в телефон или Google Контакты', 'vCard vizitke — uvoz u telefon ili Google kontakte', 'vCard — import into phone or Google Contacts')]] : [])];
+function exportMenu(anchor, what, { query = '', title = '', from = localToday(), to = localToday(), head = '' } = {}) {
+  ddMenu(anchor, (head ? `<div class="ddt">${esc(head)}</div>` : '') + expFmts(what).map(([k, icn, nm, ext, sub]) => `<button data-v="${k}" class="exi">${icn}<span><b>${esc(nm)} <em>${esc(ext)}</em></b><small>${esc(sub)}</small></span></button>`).join(''), (k) => {
+    const qs = [what === 'clients' ? '' : `from=${from}&to=${to}`, query].filter(Boolean).join('&');
+    if (k === 'pdf') return exportPdf(what, title, from, to, query);
+    const a = document.createElement('a'); a.href = `/api/admin/export/${what}?${qs ? qs + '&' : ''}fmt=${k}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  }, 'ex');
+}
 async function pageClients(main, alive) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const st = S.cl || (S.cl = { sort: '', dir: 'asc', plan: '', status: '', page: 0, per: (() => { try { return +localStorage.xg_cl_per || 25; } catch { return 25; } })() });
   let filter = params.get('f') || st.filter || 'all', q = st.q || '';
   if (params.get('f')) { st.filter = filter; st.page = 0; }
   const PERS = [25, 45, 65, 100];
-  const FMTS = [['xlsx', XLS_IC, 'Excel', '.xlsx', L('Таблица для Excel, Numbers, Google Таблиц', 'Tabela za Excel, Numbers, Google Tabele', 'Spreadsheet for Excel, Numbers, Google Sheets')],
-    ['csv', CSV_IC, 'CSV', '.csv', L('Простой текст с разделителями — для любых программ', 'Običan tekst sa razdvajačima — za sve programe', 'Plain text with separators — for any program')],
-    ['pdf', PDF_IC, 'PDF', L('печать', 'štampa', 'print'), L('Готовый к печати список, сохранить как PDF', 'Spisak spreman za štampu, sačuvaj kao PDF', 'Print-ready list, save as PDF')],
-    ['jsonfile', JSON_IC, 'JSON', '.json', L('Для программистов и переноса в другие системы', 'Za programere i prenos u druge sisteme', 'For developers and moving to other systems')],
-    ['vcf', VCF_IC, L('Контакты', 'Kontakti', 'Contacts'), '.vcf', L('Визитки vCard — импорт в телефон или Google Контакты', 'vCard vizitke — uvoz u telefon ili Google kontakte', 'vCard — import into phone or Google Contacts')]];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
     <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<button class="b fx ctb" id="exb">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}${CARET}</button>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
@@ -689,14 +819,7 @@ async function pageClients(main, alive) {
     $('#clrs') && ($('#clrs').onclick = () => { Object.assign(st, { sort: '', dir: 'asc', plan: '', status: '', page: 0 }); load(); });
     $$('#ct [data-pg]').forEach(b => b.onclick = () => { st.page = +b.dataset.pg; load().then(() => $('#ct').scrollIntoView({ block: 'start', behavior: 'smooth' })); });
   };
-  if ($('#exb')) $('#exb').onclick = () => {
-    const n = last?.total ?? 0;
-    ddMenu($('#exb'), `<div class="ddt">${L(`Выгрузить ${n} клиентов — с текущими фильтрами и сортировкой`, `Izvezi ${n} članova — sa trenutnim filterima i sortiranjem`, `Export ${n} members — with current filters and sorting`)}</div>` +
-      FMTS.map(([k, icn, nm, ext, sub]) => `<button data-v="${k}" class="exi">${icn}<span><b>${esc(nm)} <em>${esc(ext)}</em></b><small>${esc(sub)}</small></span></button>`).join(''), (k) => {
-      if (k === 'pdf') return exportPdf('clients', t.cl.title, localToday(), localToday(), qs());
-      const a = document.createElement('a'); a.href = `/api/admin/export/clients?${qs({ fmt: k })}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
-    }, 'ex');
-  };
+  if ($('#exb')) $('#exb').onclick = () => { const n = last?.total ?? 0; exportMenu($('#exb'), 'clients', { query: qs(), title: t.cl.title, head: L(`Выгрузить ${n} клиентов — с текущими фильтрами и сортировкой`, `Izvezi ${n} članova — sa trenutnim filterima i sortiranjem`, `Export ${n} members — with current filters and sorting`) }); };
   $$('#fl button').forEach(b => b.onclick = () => { filter = st.filter = b.dataset.f; st.page = 0; load(); });
   let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = st.q = $('#cq').value.trim(); st.page = 0; load(); }, 180); };
   await load();
@@ -1195,7 +1318,7 @@ function barReport() {
     <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
       <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
       <div id="xv" class="xv"></div>
-      <div class="acts"><button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${t.bar.pdf}</button><button class="b fx big" id="xok">${XLS_IC}${t.bar.repGo}</button></div></div>`, { cls: 'xmod' });
+      <div class="acts"><button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${t.bar.pdf}</button><button class="b fx big" id="xok">${XLS_IC}${t.bar.repGo}${CARET}</button></div></div>`, { cls: 'xmod' });
   const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
   let seq = 0;
   const show = async () => {
@@ -1212,7 +1335,7 @@ function barReport() {
   };
   $$('[data-xp]', m).forEach(b => b.onclick = () => { const x = P[+b.dataset.xp]; $('#xf', m).value = x[1]; $('#xt', m).value = x[2]; $$('[data-xp]', m).forEach(o => o.classList.toggle('on', o === b)); show(); });
   ['#xf', '#xt'].forEach(sel => $(sel, m).onchange = () => { $$('[data-xp]', m).forEach(o => o.classList.remove('on')); show(); });
-  $('#xok', m).onclick = () => { const [f, to] = rng(); location.href = `/api/admin/export/bar?from=${f}&to=${to}`; };
+  $('#xok', m).onclick = () => { const [f, to] = rng(); exportMenu($('#xok', m), 'bar', { title: L('Мини-бар', 'Mini-bar', 'Mini bar'), from: f, to, head: f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}` }); };
   $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdfFull(f, to); };
   show();
 }
@@ -1378,8 +1501,8 @@ function exportPeriod() {
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
     const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><a class="b fx sm" href="/api/admin/export/${k}${qs}">${XLS_IC}Excel</a><button class="b fp sm" data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}PDF</button></div>`; }).join('');
-    $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to));
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><button class="b fx sm" data-xq="${k}" data-n="${esc(n)}">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}${CARET}</button></div>`; }).join('');
+    $$('[data-xq]').forEach(b => b.onclick = () => exportMenu(b, b.dataset.xq, { title: b.dataset.n, from: f, to, head: b.dataset.xq === 'clients' ? b.dataset.n : `${b.dataset.n} · ${per}` }));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
   ['#xf', '#xt'].forEach(id => $(id).onchange = () => { if ($('#xf').value && $('#xt').value && $('#xf').value > $('#xt').value) [$('#xf').value, $('#xt').value] = [$('#xt').value, $('#xf').value]; draw(); });
@@ -1462,7 +1585,11 @@ function pageAppSettings(main, tab, selId) {
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
         ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
       </div>
-      <div class="cardw sset"><div class="ch"><h3>${t.aset.soon}</h3></div><div class="empty" style="text-align:left;padding:4px 20px 22px">${t.aset.soonS}</div></div></div>`;
+      <div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
+        ${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
+        <div class="htn">${L('Скрытые плитки остаются доступны через меню слева. Настройка сохраняется для вашего входа на этом устройстве.', 'Skrivene pločice ostaju dostupne iz menija levo. Podešavanje se čuva za vašu prijavu na ovom uređaju.', 'Hidden tiles stay available in the left menu. Saved for your sign-in on this device.')}</div></div></div>`;
+    $$('[data-ht]').forEach(b => b.onclick = () => { const k = b.dataset.ht, h = homeHidden(), vis = homeTileDefs().filter(x => !h.includes(x[0])).length; if (!h.includes(k) && vis <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad'); const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; try { localStorage[`xg_home_hide_${S.me?.id || 0}`] = JSON.stringify(n); } catch {} b.classList.toggle('on', !n.includes(k)); });
+    if ($('#s_ho')) $('#s_ho').onclick = () => { S.homeEdit = true; };
     if ($('#s_rl')) $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
     $$('[data-th]').forEach(b => b.onclick = () => { try { localStorage.xg_admin_theme = b.dataset.th; } catch {} applyAdmTheme(); draw(); });
     $$('[data-lg]').forEach(b => b.onclick = () => { lang = b.dataset.lg; localStorage.xg_admin_lang = lang; t = T[lang]; shell(); render(); });
