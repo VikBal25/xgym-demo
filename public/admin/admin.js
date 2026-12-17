@@ -819,7 +819,34 @@ async function pageClients(main, alive) {
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const act = can('clients') || can('clients_delete');
-  const cols = `grid-template-columns:44px minmax(0,1.6fr) 150px 150px 112px 176px 140px${act ? ' 84px' : ''}`;
+  const CW = { no: '44px', name: 'minmax(0,1.6fr)', phone: '150px', plan: '150px', end: '112px', status: '176px', last: '140px' };
+  const COLK = ['no', 'name', 'phone', 'plan', 'end', 'status', 'last'];
+  const hid = new Set((() => { try { return JSON.parse(localStorage.xg_cl_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && CW[k]));
+  const colsCss = () => `grid-template-columns:${COLK.filter(k => !hid.has(k)).map(k => CW[k]).join(' ')}${act ? ' 84px' : ''}`;
+  let cols = colsCss();
+  const COLS_IC = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>';
+  const colName = (k) => ({ no: t.cl.no, name: t.cl.name, phone: t.cl.phone, plan: t.cl.plan, end: t.cl.until, status: t.cl.status, last: t.cl.last })[k];
+  const applyCols = () => {
+    cols = colsCss();
+    const ct = $('#ct'); if (!ct) return;
+    COLK.forEach(k => ct.classList.toggle('hc-' + k, hid.has(k)));
+    $$('#ct .tr:not(.audr)').forEach(r => r.setAttribute('style', cols));
+    const cb = $('#colb'); if (cb) { cb.classList.toggle('on', hid.size > 0); cb.querySelector('em').textContent = hid.size ? `${COLK.length - hid.size}/${COLK.length}` : ''; }
+  };
+  const colsMenu = (anchor) => ddMenu(anchor, `<div class="ddt">${L('Что показывать в таблице', 'Šta prikazati u tabeli', 'Show in table')}</div>` + COLK.map(k => `<button data-v="${k}" class="colo" ${k === 'name' ? 'disabled' : ''}><span class="ckb ${hid.has(k) ? '' : 'on'}">${ic('check')}</span>${esc(colName(k))}${k === 'name' ? `<small>${L('всегда', 'uvek', 'always')}</small>` : ''}</button>`).join('') + `<div class="ddn">${L('Поиск ищет по всем данным, даже по скрытым столбцам', 'Pretraga traži po svim podacima, i u skrivenim kolonama', 'Search looks through all data, hidden columns too')}</div>` + (hid.size ? `<button data-v="all" class="colr">${L('Показать все столбцы', 'Prikaži sve kolone', 'Show all columns')}</button>` : ''), (k) => {
+    if (k === 'all') hid.clear(); else if (k !== 'name') { if (hid.has(k)) hid.delete(k); else hid.add(k); }
+    try { localStorage.xg_cl_hide = JSON.stringify([...hid]); } catch {}
+    load().then(() => { const b = $('#colb'); if (b) colsMenu(b); });
+  }, 'cols');
+  const qDig = () => { const d = q.replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0'); return d.length >= 3 ? d : ''; };
+  const hitHint = (c) => {
+    if (!q) return '';
+    const out = [], qi = q.trim().replace(/^№\s*/, '');
+    if (hid.has('no') && String(c.id) === qi) out.push(`№ ${hl(String(c.id), q, true)}`);
+    if (hid.has('phone') && qDig() && String(c.phone || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0').includes(qDig())) out.push(`${ic('phone', 'ic tiny')}${hl(c.phone, q, true)}`);
+    if (c.card_no && c.card_no.toLowerCase() === q.trim().toLowerCase() && String(c.id) !== qi) out.push(`${L('Карта', 'Kartica', 'Card')} ${esc(c.card_no)}`);
+    return out.length ? `<small class="mhit">${L('Найдено', 'Pronađeno', 'Match')}: ${out.join(' · ')}</small>` : '';
+  };
   const plans = S.info?.plans || [];
   const STS = ['active', 'expiring', 'future', 'frozen', 'expired', 'none'];
   const stName = (k) => k === 'frozen' ? L('Заморожен', 'Zamrznuta', 'Frozen') : k === 'future' ? L('Начнётся позже', 'Počinje kasnije', 'Starts later') : t.st[k];
@@ -828,10 +855,13 @@ async function pageClients(main, alive) {
   const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k || cur ? 'on' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
   let last = null, seq = 0;
   const canDel = can('clients_delete'), sel = new Map();
+  let selMode = false;
+  const SEL_IC = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><path d="M5 7l1.5 1.5L9 6"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M14 7h7M14 17h7"/></svg>';
   const bulk = document.createElement('div'); bulk.className = 'bulk'; bulk.hidden = true; main.appendChild(bulk);
   const drawBulk = () => {
-    bulk.hidden = !sel.size;
-    if (!sel.size) return;
+    bulk.hidden = !selMode;
+    if (!selMode) return;
+    if (!sel.size) { bulk.innerHTML = `<span class="bn bh">${ic('check')}${L('Отмечайте клиентов галочкой или нажатием на строку', 'Označite članove kvačicom ili klikom na red', 'Tick members or tap their row')}</span><button class="b w sm" id="bkx">${L('Готово', 'Gotovo', 'Done')}</button>`; $('#bkx', bulk).onclick = () => { selMode = false; load(); }; return; }
     bulk.innerHTML = `<span class="bn">${ic('check')}${L('Выбрано', 'Izabrano', 'Selected')}: <b>${sel.size}</b></span><button class="b w sm" id="bkc">${ic('x', 'ic tiny')}<span class="bt">${L('Снять выделение', 'Poništi izbor', 'Clear selection')}</span></button><button class="b rd sm" id="bkd">${ic('trash')}${L('Удалить', 'Obriši', 'Delete')} (${sel.size})</button>`;
     $('#bkc', bulk).onclick = () => { sel.clear(); paintSel(); };
     $('#bkd', bulk).onclick = () => bulkDeleteDialog([...sel.values()], (done) => { done.forEach(id => sel.delete(id)); paintSel(); load(); });
@@ -853,15 +883,20 @@ async function pageClients(main, alive) {
     const planCur = st.plan === 'none' ? L('Без абонемента', 'Bez članarine', 'No membership') : st.plan ? planNameById(+st.plan) : '';
     const from = r.total ? st.page * st.per + 1 : 0, to = Math.min(r.total, (st.page + 1) * st.per);
     const pg = () => { const out = [], cur = st.page; for (let i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) out.push(i); else if (out[out.length - 1] !== '…') out.push('…'); } return out; };
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3>${canDel && r.clients.length ? `<button type="button" class="ckall" id="ckall"><span class="ckb">${ic('check')}</span><em></em></button>` : ''}<div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3>${canDel && r.clients.length ? `<button type="button" class="b sm selm ${selMode ? 'k' : 'w'}" id="selm" data-tt="${esc(selMode ? L('Выйти из режима выбора', 'Izađi iz režima izbora', 'Leave selection mode') : L('Включите, чтобы отметить нескольких клиентов и удалить их одной кнопкой', 'Uključite da označite više članova i obrišete ih jednim klikom', 'Turn on to mark several members and delete them at once'))}">${selMode ? ic('x', 'ic tiny') : SEL_IC}<span>${selMode ? L('Готово', 'Gotovo', 'Done') : L('Выбрать несколько', 'Izaberi više', 'Select several')}</span></button>${selMode ? `<button type="button" class="ckall" id="ckall"><span class="ckb">${ic('check')}</span><em></em></button>` : ''}` : ''}<div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<button type="button" class="b w sm colb" id="colb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}">${COLS_IC}<span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button><label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
       <div class="tr th" style="${cols}">${hdr('no', t.cl.no)}${hdr('name', t.cl.name)}${hdr('phone', t.cl.phone)}${ddh('plan', t.cl.plan, planCur)}${hdr('end', t.cl.until)}${ddh('status', t.cl.status, st.status ? stName(st.status) : '')}${hdr('last', t.cl.last)}${act ? '<span></span>' : ''}</div>` +
-      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${q ? hl(String(c.id), q, true) : c.id}</span><span class="who">${canDel ? `<span class="ckb" data-ck="${c.id}" role="checkbox" aria-checked="false" aria-label="${esc(c.name)}">${ic('check')}</span>` : ''}${avatar(c)}<span><b>${q ? hl(c.name, q) : esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
-        <span class="mono" data-n="№ ${c.id}">${q ? hl(c.phone, q, true) : esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
+      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${q ? hl(String(c.id), q, true) : c.id}</span><span class="who">${canDel ? `<span class="ckb" data-ck="${c.id}" role="checkbox" aria-checked="false" aria-label="${esc(c.name)}">${ic('check')}</span>` : ''}${avatar(c)}<span><b>${q ? hl(c.name, q) : esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}${hitHint(c)}</span></span>
+        <span class="mono pcl" data-n="№ ${c.id}"><i class="pv">${q ? hl(c.phone, q, true) : esc(c.phone)}</i></span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
       (r.total > st.per ? `<div class="pgn"><span>${from}–${to} ${L('из', 'od', 'of')} ${r.total}</span><div class="pgb"><button class="b w sm" data-pg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button>${pg().map(i => i === '…' ? '<i>…</i>' : `<button class="b sm ${i === st.page ? 'k' : 'w'}" data-pg="${i}">${i + 1}</button>`).join('')}<button class="b w sm" data-pg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '');
     const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
     $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
     $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], () => { sel.delete(+b.dataset.cdl); paintSel(); load(); }); });
     $$('#ct [data-ck]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const id = +b.dataset.ck; if (sel.has(id)) sel.delete(id); else sel.set(id, byId[id]); paintSel(); });
+    $('#ct').classList.toggle('selm', selMode);
+    applyCols();
+    $('#colb') && ($('#colb').onclick = (e) => { e.preventDefault(); if (document.querySelector('.ddm.cols')) { document.querySelector('.ddm.cols').remove(); return; } colsMenu($('#colb')); });
+    $('#selm') && ($('#selm').onclick = () => { selMode = !selMode; if (!selMode) sel.clear(); load(); });
+    if (selMode) $$('#ct a.tr').forEach(a => a.addEventListener('click', (e) => { const b = a.querySelector('[data-ck]'); if (!b || e.target.closest('.cact')) return; e.preventDefault(); b.click(); }));
     $('#ckall') && ($('#ckall').onclick = () => { const all = r.clients.every(c => sel.has(c.id)); r.clients.forEach(c => all ? sel.delete(c.id) : sel.set(c.id, c)); paintSel(); });
     paintSel();
     $$('#ct [data-s]').forEach(b => b.onclick = () => {
@@ -1108,7 +1143,7 @@ async function auditWeeks(box, w = 0) {
   box.querySelector('.audm')?.remove();
   const short = (d) => dmy(d).slice(0, 5);
   box.insertAdjacentHTML('beforeend', `<div class="audwk"><span>${short(r.from)} – ${dmy(r.to)}</span><b>${r.items.length}</b></div>` +
-    (r.items.length ? r.items.map(l => `<div class="tr" style="grid-template-columns:120px 100px 170px minmax(0,1fr);min-height:40px;font-size:13px"><span class="mono muted">${short(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${l.admin_name ? esc(l.admin_name) : `<span class="muted">${L('Клиент', 'Član', 'Member')}</span>`}</b><span>${esc(AUD[lang][l.action] || l.action)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((l.details || '').replace(/ #\d+/, ''))}</span></div>`).join('') : `<div class="audempty">${t.adm.logEmpty}</div>`) +
+    (r.items.length ? r.items.map(l => `<div class="tr audr" style="grid-template-columns:120px 100px 170px minmax(0,1fr);min-height:40px;font-size:13px"><span class="mono muted">${short(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${l.admin_name ? esc(l.admin_name) : `<span class="muted">${L('Клиент', 'Član', 'Member')}</span>`}</b><span>${esc(AUD[lang][l.action] || l.action)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((l.details || '').replace(/ #\d+/, ''))}</span></div>`).join('') : `<div class="audempty">${t.adm.logEmpty}</div>`) +
     (r.more ? `<button class="audm" type="button">${ic('down')}${t.adm.logMore(short(r.prev.from), dmy(r.prev.to))}</button>` : `<div class="audempty audm">${t.adm.logEnd}</div>`));
   const m = box.querySelector('button.audm');
   if (m) m.onclick = () => { m.disabled = true; auditWeeks(box, w + 1); };

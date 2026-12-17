@@ -118,6 +118,6 @@ export function hl(text, q, digits = false) {
     }
   }
   let out = '', open = false;
-  chars.forEach((ch, i) => { if (on[i] && !open) { out += '<mark class="hl">'; open = true; } if (!on[i] && open) { out += '</mark>'; open = false; } out += esc(ch); });
+  chars.forEach((ch, i) => { if (on[i] && !open) { out += '<mark class="qhl">'; open = true; } if (!on[i] && open) { out += '</mark>'; open = false; } out += esc(ch); });
   return out + (open ? '</mark>' : '');
 }
