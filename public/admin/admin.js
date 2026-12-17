@@ -1,4 +1,4 @@
-import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO, PERSON, hl } from '/shared/ui.js';
+import { ic, $, $$, esc, din as dinR, initials, hm, dmy, api, qrSvg, toast, LOGO, PERSON, hl } from '/shared/ui.js';
 import { VERSION } from '/shared/version.js';
 import { T } from './i18n.js';
 import { PRESETS, ICONS } from '/shared/special.js';
@@ -6,6 +6,10 @@ import { PRESETS, ICONS } from '/shared/special.js';
 const L = (ru, sr, en) => (lang === 'sr' ? sr : lang === 'en' ? (en ?? ru) : ru);
 let lang = ['ru', 'sr', 'en'].includes(localStorage.xg_admin_lang) ? localStorage.xg_admin_lang : 'ru';
 let t = T[lang];
+const eurOn = () => S.cur?.cur === 'EUR' && S.cur?.rate > 0;
+const din = (n) => { if (!eurOn()) return dinR(n); const v = (n || 0) / S.cur.rate, big = Math.abs(v) >= 1000; const [i, f] = v.toFixed(big ? 0 : 2).split('.'); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (f ? ',' + f : ''); };
+const cu = () => eurOn() ? '€' : 'din';
+globalThis.xgCu = cu;
 const S = { me: null, info: null, live: false, es: null, pageId: 0, timers: [], accessFor: null, photoVer: Date.now() };
 const can = (p) => S.me && (S.me.is_owner || S.me.perms.includes(p));
 const root = $('#root');
@@ -91,9 +95,9 @@ function drawNotif() {
 async function shiftDialog() {
   let s; try { s = await api('/api/admin/shift'); } catch (e) { toast(errMsg(e), 'bad'); return; }
   const dlg = modal(`<div class="mh"><div><h2>${t.sh.title}</h2><small>${L('Закрывает', 'Zatvara', 'Closed by')}: ${esc(S.me.name)} · ${s.first ? hm(s.first) : '—'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb"><div class="xv"><div class="xsum"><div><small>${t.nt.salesN}</small><b>${s.n}</b></div><div><small>${t.bar.total}</small><b>${din(s.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${s.qty}</b></div></div>
-      ${s.sellers?.length ? `<div class="xsel"><div class="xslh">${L('Кто продавал', 'Ko je prodavao', 'Who sold')}</div>${s.sellers.map(x => `<div class="xsl"><span class="xav">${esc(initials(x.name))}</span><b>${esc(x.name)}</b><small>${x.n} ${t.nt.sales} · ${x.q} ${t.nt.pcs}</small><em class="mono">${din(x.total)} din</em></div>`).join('')}</div>` : ''}
-      ${s.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${s.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>` : `<div class="empty">${t.sh.empty}</div>`}</div>
+    <div class="mb"><div class="xv"><div class="xsum"><div><small>${t.nt.salesN}</small><b>${s.n}</b></div><div><small>${t.bar.total}</small><b>${din(s.total)} ${cu()}</b></div><div><small>${t.bar.pcs}</small><b>${s.qty}</b></div></div>
+      ${s.sellers?.length ? `<div class="xsel"><div class="xslh">${L('Кто продавал', 'Ko je prodavao', 'Who sold')}</div>${s.sellers.map(x => `<div class="xsl"><span class="xav">${esc(initials(x.name))}</span><b>${esc(x.name)}</b><small>${x.n} ${t.nt.sales} · ${x.q} ${t.nt.pcs}</small><em class="mono">${din(x.total)} ${cu()}</em></div>`).join('')}</div>` : ''}
+      ${s.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${s.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} ${cu()}</b></div>`).join('')}</div>` : `<div class="empty">${t.sh.empty}</div>`}</div>
       <p class="muted" style="font-size:13px;margin-top:14px">${t.sh.note}</p>
       <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="shc" ${s.n ? '' : 'disabled'}>${ic('check')}${t.sh.close}</button></div></div>`, { cls: 'xmod' });
   $('#shc', dlg).onclick = async () => {
@@ -282,6 +286,7 @@ function connectEvents() {
     if (S.accessFor === d.client_id) $('#accOk')?.removeAttribute('hidden');
   });
   es.addEventListener('home', (e) => { const d = JSON.parse(e.data); S.home = { order: d.order, hidden: d.hidden }; if (d.by !== S.me?.id || !S.homeEdit) S.homeLive?.(); });
+  es.addEventListener('currency', (e) => { const d = JSON.parse(e.data), ch = d.cur !== S.cur?.cur || d.rate !== S.cur?.rate; S.cur = d; if (ch) render(); });
   es.addEventListener('settings', () => api('/api/public/info').then(i => S.info = i).catch(() => {}));
 }
 let onLive = null;
@@ -335,11 +340,11 @@ async function pageHome(main, alive) {
   const TL = { visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   main.innerHTML = `<div class="home">
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
-      <div class="hed"><span class="hqa">${quickBtns()}</span>${can('settings') ? `<span class="hlay"><button class="hib" id="hrs" hidden data-tt="${esc(L('Вернуть порядок по умолчанию', 'Vrati podrazumevani raspored', 'Restore default order'))}" aria-label="${esc(L('По умолчанию', 'Podrazumevano', 'Default'))}">${RESET_IC}</button><button class="hib" id="hed">${MOVE_IC}</button></span>` : ''}</div></div>
+      <div class="hed"><span class="hqa">${quickBtns()}</span>${can('settings') ? `<span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span>` : ''}</div></div>
     <div class="hk ${can('stats') ? '' : 'hk3'}">
       <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
       <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
-      ${can('stats') && d.revenue_today != null ? `<div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">din</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>` : ''}
+      ${can('stats') && d.revenue_today != null ? `<div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">${cu()}</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>` : ''}
       <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
     </div>
     <div class="tiles" id="tiles">
@@ -350,7 +355,6 @@ async function pageHome(main, alive) {
   onLive = () => later(() => alive() && !S.homeEdit && pageHome(main, alive), 300);
   S.homeLive = () => alive() && !S.homeEdit && pageHome(main, alive);
 }
-const RESET_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
 const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9.5 7-.3.9-1.2 2.4-2.7 3.8M6.6 6.6C4.4 8 3 10.3 2.5 12c.6 1.8 4 7 9.5 7 1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const homeHidden = () => S.home?.hidden || [];
@@ -398,15 +402,14 @@ function homeTiles(main) {
   if (S.homeFit) removeEventListener('resize', S.homeFit);
   S.homeFit = () => box.isConnected ? fit() : removeEventListener('resize', S.homeFit);
   addEventListener('resize', S.homeFit);
-  const btn = $('#hed', main), rst = $('#hrs', main), mayEdit = !!btn;
+  const btn = $('#hed', main), mayEdit = !!btn;
   if (!mayEdit) S.homeEdit = false;
-  const label = () => { if (!mayEdit) return; btn.innerHTML = S.homeEdit ? ic('check') : MOVE_IC; btn.dataset.tt = S.homeEdit ? L('Готово — сохранить порядок', 'Gotovo — sačuvaj raspored', 'Done — save order') : L('Изменить порядок плиток', 'Promeni raspored pločica', 'Rearrange tiles'); btn.setAttribute('aria-label', btn.dataset.tt); btn.classList.toggle('on', !!S.homeEdit); rst.hidden = !S.homeEdit; };
+  const label = () => { if (!mayEdit) return; btn.innerHTML = S.homeEdit ? ic('check') : MOVE_IC; btn.dataset.tt = S.homeEdit ? L('Готово — сохранить порядок', 'Gotovo — sačuvaj raspored', 'Done — save order') : L('Изменить порядок плиток', 'Promeni raspored pločica', 'Rearrange tiles'); btn.setAttribute('aria-label', btn.dataset.tt); btn.classList.toggle('on', !!S.homeEdit); };
   const save = () => { if (!mayEdit) return; const o = [...box.children].map(el => el.dataset.k); const full = [...o, ...(S.home?.order || []).filter(k => !o.includes(k))]; if (JSON.stringify(full) !== JSON.stringify(S.home?.order || [])) homeSave({ order: full }); };
   const setEdit = (on) => { S.homeEdit = on; box.classList.toggle('edit', on); [...box.children].forEach((el, i) => el.style.setProperty('--jd', `${(i % 3) * -0.09}s`)); label(); if (!on) save(); };
   setEdit(!!S.homeEdit);
   if (mayEdit) {
     btn.onclick = () => setEdit(!S.homeEdit);
-    rst.onclick = () => { const first = rects(); def.forEach(k => box.appendChild(box.querySelector(`[data-k="${k}"]`))); fit(); flip(first); homeSave({ order: [] }); };
   }
   const rects = () => new Map([...box.children].map(el => [el, el.getBoundingClientRect()]));
   const flip = (first, skip) => {
@@ -1022,7 +1025,7 @@ async function pageForm(id, main = $('#main')) {
           <div class="full er" id="fe" style="color:#c62828;font-weight:600;font-size:14px"></div>
         </form></div>
       ${c ? '' : `<div class="cardw" style="padding:20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.reg.plan}</h3>
-        <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days}</small></span><span class="pr">${din(p.price)} din</span></button>`).join('')}
+        <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}
           <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button></div>
         ${can('payments') ? `<div class="sum" id="ps"></div>` : ''}</div>`}
     </div>`;
@@ -1030,7 +1033,7 @@ async function pageForm(id, main = $('#main')) {
   const drawPlan = () => {
     $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
     const p = memPlans.find(p => p.id === st.plan);
-    if ($('#ps')) $('#ps').innerHTML = p ? `<div><span>${t.reg.toPay}</span><br><span>${t.reg.from}: ${dmy(td)} → ${dmy(addDaysLocal(td, p.days - 1))}</span></div><b>${din(p.price)} din</b>` : `<div><span>${t.reg.noPlan}</span></div><b>0</b>`;
+    if ($('#ps')) $('#ps').innerHTML = p ? `<div><span>${t.reg.toPay}</span><br><span>${t.reg.from}: ${dmy(td)} → ${dmy(addDaysLocal(td, p.days - 1))}</span></div><b>${din(p.price)} ${cu()}</b>` : `<div><span>${t.reg.noPlan}</span></div><b>0</b>`;
   };
   $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p ? +b.dataset.p : null; drawPlan(); });
   if (!c) drawPlan();
@@ -1153,11 +1156,11 @@ function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate
 
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную',
-    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни' },
+    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz',
-    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani' },
+    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
   en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out',
-    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days' },
+    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
 };
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
@@ -1208,7 +1211,7 @@ async function pageClient(id, main = $('#main')) {
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3></div>${vSum}<div class="vcal">${cal}</div></div>
         ${d.payments ? `<div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
           ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
-            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> din</span><span class="muted">${esc(p.admin_name || '')}</span>
+            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> ${cu()}</span><span class="muted">${esc(p.admin_name || '')}</span>
               <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>` : ''}
         ${d.log.length ? `<div class="cardw tbl"><div class="ch"><h3>${t.cc.log}</h3></div>${d.log.map(l => `<div class="tr" style="grid-template-columns:130px 160px minmax(0,1fr);min-height:42px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${esc(AUD[lang][l.action] || l.action)}</b><span>${esc(l.details.replace(/^.*?#\d+ · ?/, ''))} · <span class="muted">${esc(l.admin_name || '')}</span></span></div>`).join('')}</div>` : ''}
       </div></div>`;
@@ -1228,14 +1231,14 @@ function openRenew(c, done) {
   const td = localToday();
   const start = c.end_date && c.end_date >= td ? addDaysLocal(c.end_date, 1) : td;
   const m = modal(`<div class="mh"><div><h2>${t.cc.renewT}</h2><small>${esc(c.name)} · ${t.cc.renewS(dmy(start))}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb"><div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days} · ${dmy(start)} → ${dmy(addDaysLocal(start, p.days - 1))}</small></span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>
+    <div class="mb"><div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days} · ${dmy(start)} → ${dmy(addDaysLocal(start, p.days - 1))}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}</div>
       <div style="display:flex;gap:10px;align-items:end"><label class="fld" style="flex:1">${t.reg.amount}<input class="inp" id="ra" type="number" min="0"></label></div>
       <button class="b o big" id="rok">${ic('check')}${t.cc.pay}</button></div>`);
   const draw = () => { $$('.plan', m).forEach(b => b.classList.toggle('on', +b.dataset.p === plan.id)); $('#ra', m).value = plan.price; };
   $$('.plan', m).forEach(b => b.onclick = () => { plan = plans.find(p => p.id === +b.dataset.p); draw(); });
   draw();
   $('#rok', m).onclick = async () => {
-    try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} din`); m.close(); done(); }
+    try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} ${cu()}`); m.close(); done(); }
     catch (e) { toast(errMsg(e), 'bad'); }
   };
 }
@@ -1250,13 +1253,13 @@ function openArrive(opt = {}) {
       ${can('payments') ? `<div class="arg" id="a_g"></div>` : ''}<div class="arl" id="a_res"></div><div id="a_card"></div></div>`, { cls: 'arm' });
   const gPrice = S.info.plans.find(p => p.kind === 'single')?.price || 300;
   const gBox = $('#a_g', m);
-  const gBtn = () => { if (!gBox) return; gBox.className = 'arg'; gBox.innerHTML = `<button type="button" class="b w argb" id="a_gb">${ic('user')}<span><b>${L('Гость · разовый', 'Gost · jednokratno', 'Guest · single visit')}</b><small>${L('Не клиент зала — только имя и оплата', 'Nije član — samo ime i uplata', 'Not a member — just a name and payment')}</small></span><em>${din(gPrice)} din</em></button>`; $('#a_gb', gBox).onclick = gForm; };
+  const gBtn = () => { if (!gBox) return; gBox.className = 'arg'; gBox.innerHTML = `<button type="button" class="b w argb" id="a_gb">${ic('user')}<span><b>${L('Гость · разовый', 'Gost · jednokratno', 'Guest · single visit')}</b><small>${L('Не клиент зала — только имя и оплата', 'Nije član — samo ime i uplata', 'Not a member — just a name and payment')}</small></span><em>${din(gPrice)} ${cu()}</em></button>`; $('#a_gb', gBox).onclick = gForm; };
   const gForm = () => {
     let gm = 'cash';
     gBox.className = 'arg on';
     gBox.innerHTML = `<div class="argh">${ic('user')}<b>${L('Гость · разовый', 'Gost · jednokratno', 'Guest · single visit')}</b>${pk ? keyChip(pk) : ''}<button type="button" class="x" id="a_gx" aria-label="close">${ic('x')}</button></div>
       <div class="argf"><input class="inp" id="a_gn" autocomplete="off" placeholder="${esc(L('Имя гостя', 'Ime gosta', 'Guest name'))}"><div class="segl" id="a_gm"><button type="button" data-m="cash" class="on">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${L('Карта', 'Kartica', 'Card')}</button></div>
-      <button class="b g" id="a_gok">${ic('check')}${L('Принять', 'Naplati', 'Accept')} ${din(gPrice)} din</button></div>`;
+      <button class="b g" id="a_gok">${ic('check')}${L('Принять', 'Naplati', 'Accept')} ${din(gPrice)} ${cu()}</button></div>`;
     const inp = $('#a_gn', gBox); inp.focus();
     $$('#a_gm button', gBox).forEach(b => b.onclick = () => { gm = b.dataset.m; $$('#a_gm button', gBox).forEach(x => x.classList.toggle('on', x === b)); });
     $('#a_gx', gBox).onclick = gBtn;
@@ -1266,7 +1269,7 @@ function openArrive(opt = {}) {
       $('#a_gok', gBox).disabled = true;
       try { await api('/api/admin/guest', { method: 'POST', body: { name, method: gm, keys: pk ? [pk] : [] } }); }
       catch (e) { toast(errMsg(e), 'bad'); $('#a_gok', gBox).disabled = false; return; }
-      toast(`${esc(name)} · ${L('гость', 'gost', 'guest')} · ${din(gPrice)} din${pk ? ' · ' + L('ключ', 'ključ', 'key') + ' ' + keyTxt(pk) : ''}`, 'ok');
+      toast(`${esc(name)} · ${L('гость', 'gost', 'guest')} · ${din(gPrice)} ${cu()}${pk ? ' · ' + L('ключ', 'ključ', 'key') + ' ' + keyTxt(pk) : ''}`, 'ok');
       m.close(); opt.done?.();
     };
     inp.oninput = () => inp.classList.remove('bad');
@@ -1289,11 +1292,11 @@ function openArrive(opt = {}) {
       <div class="ari">
         <div><small>${t.cl.plan}</small><b>${esc(c.plan ? pName(c.plan.id) || c.plan.name : '—')}</b></div>
         <div><small>${L('Действует до', 'Važi do', 'Valid until')}</small><b>${c.end_date ? dmy(c.end_date) : '—'}${c.end_date && c.days_left != null && c.days_left >= 0 ? ` <span class="muted">· ${t.daysLeft(c.days_left)}</span>` : ''}</b></div>
-        ${lp ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b>${dmy(lp.created_at.slice(0, 10))} · ${din(lp.amount)} din${lp.plan_id && pName(lp.plan_id) ? ` <span class="muted">· ${esc(pName(lp.plan_id))}</span>` : ''}</b></div>` : c.last_payment === null && can('payments') ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b class="muted">—</b></div>` : ''}
+        ${lp ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b>${dmy(lp.created_at.slice(0, 10))} · ${din(lp.amount)} ${cu()}${lp.plan_id && pName(lp.plan_id) ? ` <span class="muted">· ${esc(pName(lp.plan_id))}</span>` : ''}</b></div>` : c.last_payment === null && can('payments') ? `<div><small>${L('Последняя оплата', 'Poslednja uplata', 'Last payment')}</small><b class="muted">—</b></div>` : ''}
         <div><small>${L('Сегодня', 'Danas', 'Today')}</small><b class="arvt">${vt || `<span class="muted">${L('ещё не приходил', 'još nije dolazio', 'not here yet')}</span>`}</b></div>
       </div>
       ${!ok && !inG && can('checkin') ? `<div class="arp">
-        <div class="arph">${ic('cash')}<span><b>${L('К оплате', 'Za uplatu', 'To pay')}: <span id="a_sum">${din(pp.price)}</span> din</b><small>${L('Абонемент не активен — примите оплату или отметьте без оплаты', 'Članarina nije aktivna — naplatite ili evidentirajte bez uplate', 'Membership is not active — take payment or check in unpaid')}</small></span></div>
+        <div class="arph">${ic('cash')}<span><b>${L('К оплате', 'Za uplatu', 'To pay')}: <span id="a_sum">${din(pp.price)}</span> ${cu()}</b><small>${L('Абонемент не активен — примите оплату или отметьте без оплаты', 'Članarina nije aktivna — naplatite ili evidentirajte bez uplate', 'Membership is not active — take payment or check in unpaid')}</small></span></div>
         ${can('payments') ? `<div class="arpf"><select class="inp" id="a_pl">${mPlans.map(p => `<option value="${p.id}" ${p.id === pp.id ? 'selected' : ''}>${esc(p.name[lang])} · ${p.days} ${t.set.days}</option>`).join('')}</select><label class="arpa"><input class="inp" id="a_am" type="number" min="0" value="${pp.price}"><span>din</span></label>
           <div class="segl" id="a_mt"><button type="button" data-m="cash" class="on">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${L('Карта', 'Kartica', 'Card')}</button></div></div>` : ''}
         <div class="arb">${can('payments') ? `<button class="b g" id="a_pin">${ic('check')}${L('Оплатить и отметить', 'Naplati i evidentiraj', 'Pay & check in')}</button>` : ''}<button class="b w" id="a_np">${ic('login')}${L('Без оплаты сейчас', 'Bez uplate sada', 'No payment now')}</button></div></div>` : ''}
@@ -1321,7 +1324,7 @@ function openArrive(opt = {}) {
     $('#a_am', box) && ($('#a_am', box).oninput = () => { $('#a_sum', box).textContent = din(+$('#a_am', box).value || 0); });
     $('#a_pin', box) && ($('#a_pin', box).onclick = async (e) => {
       e.currentTarget.disabled = true;
-      try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: +$('#a_pl', box).value, method: mt, amount: $('#a_am', box).value } }); toast(`${esc(c.name)} · ${din(r.amount)} din · ${dmy(r.start)} → ${dmy(r.end)}`); await checkIn(); }
+      try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: +$('#a_pl', box).value, method: mt, amount: $('#a_am', box).value } }); toast(`${esc(c.name)} · ${din(r.amount)} ${cu()} · ${dmy(r.start)} → ${dmy(r.end)}`); await checkIn(); }
       catch (err) { toast(errMsg(err), 'bad'); e.currentTarget.disabled = false; }
     });
     $('#a_out', box) && ($('#a_out', box).onclick = async () => {
@@ -1357,14 +1360,14 @@ function openArrive(opt = {}) {
 function openGuest() {
   const pr = S.info.plans.find(p => p.kind === 'single')?.price || 300;
   let method = 'cash';
-  const m = modal(`<div class="mh"><div><h2>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</h2><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(pr)} din</small></div><button class="x" data-close>${ic('x')}</button></div>
+  const m = modal(`<div class="mh"><div><h2>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</h2><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(pr)} ${cu()}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><label class="fld">${esc(t.vis.guestName)}<input class="inp" id="g_n" autocomplete="off"></label>
       <div class="segl gmth" id="g_m"><button type="button" data-m="cash" class="on">${ic('cash')}${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${ic('card')}${L('Карта', 'Kartica', 'Card')}</button></div>
       <button class="b o big" id="g_ok">${ic('check')}${t.vis.guestBtn(din(pr))}</button></div>`, { cls: 'sm' });
   $$('#g_m button', m).forEach(b => b.onclick = () => { method = b.dataset.m; $$('#g_m button', m).forEach(x => x.classList.toggle('on', x === b)); });
   const go = async () => {
     const name = $('#g_n', m).value.trim();
-    try { await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} din`, 'ok'); m.close(); }
+    try { await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} ${cu()}`, 'ok'); m.close(); }
     catch (e) { toast(errMsg(e), 'bad'); }
   };
   $('#g_ok', m).onclick = go;
@@ -1451,14 +1454,14 @@ async function pageBar(main, alive) {
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
       <div class="acts">${can('export') ? `<button class="b fx" id="bxl" title="${esc(t.bar.repT)}">${XLS_IC}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
-      <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>din</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
-        ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>din</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
+      <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
+        ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
         <div style="display:flex;flex-direction:column;gap:16px">
-          ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} din</span></button>`).join('')}</div>` : ''}
+          ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}</div>` : ''}
           <div class="cardw tbl stk ${can('bar_manage') ? '' : 'nom'}"><div class="ch"><h3>${t.bar.stock}</h3></div>
             <div class="tr th" style="grid-template-columns:${stkCols}"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.left}</span>${can('bar_manage') ? '<span></span>' : ''}</div>
-            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} din</span>
+            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} ${cu()}</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
               ${can('bar_manage') ? `<span class="acts" style="justify-content:flex-end"><button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button></span>` : ''}</div>`).join('')}</div>
         </div>
@@ -1467,7 +1470,7 @@ async function pageBar(main, alive) {
             ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}" ${x.qty >= x.p.stock ? `disabled title="${esc(t.bar.maxQ(x.p.stock))}"` : ''}>+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
             <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
-              <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} din</b></div>
+              <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} ${cu()}</b></div>
               <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
           <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
         </div></div>
@@ -1537,8 +1540,8 @@ async function barCal(box, cal) {
   box.innerHTML = `<div class="ch"><div><h3>${t.bar.cal}</h3><small>${t.bar.calS}</small></div>
     <div class="calnav"><button class="b w sm" id="cpv">‹</button><select class="inp" id="cmo">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${mName(i)}</option>`).join('')}</select><select class="inp" id="cye">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="b w sm" id="cnx" ${cal.month >= td.slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
     <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
-      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} din</b><small>${d.n} ${t.bar.checks}</small></div></div>
-    <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} din</span></div>
+      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} ${cu()}</b><small>${d.n} ${t.bar.checks}</small></div></div>
+    <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} ${cu()}</span></div>
       ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
   const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
   const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 1)); go(x.toISOString().slice(0, 7)); };
@@ -1567,8 +1570,8 @@ function barReport() {
       const r = await api(`/api/admin/report/bar?from=${f}&to=${to}`);
       if (my !== seq || !box.isConnected) return;
       const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-      box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
-        ${r.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${r.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} din</b></div>`).join('')}</div>
+      box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
+        ${r.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${r.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} ${cu()}</b></div>`).join('')}</div>
         <details class="xd"><summary>${t.bar.allSales} (${r.sales.length})</summary>${r.sales.map(x => `<div class="xr xs"><span class="mono muted">${f === to ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</span><span>${esc(x.items || '')}<small>${x.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(x.admin_name || '')}</small></span><b class="mono">${din(x.total)}</b></div>`).join('')}</details>` : `<div class="empty">${t.bar.noSales}</div>`}`;
     } catch (e) { if (my === seq) box.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
   };
@@ -1596,14 +1599,14 @@ async function barPdf(f, to) {
     td{padding:1.4mm 2mm;border-bottom:1px solid #e6e6e6;vertical-align:top}tbody tr:nth-child(even) td{background:#fafaf8}
     .r{text-align:right;white-space:nowrap}tfoot td{font-weight:800;border-top:1.5px solid #111;border-bottom:0;background:none}.mut{color:#777}.low{color:#c62828;font-weight:700}
     .ft{font-size:9px;color:#999;text-align:right;margin-top:2mm}`;
-  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} din</td><td class="r ${x.stock <= x.min_stock ? 'low' : ''}">${x.active ? x.stock : '—'}</td></tr>`).join('');
-  const sales = r.sales.map(x => `<tr><td class="mut">${one ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} din</td></tr>`).join('');
+  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} ${cu()}</td><td class="r ${x.stock <= x.min_stock ? 'low' : ''}">${x.active ? x.stock : '—'}</td></tr>`).join('');
+  const sales = r.sales.map(x => `<tr><td class="mut">${one ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} ${cu()}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${P.title} · ${per}</title><style>${css}</style></head><body>
     <div class="hd"><h1>${P.title}</h1><div class="dt"><b>${per}</b>${day ? `<small>${day}</small>` : ''}</div></div>
     <div class="meta"><div><small class="l">${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small class="l">${P.made}</small><b>${stamp}</b></div></div>
-    <div class="tot"><div><small class="l">${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small class="l">${t.bar.pcs}</small><b>${r.qty}</b></div></div>
+    <div class="tot"><div><small class="l">${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small class="l">${t.bar.pcs}</small><b>${r.qty}</b></div></div>
     <h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.pcs}</th><th class="r">${t.bar.sumT}</th><th class="r">${P.stock}</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
-      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} din</td><td></td></tr></tfoot></table>
+      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} ${cu()}</td><td></td></tr></tfoot></table>
     ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th style="width:${one ? 16 : 26}mm">${P.time}</th><th>${t.bar.name}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
     <div class="ft">${stamp}</div></body></html>`;
   const fr = document.createElement('iframe');
@@ -1630,14 +1633,14 @@ async function barPdfFull(f, to) {
     .r{text-align:right;white-space:nowrap}tfoot td{font-weight:800;border-top:2px solid #111;border-bottom:0}.mut{color:#777}
     .sig{display:grid;grid-template-columns:1fr 1fr;gap:20mm;margin-top:16mm}.sig div{border-top:1px solid #111;padding-top:2mm;font-size:11px;color:#555}
     .ft{margin-top:8mm;font-size:10px;color:#999;text-align:center}`;
-  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} din</td></tr>`).join('');
-  const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${x.method === 'card' ? t.reg.card2 : t.reg.cash}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} din</td></tr>`).join('');
+  const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} ${cu()}</td></tr>`).join('');
+  const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${x.method === 'card' ? t.reg.card2 : t.reg.cash}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} ${cu()}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>X-GYM · ${P.title} · ${per}</title><style>${css}</style></head><body>
     <section class="cover"><div><img src="${location.origin}/shared/xgym-emblem-black.svg" alt="X-GYM"><div class="bar"></div><div class="k">X-GYM · Mini-bar</div><h1>${P.title}</h1><div class="per">${per}</div>${day ? `<div class="dw">${day}</div>` : ''}
-      <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} din</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
+      <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
       <div class="meta"><div><small>${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small>${P.made}</small><b>${stamp}</b></div><div><small>${P.gym}</small><b>X-GYM · Tozin sokak 8, Novi Sad</b></div><div><small>${t.bar.period}</small><b>${per}</b></div></div></section>
     <section><h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.qty}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
-      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} din</td></tr></tfoot></table>
+      <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} ${cu()}</td></tr></tfoot></table>
       ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th>${P.time}</th><th>${t.bar.name}</th><th>${P.pay}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
       <div class="sig"><div>${P.handed}</div><div>${P.taken}</div></div><div class="ft">X-GYM · ${P.title} · ${per} · ${stamp}</div></section></body></html>`;
   const fr = document.createElement('iframe');
@@ -1668,13 +1671,13 @@ async function pageStats(main, alive) {
   const maxRev = Math.max(...d.months.map(m => m.fees + m.bar), 1);
   const maxDay = Math.max(...d.per_day.map(x => x.n), 1);
   main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1></div>
-    <div class="kp"><div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>din</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>
+    <div class="kp"><div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>${cu()}</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>
       <div class="kpi lm"><div class="k">${t.stt.active}</div><div class="v">${d.active}</div><div class="d">${t.stt.expiring}: ${d.expiring.length}</div></div>
       <div class="kpi"><div class="k">${t.stt.newc}</div><div class="v">${cur.new_clients}</div></div>
       <div class="kpi"><div class="k">${t.stt.avg}</div><div class="v">${dur(d.avg_minutes)}</div></div></div>
     <div class="g12">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <div class="cardw"><div class="ch"><h3>${t.stt.rev}</h3><small>din</small></div>
+        <div class="cardw"><div class="ch"><h3>${t.stt.rev}</h3><small>${cu()}</small></div>
           <div class="bars">${d.months.map((m, i) => `<div class="c ${i === d.months.length - 1 ? 'cur' : ''}" title="${t.stt.fees} ${din(m.fees)} · ${t.stt.bar} ${din(m.bar)}"><em>${m.fees + m.bar >= 1000 ? Math.round((m.fees + m.bar) / 1000) + 'k' : ''}</em><div class="s" style="height:${(m.fees + m.bar) / maxRev * 100}%">${m.bar ? `<i class="b" style="flex:${m.bar}"></i>` : ''}${m.fees ? `<i class="f" style="flex:${m.fees}"></i>` : ''}</div><small>${t.monthsShort[+m.m.slice(5) - 1]}</small></div>`).join('')}</div>
           <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span></div></div>
         <div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
@@ -1808,6 +1811,15 @@ async function pageAdmins(selId, main = $('#main')) {
   };
 }
 
+function curCard() {
+  const c = S.cur || { cur: 'RSD' }, ed = can('settings'), rt = c.rate ? String(c.rate.toFixed(4)).replace('.', ',') : '—';
+  const upd = c.at ? `${dmy(c.at.slice(0, 10))} ${L('в', 'u', 'at')} ${c.at.slice(11, 16)}` : '—';
+  return `<div class="cardw sset"><div class="ch"><div><h3>${L('Валюта', 'Valuta', 'Currency')}</h3><small>${L('В чём показывать суммы в программе', 'U kojoj valuti prikazivati iznose u programu', 'Which currency to show amounts in')}</small></div></div>
+    <div class="sr"><span><b>${L('Показывать суммы в', 'Prikazuj iznose u', 'Show amounts in')}</b><small>${L('По умолчанию — динары. Цены и оплаты всегда хранятся в динарах, евро — только для показа по курсу.', 'Podrazumevano — dinari. Cene i uplate se uvek čuvaju u dinarima, evro je samo za prikaz po kursu.', 'Default is dinars. Prices and payments are always stored in dinars; euros are only shown at the rate.')}</small></span>
+      <div class="segl">${[['RSD', 'RSD'], ['EUR', 'EUR €']].map(([k, n]) => `<button data-cu="${k}" class="${c.cur === k ? 'on' : ''}" ${ed && (k === 'RSD' || c.rate) ? '' : 'disabled'}>${n}</button>`).join('')}</div></div>
+    <div class="sr cur"><span><b>1 € = ${rt} din</b><small>${L('Средний курс Народного банка Сербии (NBS), данные через kurs.resenje.org. Обновляется автоматически каждые 3 часа.', 'Srednji kurs Narodne banke Srbije (NBS), podaci preko kurs.resenje.org. Ažurira se automatski na svaka 3 sata.', 'Middle rate of the National Bank of Serbia (NBS), data via kurs.resenje.org. Updates automatically every 3 hours.')}</small><small>${L('Курс на', 'Kurs na dan', 'Rate for')} ${c.date ? dmy(c.date) : '—'} · ${L('обновлено', 'ažurirano', 'updated')} ${upd}</small></span>
+      ${ed ? `<button class="b w sm" id="s_cr"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>${L('Обновить', 'Osveži', 'Refresh')}</button>` : ''}</div></div>`;
+}
 function pageAppSettings(main, tab, selId) {
   const adm = tab === 'admins' && can('admins');
   const head = `<div class="ph1"><h1><small>${adm ? t.aset.admS : t.aset.sub}</small>${t.nav.settings}</h1></div>
@@ -1826,7 +1838,10 @@ function pageAppSettings(main, tab, selId) {
       </div>
       ${can('settings') ? `<div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
-        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}</div>`;
+        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}
+      ${curCard()}</div>`;
+    $$('[data-cu]').forEach(b => b.onclick = async () => { try { S.cur = await api('/api/admin/currency', { method: 'PUT', body: { cur: b.dataset.cu } }); draw(); } catch (e) { toast(errMsg(e), 'bad'); } });
+    if ($('#s_cr')) $('#s_cr').onclick = async () => { const b = $('#s_cr'); b.disabled = true; try { const r = await api('/api/admin/currency/refresh', { method: 'POST' }); S.cur = r; toast(r.ok ? L('Курс обновлён', 'Kurs ažuriran', 'Rate updated') : L('Не удалось получить курс, оставлен прежний', 'Kurs nije preuzet, ostaje prethodni', 'Could not get the rate, keeping the previous one'), r.ok ? 'ok' : 'bad'); draw(); } catch (e) { toast(errMsg(e), 'bad'); b.disabled = false; } };
     $$('[data-ht]').forEach(b => b.onclick = () => { const k = b.dataset.ht, h = homeHidden(), vis = homeTileDefs().filter(x => !h.includes(x[0])).length; if (!h.includes(k) && vis <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad'); const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; homeSave({ hidden: n }); b.classList.toggle('on', !n.includes(k)); });
     if ($('#s_ho')) $('#s_ho').onclick = () => { S.homeEdit = true; };
     if ($('#s_rl')) $('#s_rl').onclick = () => { try { localStorage.xg_rail_lbl = railLbl() ? '0' : '1'; } catch {} applyRail(); draw(); };
@@ -1894,6 +1909,7 @@ async function boot() {
   try { S.me = await api('/api/admin/me'); } catch { S.me = null; }
   if (!S.me) return pageLogin();
   S.info = await api('/api/public/info');
+  S.cur = await api('/api/admin/currency').catch(() => null);
   S.home = await api('/api/admin/home-layout').catch(() => ({ order: [], hidden: [] }));
   shell();
   connectEvents();

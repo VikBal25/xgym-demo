@@ -96,11 +96,7 @@ function seed(db) {
     lat: 45.2544543, lng: 19.806055, since: 2008,
   });
   S('hours', { weekdays: ['08:00', '23:00'], weekend: ['08:00', '20:00'] });
-  S('special_days', [
-    { date: '2026-12-31', closed: false, open: '08:00', close: '16:00', icon: '🎄', preset: 'nye', text: '' },
-    { date: '2027-01-01', closed: true, open: '08:00', close: '20:00', icon: '🎉', preset: 'ny', text: '' },
-    { date: '2027-01-07', closed: true, open: '08:00', close: '20:00', icon: '⭐', preset: 'xmas', text: '' },
-  ]);
+  S('special_days', []);
   S('door', { mode: 'both', rotate_sec: 30 });
   S('secret', crypto.randomBytes(24).toString('hex'));
   S('google', { rating: 4.9, count: 274, dist: [258, 10, 4, 2, 0] });

@@ -114,7 +114,7 @@ applyTheme();
 sysLight.addEventListener('change', applyTheme);
 
 const drawRot = () => {};
-const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 740;
 function lockPortrait() {
   const land = isPhone && innerWidth > innerHeight;
   const a = screen.orientation ? screen.orientation.angle : (window.orientation ?? 0);

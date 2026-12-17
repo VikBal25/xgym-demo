@@ -20,10 +20,7 @@ const db = openDb(path.join(DATA, 'xgym.db'), { reset: process.argv.includes('--
 {
   const g = getSetting(db, 'gym');
   if (g && !String(g.maps).includes('0x475b11c9fba5f5b7')) setSetting(db, 'gym', { ...g, maps: 'https://www.google.com/maps/place/X-Gym/@45.2544543,19.806055,17z/data=!4m6!3m5!1s0x475b11c9fba5f5b7:0x805fffc4b6535f77!8m2!3d45.2544543!4d19.806055!16s%2Fg%2F11bwqlcmvm' });
-  if (getSetting(db, 'special_days') == null) setSetting(db, 'special_days', [
-    { date: '2026-12-31', closed: false, open: '08:00', close: '16:00', icon: '🎄', preset: 'nye', text: '' },
-    { date: '2027-01-01', closed: true, open: '08:00', close: '20:00', icon: '🎉', preset: 'ny', text: '' },
-    { date: '2027-01-07', closed: true, open: '08:00', close: '20:00', icon: '⭐', preset: 'xmas', text: '' }]);
+  if (getSetting(db, 'special_days') == null || getSetting(db, 'specials_clear_v1') == null) { setSetting(db, 'special_days', []); setSetting(db, 'specials_clear_v1', 1); }
 }
 fs.mkdirSync(PHOTOS, { recursive: true });
 if (process.argv.includes('--reset')) for (const f of fs.readdirSync(PHOTOS)) fs.rmSync(path.join(PHOTOS, f));
@@ -587,6 +584,30 @@ A('PUT', '/api/admin/home-layout', 'settings', ({ body, admin }) => {
   broadcast('home', { ...next, by: admin.id });
   return next;
 });
+const curState = () => { const c = getSetting(db, 'currency') || {}, r = getSetting(db, 'eur_rate') || {}; return { cur: c.cur === 'EUR' ? 'EUR' : 'RSD', rate: r.rate || null, date: r.date || null, at: r.at || null }; };
+async function refreshRate() {
+  try {
+    const res = await fetch('https://kurs.resenje.org/api/v1/currencies/eur/rates/today', { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return false;
+    const j = await res.json();
+    const rate = +j.exchange_middle;
+    if (!(rate > 50 && rate < 500)) return false;
+    setSetting(db, 'eur_rate', { rate, date: String(j.date || today()).slice(0, 10), at: nowLocal() });
+    broadcast('currency', curState());
+    return true;
+  } catch { return false; }
+}
+refreshRate();
+setInterval(refreshRate, 3 * 3600 * 1000).unref?.();
+A('GET', '/api/admin/currency', null, () => curState());
+A('PUT', '/api/admin/currency', 'settings', ({ body, admin }) => {
+  const cur = body.cur === 'EUR' ? 'EUR' : 'RSD';
+  setSetting(db, 'currency', { cur });
+  audit(admin.id, 'settings.currency', cur);
+  broadcast('currency', curState());
+  return curState();
+});
+A('POST', '/api/admin/currency/refresh', 'settings', async () => { const ok = await refreshRate(); return { ok, ...curState() }; });
 A('GET', '/api/admin/door', 'checkin', ({ req }) => {
   const door = getSetting(db, 'door');
   const sec = door.rotate_sec || 30;
