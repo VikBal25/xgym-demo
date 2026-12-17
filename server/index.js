@@ -38,6 +38,10 @@ const audit = (adminId, action, details) => run('INSERT INTO audit(created_at, a
 const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 const fmtDin = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' din';
 const clientName = (c) => c ? `${c.first_name}${c.last_name ? ' ' + c.last_name : ''}` : '';
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', ђ: 'dj', е: 'e', ё: 'e', ж: 'z', з: 'z', и: 'i', й: 'j', ј: 'j', к: 'k', л: 'l', љ: 'lj', м: 'm', н: 'n', њ: 'nj', о: 'o', п: 'p', р: 'r', с: 's', т: 't', ћ: 'c', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'c', џ: 'dz', ш: 's', щ: 's', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'ju', я: 'ja' };
+const fold = (s, dj = true) => [...String(s || '').toLowerCase()].map(ch => ch === 'đ' ? (dj ? 'dj' : 'd') : CYR[ch] ?? ch).join('').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const fhas = (text, w) => fold(text).includes(w) || fold(text, false).includes(w);
+const nameMatch = (c, q) => { const ws = fold(q).split(/[\s,]+/).filter(Boolean); const n = clientName(c); return ws.length > 0 && ws.every(w => fhas(n, w)); };
 const shortName = (c) => c ? `${c.first_name}${c.last_name ? ' ' + c.last_name[0] + '.' : ''}` : '';
 const normPhone = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0');
 const phoneOk = (p) => { const n = normPhone(p); return /^0\d{8,9}$/.test(n) || /^\+\d{8,15}$/.test(n); };
@@ -143,6 +147,7 @@ function autoClose() {
 autoClose();
 setInterval(autoClose, 60000);
 
+db.exec('DROP INDEX IF EXISTS visits_last; CREATE INDEX IF NOT EXISTS visits_cl_last ON visits(client_id, status, checkin_at); CREATE INDEX IF NOT EXISTS freezes_client ON freezes(client_id); CREATE INDEX IF NOT EXISTS visits_open ON visits(checkout_at) WHERE checkout_at IS NULL;');
 try { db.exec('ALTER TABLE visits ADD COLUMN locker INTEGER'); } catch {}
 try { db.exec('ALTER TABLE visits ADD COLUMN key_ok INTEGER NOT NULL DEFAULT 0'); } catch {}
 let keysCol = true;
@@ -254,7 +259,7 @@ async function pushClosing() {
   if (!h) return;
   const left = minutesBetween(now, `${td} ${h[1]}:00`);
   if (left <= 0 || left > CLOSE_WARN) return;
-  const rows = qa("SELECT c.* FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND substr(v.checkin_at, 1, 10) = ? AND c.push_close = 1", td);
+  const rows = qa("SELECT c.* FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.checkin_at >= ? AND c.push_close = 1", td);
   for (const c of rows) {
     const key = `close:${c.id}:${td}`;
     if (q1('SELECT 1 FROM push_log WHERE key = ?', key)) continue;
@@ -459,7 +464,7 @@ A('POST', '/api/admin/logout', null, ({ req, admin }) => {
 });
 A('GET', '/api/admin/me', null, ({ admin }) => ({ id: admin.id, name: admin.name, username: admin.username, role: admin.role, is_owner: !!admin.is_owner, perms: admin.permList }));
 A('GET', '/api/admin/events', null, ({ res }) => {
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n\n');
   listeners.add(res);
   res.on('close', () => listeners.delete(res));
@@ -473,7 +478,7 @@ A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const md = td.slice(5);
   return {
     in_gym: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkout_at IS NULL").n,
-    visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 10) = ?", td).n,
+    visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ?", td).n,
     ...(can(admin, 'stats') ? { revenue_today: pay + bar, revenue_fees: pay, revenue_bar: bar } : {}),
     expiring: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ? AND end_date <= ?', td, addDays(td, 6)).n,
     expired_recent: q1('SELECT COUNT(*) n FROM clients WHERE end_date < ? AND end_date >= ?', td, addDays(td, -30)).n,
@@ -493,9 +498,9 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
     in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.gender FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
     events: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-      WHERE substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ? ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, td, td).map(map),
-    visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 10) = ?", td).n,
-    peak_hours: qa("SELECT CAST(substr(checkin_at, 12, 2) AS INTEGER) h, COUNT(*) n FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 10) = ? GROUP BY h", td),
+      WHERE v.checkin_at >= ? AND (substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ?) ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, addDays(td, -1), td, td).map(map),
+    visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ?", td).n,
+    peak_hours: qa("SELECT CAST(substr(checkin_at, 12, 2) AS INTEGER) h, COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ? GROUP BY h", td),
   };
 });
 A('POST', '/api/admin/visits/toggle', 'checkin', ({ body, admin }) => {
@@ -555,13 +560,12 @@ A('POST', '/api/admin/guest', 'payments', ({ body, admin }) => {
   audit(admin.id, 'guest', `${name} · ${fmtDin(p.price)}`);
   return { ok: true, id };
 });
-const fold = (s) => String(s || '').toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 A('GET', '/api/admin/clients/find', null, ({ query, admin }) => {
   if (!can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
   const id = +query.id || 0, no = String(query.no || '').replace(/\D/g, ''), fn = fold(query.fn), ln = fold(query.ln), ph = normPhone(query.ph || '');
   if (!id && !no && fn.length < 2 && ln.length < 2 && ph.length < 3) return { clients: [] };
   const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base' });
-  const rows = id ? qa('SELECT * FROM clients WHERE id = ?', id) : qa('SELECT * FROM clients').filter(c => (!no || String(c.id).startsWith(no)) && (!fn || fold(c.first_name).includes(fn)) && (!ln || fold(c.last_name).includes(ln)) && (ph.length < 3 || normPhone(c.phone).includes(ph)))
+  const rows = id ? qa('SELECT * FROM clients WHERE id = ?', id) : qa('SELECT * FROM clients').filter(c => (!no || String(c.id).startsWith(no)) && (!fn || fhas(c.first_name, fn)) && (!ln || fhas(c.last_name, ln)) && (ph.length < 3 || normPhone(c.phone).includes(ph)))
     .sort((a, b) => (String(b.id) === no) - (String(a.id) === no) || coll.compare(clientName(a), clientName(b))).slice(0, 8);
   const td = today(), pay = can(admin, 'payments') || can(admin, 'stats');
   return {
@@ -595,7 +599,7 @@ function listClients(query) {
   const qs = String(query.q || '').trim().toLowerCase();
   const digits = normPhone(qs);
   let rows = qa('SELECT * FROM clients');
-  if (qs) rows = rows.filter(c => clientName(c).toLowerCase().includes(qs) || String(c.id) === qs.replace(/^№\s*/, '') || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (c.card_no && c.card_no === qs));
+  if (qs) rows = rows.filter(c => nameMatch(c, qs) || String(c.id) === qs.replace(/^№\s*/, '') || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (c.card_no && c.card_no === qs));
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
@@ -719,10 +723,7 @@ A('PUT', '/api/admin/clients/:id', 'clients', ({ params, body, admin }) => {
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
 });
 const nextClientId = () => Math.max(q1('SELECT COALESCE(MAX(id), 0) m FROM clients').m, +(getSetting(db, 'client_hi') || 0)) + 1;
-A('DELETE', '/api/admin/clients/:id', 'clients_delete', ({ params, admin }) => {
-  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
-  if (!c) fail(404, 'not_found');
-  if (q1("SELECT 1 FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL", c.id)) fail(409, 'client_in_gym');
+function deleteClient(c, admin) {
   const name = clientName(c);
   tx(() => {
     setSetting(db, 'client_hi', Math.max(+(getSetting(db, 'client_hi') || 0), c.id));
@@ -737,7 +738,26 @@ A('DELETE', '/api/admin/clients/:id', 'clients_delete', ({ params, admin }) => {
     audit(admin.id, 'client.delete', name);
   });
   try { fs.rmSync(path.join(PHOTOS, c.id + '.jpg'), { force: true }); } catch {}
+}
+const inGymNow = (id) => !!q1("SELECT 1 FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL", id);
+A('DELETE', '/api/admin/clients/:id', 'clients_delete', ({ params, admin }) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
+  if (!c) fail(404, 'not_found');
+  if (inGymNow(c.id)) fail(409, 'client_in_gym');
+  deleteClient(c, admin);
   return { ok: true };
+});
+A('POST', '/api/admin/clients-bulk/delete', 'clients_delete', ({ body, admin }) => {
+  const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter(n => n > 0))];
+  if (!ids.length || ids.length > 500) fail(400, 'bad_ids');
+  const deleted = [], skipped = [];
+  for (const id of ids) {
+    const c = q1('SELECT * FROM clients WHERE id = ?', id);
+    if (!c) continue;
+    if (inGymNow(id)) { skipped.push({ id, name: clientName(c) }); continue; }
+    deleteClient(c, admin); deleted.push(id);
+  }
+  return { deleted, skipped };
 });
 A('GET', '/api/admin/clients/:id/photo', null, ({ params }) => ({ __file: path.join(PHOTOS, (+params.id) + '.jpg') }));
 A('POST', '/api/admin/clients/:id/renew', 'payments', ({ params, body, admin }) => {
@@ -914,7 +934,7 @@ A('GET', '/api/admin/stats', 'stats', () => {
   const fees = byMonth("SELECT substr(created_at, 1, 7) m, SUM(amount) s FROM payments WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
   const bar = byMonth("SELECT substr(created_at, 1, 7) m, SUM(total) s FROM sales WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
   const newc = byMonth("SELECT substr(created_at, 1, 7) m, COUNT(*) s FROM clients WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
-  const visitsM = byMonth("SELECT substr(checkin_at, 1, 7) m, COUNT(*) s FROM visits WHERE status = 'in' AND substr(checkin_at, 1, 7) >= ? GROUP BY m");
+  const visitsM = byMonth("SELECT substr(checkin_at, 1, 7) m, COUNT(*) s FROM visits WHERE status = 'in' AND checkin_at >= ? GROUP BY m");
   const from = addDays(td, -28);
   const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const v of qa("SELECT checkin_at, checkout_at FROM visits WHERE status = 'in' AND checkin_at >= ? AND checkout_at IS NOT NULL", from)) {

@@ -1,4 +1,4 @@
-import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO, PERSON } from '/shared/ui.js';
+import { ic, $, $$, esc, din, initials, hm, dmy, api, qrSvg, toast, LOGO, PERSON, hl } from '/shared/ui.js';
 import { VERSION } from '/shared/version.js';
 import { T } from './i18n.js';
 import { PRESETS, ICONS } from '/shared/special.js';
@@ -241,7 +241,7 @@ function globalSearch() {
   let timer, items = [], sel = 0;
   const draw = () => {
     box.hidden = !items.length;
-    box.innerHTML = items.map((c, i) => `<a href="#/client/${c.id}" class="${i === sel ? 'on' : ''}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone)}${c.card_no ? ' · #' + esc(c.card_no) : ''}</small></span>${statusPill(c)}</a>`).join('');
+    box.innerHTML = items.map((c, i) => `<a href="#/client/${c.id}" class="${i === sel ? 'on' : ''}">${avatar(c)}<span><b>${hl(c.name, inp.value)}</b><small>№ ${hl(String(c.id), inp.value, true)} · ${hl(c.phone, inp.value, true)}${c.card_no ? ' · #' + esc(c.card_no) : ''}</small></span>${statusPill(c)}</a>`).join('');
   };
   inp.oninput = () => {
     clearTimeout(timer);
@@ -326,7 +326,7 @@ async function pageHome(main, alive) {
   if (!alive()) return;
   const td = localToday(), now = localNow();
   const open = now >= d.today_hours[0] && now < d.today_hours[1];
-  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" data-k="${key}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}" draggable="false"><i class="tgrip">${MOVE_IC}</i>${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
+  const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" data-k="${key}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}" draggable="false"><i class="tgrip">${MOVE_IC}</i>${can('settings') ? `<span class="thd" role="button" data-hide="${key}" data-tt="${esc(L('Скрыть блок', 'Sakrij pločicu', 'Hide tile'))}" aria-label="${esc(L('Скрыть блок', 'Sakrij pločicu', 'Hide tile'))}">${EYE_OFF}</span>` : ''}${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
   const hid = homeHidden();
   const defs = homeTileDefs().filter(x => !hid.includes(x[0]));
   const others = defs.filter(x => x[0] !== 'visits').length;
@@ -351,6 +351,7 @@ async function pageHome(main, alive) {
 }
 const RESET_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
 const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9.5 7-.3.9-1.2 2.4-2.7 3.8M6.6 6.6C4.4 8 3 10.3 2.5 12c.6 1.8 4 7 9.5 7 1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const homeHidden = () => S.home?.hidden || [];
 const homeSave = (patch) => { S.home = { ...(S.home || { order: [], hidden: [] }), ...patch }; return api('/api/admin/home-layout', { method: 'PUT', body: patch }).then(h => { S.home = h; }).catch(e => toast(errMsg(e), 'bad')); };
 const homeTileDefs = () => [['visits', 'scan', 'checkin'], ['new', 'add', 'clients'], ['clients', 'users'], ['exp', 'clock'], ['bday', 'gift'], ['bar', 'cup', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats'], ['door', 'qr', 'checkin'], ...(can('admins') ? [['admins', 'lock']] : can('settings') ? [['settings', 'globe']] : [])].filter(x => !x[2] || navOk(x[2]));
@@ -419,7 +420,17 @@ function homeTiles(main) {
     }
   };
   let hold = null, drag = null, suppress = false;
-  box.addEventListener('click', (e) => { if (S.homeEdit || suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; } }, true);
+  box.addEventListener('click', (e) => {
+    const hb = S.homeEdit && e.target.closest('[data-hide]');
+    if (S.homeEdit || suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; }
+    if (!hb) return;
+    const k = hb.dataset.hide, h = homeHidden();
+    if (box.children.length <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad');
+    const el = hb.closest('.tile'), first = rects();
+    el.remove(); fit(); flip(first);
+    homeSave({ hidden: [...h.filter(x => x !== k), k] });
+    toast(L('Блок скрыт. Вернуть можно в Настройках → Главный экран', 'Pločica je sakrivena. Vratite je u Podešavanja → Početni ekran', 'Tile hidden. Bring it back in Settings → Home screen'), 'ok');
+  }, true);
   box.addEventListener('contextmenu', (e) => { if (S.homeEdit || hold) e.preventDefault(); });
   const place = (cx, cy) => {
     const { el, gx, gy } = drag;
@@ -466,7 +477,7 @@ function homeTiles(main) {
   };
   box.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('#tiles > .tile');
-    if (!el || e.button > 0 || !mayEdit) return;
+    if (!el || e.button > 0 || !mayEdit || e.target.closest('[data-hide]')) return;
     const sx = e.clientX, sy = e.clientY;
     const cancel = () => { clearTimeout(hold); hold = null; removeEventListener('pointermove', pre); };
     const pre = (ev) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { if (S.homeEdit && !drag) { cancel(); start(el, e); move(ev); } else if (!drag) cancel(); } };
@@ -624,6 +635,27 @@ function lockerDialog(id, cur, gender, done) {
   setTimeout(() => $('#lkin input', dlg)?.focus(), 50);
   $('#lkok', dlg).onclick = () => save();
   $('#lkx', dlg) && ($('#lkx', dlg).onclick = () => save(true));
+}
+
+function bulkDeleteDialog(list, after) {
+  const n = list.length, shown = list.slice(0, 8);
+  const dlg = modal(`<div class="mh"><div><h2>${L(`Удалить клиентов: ${n}?`, `Obrisati članove: ${n}?`, `Delete ${n} members?`)}</h2><small>${L('Выбранные клиенты будут удалены', 'Izabrani članovi biće obrisani', 'The selected members will be deleted')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb cdel"><div class="bkl">${shown.map(c => `<div>${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id}${c.phone ? ' · ' + esc(c.phone) : ''}</small></span></div>`).join('')}${n > shown.length ? `<p class="muted">${L(`и ещё ${n - shown.length}`, `i još ${n - shown.length}`, `and ${n - shown.length} more`)}</p>` : ''}</div>
+    <div class="cdw">${ic('trash')}<span>${L('Карточки, фото и доступ в приложение будут удалены навсегда. Отменить нельзя.', 'Kartoni, slike i pristup aplikaciji biće trajno obrisani. Ovo se ne može poništiti.', 'Cards, photos and app access will be deleted for good. This cannot be undone.')}</span></div>
+    <ul><li>${t.cl.delA}</li><li>${L('Клиенты, которые сейчас в зале, не удаляются.', 'Članovi koji su sada u teretani neće biti obrisani.', 'Members who are in the gym now are not deleted.')}</li></ul>
+    <div class="lkerr" id="bde"></div>
+    <div class="lkbt"><button class="b w" data-close>${t.reg.cancel}</button><button class="b rd" id="bdgo">${ic('trash')}${L(`Удалить (${n})`, `Obriši (${n})`, `Delete (${n})`)}</button></div></div>`, { cls: 'sm' });
+  $$('[data-close]', dlg).forEach(b => b.onclick = () => dlg.close());
+  $('#bdgo', dlg).onclick = async () => {
+    $('#bdgo', dlg).disabled = true;
+    try {
+      const r = await api('/api/admin/clients-bulk/delete', { method: 'POST', body: { ids: list.map(c => c.id) } });
+      dlg.close();
+      toast(L(`Удалено клиентов: ${r.deleted.length}`, `Obrisano članova: ${r.deleted.length}`, `Members deleted: ${r.deleted.length}`), 'ok');
+      if (r.skipped.length) toast(L(`Не удалены (в зале): ${r.skipped.map(x => x.name).join(', ')}`, `Nisu obrisani (u teretani): ${r.skipped.map(x => x.name).join(', ')}`, `Not deleted (in the gym): ${r.skipped.map(x => x.name).join(', ')}`), 'warn');
+      after(r.deleted);
+    } catch (e) { $('#bde', dlg).textContent = errMsg(e); $('#bdgo', dlg).disabled = false; }
+  };
 }
 
 function deleteClientDialog(c, after) {
@@ -795,6 +827,21 @@ async function pageClients(main, alive) {
   const hdr = (k, label) => `<button class="sth ${st.sort === k ? 'on' : ''}" data-s="${k}">${esc(label)}${SORT_IC[st.sort === k ? st.dir : '']}</button>`;
   const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k || cur ? 'on' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
   let last = null, seq = 0;
+  const canDel = can('clients_delete'), sel = new Map();
+  const bulk = document.createElement('div'); bulk.className = 'bulk'; bulk.hidden = true; main.appendChild(bulk);
+  const drawBulk = () => {
+    bulk.hidden = !sel.size;
+    if (!sel.size) return;
+    bulk.innerHTML = `<span class="bn">${ic('check')}${L('Выбрано', 'Izabrano', 'Selected')}: <b>${sel.size}</b></span><button class="b w sm" id="bkc">${ic('x', 'ic tiny')}<span class="bt">${L('Снять выделение', 'Poništi izbor', 'Clear selection')}</span></button><button class="b rd sm" id="bkd">${ic('trash')}${L('Удалить', 'Obriši', 'Delete')} (${sel.size})</button>`;
+    $('#bkc', bulk).onclick = () => { sel.clear(); paintSel(); };
+    $('#bkd', bulk).onclick = () => bulkDeleteDialog([...sel.values()], (done) => { done.forEach(id => sel.delete(id)); paintSel(); load(); });
+  };
+  const paintSel = () => {
+    $$('#ct [data-ck]').forEach(b => { const on = sel.has(+b.dataset.ck); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.closest('.tr')?.classList.toggle('sel', on); });
+    const ids = (last?.clients || []).map(c => c.id), n = ids.filter(id => sel.has(id)).length, all = $('#ckall');
+    if (all) { all.querySelector('.ckb').className = `ckb ${n && n === ids.length ? 'on' : n ? 'part' : ''}`; all.querySelector('em').textContent = n && n === ids.length ? L('Снять выделение', 'Poništi izbor', 'Unselect all') : L(`Выбрать всех на странице (${ids.length})`, `Izaberi sve na strani (${ids.length})`, `Select all on page (${ids.length})`); }
+    drawBulk();
+  };
   const load = async () => {
     const my = ++seq;
     const r = await api(`/api/admin/clients?${qs({ limit: st.per, offset: st.page * st.per })}`);
@@ -806,14 +853,17 @@ async function pageClients(main, alive) {
     const planCur = st.plan === 'none' ? L('Без абонемента', 'Bez članarine', 'No membership') : st.plan ? planNameById(+st.plan) : '';
     const from = r.total ? st.page * st.per + 1 : 0, to = Math.min(r.total, (st.page + 1) * st.per);
     const pg = () => { const out = [], cur = st.page; for (let i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) out.push(i); else if (out[out.length - 1] !== '…') out.push('…'); } return out; };
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3><div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3>${canDel && r.clients.length ? `<button type="button" class="ckall" id="ckall"><span class="ckb">${ic('check')}</span><em></em></button>` : ''}<div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
       <div class="tr th" style="${cols}">${hdr('no', t.cl.no)}${hdr('name', t.cl.name)}${hdr('phone', t.cl.phone)}${ddh('plan', t.cl.plan, planCur)}${hdr('end', t.cl.until)}${ddh('status', t.cl.status, st.status ? stName(st.status) : '')}${hdr('last', t.cl.last)}${act ? '<span></span>' : ''}</div>` +
-      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${c.id}</span><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
-        <span class="mono" data-n="№ ${c.id}">${esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
+      (r.clients.map(c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${q ? hl(String(c.id), q, true) : c.id}</span><span class="who">${canDel ? `<span class="ckb" data-ck="${c.id}" role="checkbox" aria-checked="false" aria-label="${esc(c.name)}">${ic('check')}</span>` : ''}${avatar(c)}<span><b>${q ? hl(c.name, q) : esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}</span></span>
+        <span class="mono" data-n="№ ${c.id}">${q ? hl(c.phone, q, true) : esc(c.phone)}</span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`).join('') || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
       (r.total > st.per ? `<div class="pgn"><span>${from}–${to} ${L('из', 'od', 'of')} ${r.total}</span><div class="pgb"><button class="b w sm" data-pg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button>${pg().map(i => i === '…' ? '<i>…</i>' : `<button class="b sm ${i === st.page ? 'k' : 'w'}" data-pg="${i}">${i + 1}</button>`).join('')}<button class="b w sm" data-pg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '');
     const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
     $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
-    $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], load); });
+    $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], () => { sel.delete(+b.dataset.cdl); paintSel(); load(); }); });
+    $$('#ct [data-ck]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const id = +b.dataset.ck; if (sel.has(id)) sel.delete(id); else sel.set(id, byId[id]); paintSel(); });
+    $('#ckall') && ($('#ckall').onclick = () => { const all = r.clients.every(c => sel.has(c.id)); r.clients.forEach(c => all ? sel.delete(c.id) : sel.set(c.id, c)); paintSel(); });
+    paintSel();
     $$('#ct [data-s]').forEach(b => b.onclick = () => {
       const k = b.dataset.s;
       if (st.sort !== k) { st.sort = k; st.dir = k === 'last' || k === 'end' ? 'desc' : 'asc'; }
@@ -1235,7 +1285,7 @@ function openArrive(opt = {}) {
     const ex = no && !fn && !ln && !ph ? list.find(c => String(c.id) === no) : null;
     if (ex) return pick(ex);
     if (list.length === 1 && (no ? String(list[0].id) === no : true) && (no || ph.replace(/\D/g, '').length >= 6 || (fn && ln))) return pick(list[0]);
-    box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone || '')}</small></span>${c.in_gym ? `<span class="pill ok">${L('в зале', 'u teretani', 'in gym')}</span>` : statusPill(c)}</button>`).join('') : `<div class="empty">${L('Клиент не найден', 'Član nije pronađen', 'No member found')}</div>`;
+    box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${avatar(c)}<span><b>${hl(c.name, [fn, ln].join(' '))}</b><small>№ ${hl(String(c.id), no, true)} · ${hl(c.phone || '', ph, true)}</small></span>${c.in_gym ? `<span class="pill ok">${L('в зале', 'u teretani', 'in gym')}</span>` : statusPill(c)}</button>`).join('') : `<div class="empty">${L('Клиент не найден', 'Član nije pronađen', 'No member found')}</div>`;
     $$('[data-i]', box).forEach(b => b.onclick = () => pick(list[+b.dataset.i]));
   };
   F.forEach(i => { i.oninput = () => { if (i === F[0]) i.value = i.value.replace(/\D/g, ''); if (cur) search(i); clearTimeout(tm); tm = setTimeout(search, 180); }; i.onkeydown = (e) => { if (e.key === 'Enter' && list.length) pick(list[0]); }; });

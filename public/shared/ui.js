@@ -91,3 +91,33 @@ export function toast(msg, kind = '') {
 export const GLOGO = (cls = '') => `<span class="glogo ${cls}" role="img" aria-label="X-GYM"><i class="em"></i><b>GYM</b></span>`;
 export const BRAND = (cls = '') => `<span class="brand ${cls}"><img src="/shared/xgym-emblem-white.svg" alt=""><span><b>X-GYM</b><small>NOVI SAD · 2008</small></span></span>`;
 export const LOGO = (cls = '') => GLOGO(cls);
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', ђ: 'dj', е: 'e', ё: 'e', ж: 'z', з: 'z', и: 'i', й: 'j', ј: 'j', к: 'k', л: 'l', љ: 'lj', м: 'm', н: 'n', њ: 'nj', о: 'o', п: 'p', р: 'r', с: 's', т: 't', ћ: 'c', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'c', џ: 'dz', ш: 's', щ: 's', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'ju', я: 'ja' };
+const foldCh = (ch, dj) => { const l = ch.toLowerCase(); if (l === 'đ') return dj ? 'dj' : 'd'; if (CYR[l] !== undefined) return CYR[l]; return l.normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+const foldMap = (s, dj) => { let f = ''; const at = []; [...String(s ?? '')].forEach((ch, i) => { for (const c of foldCh(ch, dj)) { f += c; at.push(i); } }); return { f, at }; };
+export const fold = (s, dj = true) => foldMap(s, dj).f;
+export const qWords = (q) => fold(q).split(/[\s,]+/).filter(Boolean);
+export function hl(text, q, digits = false) {
+  const chars = [...String(text ?? '')];
+  if (!q || !chars.length) return esc(text);
+  const on = new Array(chars.length).fill(false);
+  if (digits) {
+    const d = String(q).replace(/\D/g, '');
+    if (d.length >= 2) {
+      const at = []; let f = '';
+      chars.forEach((ch, i) => { if (/\d/.test(ch)) { f += ch; at.push(i); } });
+      let k = f.indexOf(d);
+      while (k >= 0) { for (let j = k; j < k + d.length; j++) on[at[j]] = true; k = f.indexOf(d, k + 1); }
+    }
+  } else {
+    for (const dj of [true, false]) {
+      const { f, at } = foldMap(text, dj);
+      for (const w of fold(q, dj).split(/[\s,]+/).filter(Boolean)) {
+        let k = f.indexOf(w);
+        while (k >= 0) { for (let j = k; j < k + w.length; j++) on[at[j]] = true; k = f.indexOf(w, k + 1); }
+      }
+    }
+  }
+  let out = '', open = false;
+  chars.forEach((ch, i) => { if (on[i] && !open) { out += '<mark class="hl">'; open = true; } if (!on[i] && open) { out += '</mark>'; open = false; } out += esc(ch); });
+  return out + (open ? '</mark>' : '');
+}
