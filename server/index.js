@@ -518,7 +518,7 @@ A('GET', '/api/admin/lockers', 'checkin', () => {
   return {
     max: LOCKERS(),
     used: qa(`SELECT v.id, v.keys, v.checkin_at, v.client_id, v.guest_name, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-      WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.keys IS NOT NULL`).flatMap(v => keysOf(v).map(k => ({ id: v.id, key: k, since: v.checkin_at, name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, nowLocal()) }))),
+      WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.keys IS NOT NULL`).flatMap(v => keysOf(v).map(k => ({ id: v.id, cid: v.client_id, key: k, since: v.checkin_at, name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, nowLocal()) }))),
     missing: qa(`SELECT v.id, v.keys, v.checkin_at, v.checkout_at, v.client_id, c.first_name, c.last_name, c.phone FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.auto_closed = 1 AND v.key_ok = 0 AND v.keys IS NOT NULL AND v.checkin_at >= ? ORDER BY v.checkin_at DESC`, addDays(td, -30)).map(v => ({ id: v.id, keys: keysOf(v), day: v.checkin_at.slice(0, 10), since: v.checkin_at, name: v.client_id ? clientName(v) : '—', phone: v.phone })),
   };

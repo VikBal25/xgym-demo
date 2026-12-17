@@ -269,7 +269,7 @@ function visitRow(v) {
   const d = v.checkin_at.slice(0, 10);
   const wd = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const m = v.checkout_at ? Math.round((new Date(v.checkout_at.replace(' ', 'T')) - new Date(v.checkin_at.replace(' ', 'T'))) / 60000) : null;
-  return `<div class="vi"><span class="d"><b>${+d.slice(8)}</b><small>${t.wd[wd]}</small></span><span class="t">${hm(v.checkin_at)} → ${v.checkout_at ? hm(v.checkout_at) : '…'}${v.auto_closed ? ` <small style="color:var(--dm)">· ${t.auto}</small>` : ''}${(() => { let k = []; try { k = JSON.parse(v.keys || '[]') || []; } catch {} return k.length ? ` <span class="vk">${KEY_IC}${esc(k.map(keyLbl).join(', '))}</span>` : ''; })()}</span><span class="m">${m != null ? dur(m) : '●'}</span></div>`;
+  return `<div class="vi"><span class="d"><b>${+d.slice(8)}</b><small>${t.wd[wd]}</small></span><span class="t">${hm(v.checkin_at)} → ${v.checkout_at ? hm(v.checkout_at) : '…'}${v.auto_closed ? ` <small style="color:var(--dm)">· ${t.auto}</small>` : ''}${(() => { let k = []; try { k = JSON.parse(v.keys || '[]') || []; } catch {} return k.map(x => ` <span class="vk ${String(x)[0] === 'F' ? 'f' : ''}">${KEY_IC}${esc(keyLbl(x))}</span>`).join(''); })()}</span><span class="m">${m != null ? dur(m) : '●'}</span></div>`;
 }
 
 async function history() {

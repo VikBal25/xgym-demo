@@ -516,7 +516,7 @@ async function pageVisits(main, alive) {
     $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th vsh" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">${vh('name', t.cl.name)}${vh('key', t.lk.col)}${vh('in', t.vis.in)}${vh('time', t.vis.time)}${vh('plan', t.cl.plan)}<span></span></div>` + rows.map(v => `
       <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">
         <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.client_id || v.source === 'admin' ? `<small>${[v.client_id ? '№ ' + v.client_id : '', v.source === 'admin' ? t.vis.manual : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></a>
-        <span><button class="kch ${v.keys.length ? (keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
+        <span><button class="kch ${v.keys.length ? (new Set(v.keys.map(keySide)).size > 1 ? 'mx' : keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
         <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
         <span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
         <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
@@ -541,8 +541,10 @@ async function pageVisits(main, alive) {
       const max = lk.max[sd.toLowerCase()], n = lk.used.filter(u => keySide(u.key) === sd).length;
       return `<div class="lkz ${sd === 'F' ? 'f' : 'm'}"><div class="lkzh"><span class="lkav">${PERSON[sd]}</span><span class="lkzt"><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>${t.lk.sum(n, max)}</small></span><span class="lkfree"><b>${max - n}</b><small>${t.lk.free}</small></span></div>
         <i class="lkbar"><i style="width:${Math.round(n / max * 100)}%"></i></i>
-        <div class="lkcells">${Array.from({ length: max }, (_, i) => i + 1).map(i => { const u = busy[sd + i]; return u ? `<span class="lb on" data-tt="${esc(u.name + ' · ' + hm(u.since))}">${i}</span>` : `<span class="lb">${i}</span>`; }).join('')}</div></div>`;
+        <div class="lkcells">${Array.from({ length: max }, (_, i) => i + 1).map(i => { const u = busy[sd + i]; return u ? `<button type="button" class="lb on" data-lc="${u.cid || ''}" data-tt="${esc(u.name + ' · ' + hm(u.since))}">${i}</button>` : `<button type="button" class="lb fr" data-lf="${sd + i}" data-tt="${esc(L('Отметить клиента с этим ключом', 'Evidentiraj člana sa ovim ključem', 'Check in a member with this key'))}">${i}</button>`; }).join('')}</div></div>`;
     }).join('');
+    $$('[data-lf]').forEach(b => b.onclick = () => openArrive({ key: b.dataset.lf, done: load }));
+    $$('[data-lc]').forEach(b => b.onclick = () => { if (+b.dataset.lc) openArrive({ id: +b.dataset.lc, done: load }); });
     $('#lkm').innerHTML = lk.missing.length ? `<div class="lkw"><b>${ic('bell', 'ic tiny')} ${t.lk.miss}</b>${lk.missing.map(m => `<div class="lkr"><span class="lt">${m.keys.map(keyChip).join('')}</span><span><b>${esc(m.name)}</b><small>${dmy(m.day)} · ${hm(m.since)}${m.phone ? ' · ' + esc(m.phone) : ''}</small></span><button class="b w sm" data-kb="${m.id}">${ic('check')}${t.lk.back}</button></div>`).join('')}</div>` : '';
     $$('[data-kb]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.kb}/locker`, { method: 'POST', body: { key_ok: 1 } }).catch(e => toast(errMsg(e), 'bad')); toast(t.lk.backDone, 'ok'); load(); loadNotif(); });
   };
@@ -1151,8 +1153,9 @@ function openRenew(c, done) {
     catch (e) { toast(errMsg(e), 'bad'); }
   };
 }
-function openArrive() {
-  const m = modal(`<div class="mh"><div><h2>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</h2><small>${L('Клиент без телефона: найдите по номеру, имени или телефону', 'Član bez telefona: pronađite po broju, imenu ili telefonu', 'Member without a phone: find by number, name or phone')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+function openArrive(opt = {}) {
+  const pk = opt.key || null;
+  const m = modal(`<div class="mh"><div><h2>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</h2><small>${L('Клиент без телефона: найдите по номеру, имени или телефону', 'Član bez telefona: pronađite po broju, imenu ili telefonu', 'Member without a phone: find by number, name or phone')}</small>${pk ? `<div class="arkey ${keySide(pk) === 'F' ? 'f' : ''}">${ic('key', 'ic tiny')}${L('Ключ', 'Ključ', 'Key')} ${keyChip(pk)}<span>${keySide(pk) === 'F' ? t.lk.women : t.lk.men}</span></div>` : ''}</div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb arv"><div class="arf">
       <label class="fld">№<input class="inp" id="a_no" inputmode="numeric" autocomplete="off"></label>
       <label class="fld">${t.reg.first}<input class="inp" id="a_fn" autocomplete="off"></label>
@@ -1182,7 +1185,7 @@ function openArrive() {
         ${can('payments') ? `<div class="arpf"><select class="inp" id="a_pl">${mPlans.map(p => `<option value="${p.id}" ${p.id === pp.id ? 'selected' : ''}>${esc(p.name[lang])} · ${p.days} ${t.set.days}</option>`).join('')}</select><label class="arpa"><input class="inp" id="a_am" type="number" min="0" value="${pp.price}"><span>din</span></label>
           <div class="segl" id="a_mt"><button type="button" data-m="cash" class="on">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${L('Карта', 'Kartica', 'Card')}</button></div></div>` : ''}
         <div class="arb">${can('payments') ? `<button class="b g" id="a_pin">${ic('check')}${L('Оплатить и отметить', 'Naplati i evidentiraj', 'Pay & check in')}</button>` : ''}<button class="b w" id="a_np">${ic('login')}${L('Без оплаты сейчас', 'Bez uplate sada', 'No payment now')}</button></div></div>` : ''}
-      ${inG && can('checkin') ? `<div class="ark"><span>${ic('key', 'ic tiny')} ${t.lk.col}:</span>${c.keys?.length ? c.keys.map(keyChip).join('') : `<span class="muted">—</span>`}<button class="b w sm" id="a_key">${c.keys?.length ? L('Изменить', 'Izmeni', 'Change') : L('Выдать ключ', 'Daj ključ', 'Give key')}</button></div>` : ''}
+      ${inG && can('checkin') ? `<div class="ark"><span>${ic('key', 'ic tiny')} ${t.lk.col}:</span>${c.keys?.length ? c.keys.map(keyChip).join('') : `<span class="muted">—</span>`}${pk && !c.keys?.includes(pk) && (c.keys?.length || 0) < 3 ? `<button class="b g sm" id="a_pk">${ic('add', 'ic tiny')}${L('Выдать', 'Daj', 'Give')} ${keyChip(pk)}</button>` : ''}<button class="b w sm" id="a_key">${c.keys?.length ? L('Изменить', 'Izmeni', 'Change') : L('Выдать ключ', 'Daj ključ', 'Give key')}</button></div>` : ''}
       ${inG && c.in_gym.unpaid ? `<div class="arw">${ic('bell', 'ic tiny')}${L('Отмечен без оплаты', 'Evidentiran bez uplate', 'Checked in without payment')}</div>` : ''}
       <div class="arb">
         ${can('checkin') && (ok || inG) ? `<button class="b g" id="a_in" ${inG ? 'disabled' : ''}>${ic('login')}${L('Пришёл', 'Došao', 'Arrived')}</button><button class="b w" id="a_out" ${inG ? '' : 'disabled'}>${ic('logout')}${L('Ушёл', 'Otišao', 'Left')}</button>` : ''}
@@ -1190,12 +1193,13 @@ function openArrive() {
       </div></div>`;
     const refresh = async () => { const r = await api(`/api/admin/clients/find?id=${c.id}`).catch(() => null); if (r?.clients[0] && m.isConnected) { cur = r.clients[0]; card(); } };
     const checkIn = async (extra = {}) => {
-      const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id, keys: [], ...extra } }).catch(e => (toast(errMsg(e), 'bad'), null));
+      const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id, keys: pk ? [pk] : [], ...extra } }).catch(e => (toast(errMsg(e), 'bad'), null));
       if (!r) return;
       if (r.result === 'denied') { toast(`${t.vis.denied}: ${t.vis['reason' + (r.reason === 'none' ? 'None' : r.reason === 'future' ? 'Future' : 'Expired')]}`, 'bad'); return refresh(); }
       toast(`${esc(c.name)} · ${L('пришёл', 'došao', 'arrived')} ${hm(r.visit.checkin_at)}${r.unpaid ? ' · ' + L('без оплаты', 'bez uplate', 'unpaid') : ''}`, 'ok');
       m.close();
-      if (r.result === 'in') lockerDialog(r.visit.id, [], c.gender, () => {});
+      if (r.result === 'in' && !pk) lockerDialog(r.visit.id, [], c.gender, () => {});
+      opt.done?.();
     };
     $('#a_in', box) && ($('#a_in', box).onclick = () => checkIn());
     $('#a_np', box) && ($('#a_np', box).onclick = () => checkIn({ unpaid: 1 }));
@@ -1214,6 +1218,7 @@ function openArrive() {
       refresh();
     });
     $('#a_key', box) && ($('#a_key', box).onclick = () => lockerDialog(inG.visit_id, c.keys || [], c.gender, refresh));
+    $('#a_pk', box) && ($('#a_pk', box).onclick = async () => { try { await api(`/api/admin/visits/${inG.visit_id}/locker`, { method: 'POST', body: { keys: [...(c.keys || []), pk] } }); toast(`${esc(c.name)} · ${L('ключ', 'ključ', 'key')} ${keySide(pk) === 'F' ? t.lk.fL : t.lk.mL}${pk.slice(1)}`, 'ok'); m.close(); opt.done?.(); } catch (e) { toast(keyErr(e), 'bad'); } });
     $('#a_pay', box) && ($('#a_pay', box).onclick = () => openRenew(c, refresh));
   };
   const pick = (c) => { cur = c; list = []; $('#a_res', m).innerHTML = ''; fill(c); card(); };
@@ -1227,12 +1232,15 @@ function openArrive() {
     list = r.clients;
     const box = $('#a_res', m);
     if (!no && !fn && !ln && !ph) { box.innerHTML = ''; return; }
+    const ex = no && !fn && !ln && !ph ? list.find(c => String(c.id) === no) : null;
+    if (ex) return pick(ex);
     if (list.length === 1 && (no ? String(list[0].id) === no : true) && (no || ph.replace(/\D/g, '').length >= 6 || (fn && ln))) return pick(list[0]);
     box.innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone || '')}</small></span>${c.in_gym ? `<span class="pill ok">${L('в зале', 'u teretani', 'in gym')}</span>` : statusPill(c)}</button>`).join('') : `<div class="empty">${L('Клиент не найден', 'Član nije pronađen', 'No member found')}</div>`;
     $$('[data-i]', box).forEach(b => b.onclick = () => pick(list[+b.dataset.i]));
   };
   F.forEach(i => { i.oninput = () => { if (i === F[0]) i.value = i.value.replace(/\D/g, ''); if (cur) search(i); clearTimeout(tm); tm = setTimeout(search, 180); }; i.onkeydown = (e) => { if (e.key === 'Enter' && list.length) pick(list[0]); }; });
   setTimeout(() => F[0].focus(), 30);
+  if (opt.id) api(`/api/admin/clients/find?id=${opt.id}`).then(r => r.clients[0] && m.isConnected && pick(r.clients[0])).catch(() => {});
 }
 function openGuest() {
   const pr = S.info.plans.find(p => p.kind === 'single')?.price || 300;
@@ -1251,7 +1259,7 @@ function openGuest() {
   $('#g_n', m).onkeydown = (e) => { if (e.key === 'Enter') go(); };
   setTimeout(() => $('#g_n', m).focus(), 30);
 }
-const quickBtns = () => `${can('checkin') ? `<button class="b k sm" data-qa="arrive">${ic('login')}<span>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</span></button>` : ''}${can('payments') ? `<button class="b o sm" data-qa="guest">${ic('cash')}<span>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</span></button>` : ''}`;
+const quickBtns = () => `${can('checkin') ? `<button class="b g sm" data-qa="arrive">${ic('login')}<span>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</span></button>` : ''}${can('payments') ? `<button class="b o sm" data-qa="guest">${ic('cash')}<span>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</span></button>` : ''}`;
 const bindQuick = (root) => $$('[data-qa]', root).forEach(b => b.onclick = () => b.dataset.qa === 'arrive' ? openArrive() : openGuest());
 function openFreeze(c, done) {
   const td = localToday();
