@@ -382,3 +382,6 @@ button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
 @keyframes brkin{0%{transform:scale(.55) rotate(-10deg);opacity:0}60%{transform:scale(1.06) rotate(3deg);opacity:1}100%{transform:none}}
 @media (orientation:landscape) and (max-height:500px){.brkc .brki{width:110px;height:110px}.brkc{gap:6px;padding:14px}}
 
+
+.insteps .insn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#111;font-size:14px}
+.scan .cap small.ios{display:block;margin-top:8px;opacity:.85}

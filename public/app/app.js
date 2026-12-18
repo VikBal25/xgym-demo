@@ -7,6 +7,7 @@ const native = (msg) => { try { window.webkit.messageHandlers.xgym.postMessage(m
 
 const L = {
   sr: {
+    iosTip: 'Savet: kod na vratima skenirajte običnom kamerom iPhone-a i dodirnite link X-GYM — bez pitanja za dozvolu.', insTi: 'X-GYM na iPhone-u', insSi: 'Na iPhone-u X-GYM radi direktno u Safari-ju — ništa ne treba instalirati.', insIi: ['Na recepciji zatražite QR za prijavu, uperite u njega običnu kameru iPhone-a i dodirnite link.', 'Na ulazu uperite kameru u kod na vratima i dodirnite link X-GYM — dolazak je zabeležen.', 'Sačuvajte x-gym.rs/app u obeleživače Safari-ja.'], insGo: 'Nastavi', scanIos: 'Ili uperite u kod običnu kameru iPhone-a',
     loginT: 'Prijava u klupsku karticu', loginS: 'Skenirajte QR kod koji će vam administrator pokazati na ekranu recepcije.',
     steps: ['Administrator klikne „Daj pristup“', 'Skenirate QR sa njegovog ekrana', 'Kartica ostaje u telefonu'], loginBtn: 'Skeniraj QR za prijavu',
     loginNote: 'Bez SMS-a i lozinki. Kod je jednokratan i važi 10 minuta. Novi telefon — administrator daje novi kod.',
@@ -37,6 +38,7 @@ const L = {
     netT: 'Nema veze', net: 'Nema interneta. Povežite se na Wi-Fi teretane.', theme: 'Tema', th: { system: 'Sistem', light: 'Svetla', dark: 'Tamna' }, rot: 'Okrenite telefon uspravno',
   },
   ru: {
+    iosTip: 'Совет: код на двери сканируйте обычной камерой iPhone и нажмите ссылку X-GYM — без запроса разрешения.', insTi: 'X-GYM на iPhone', insSi: 'На iPhone X-GYM работает прямо в Safari — ничего устанавливать не нужно.', insIi: ['На ресепшене попросите QR для входа, наведите на него обычную камеру iPhone и нажмите ссылку.', 'У входа наведите камеру на код на двери и нажмите ссылку X-GYM — приход отмечен.', 'Сохраните x-gym.rs/app в закладки Safari.'], insGo: 'Продолжить', scanIos: 'Или наведите на код обычную камеру iPhone',
     loginT: 'Вход в клубную карту', loginS: 'Отсканируйте QR-код, который администратор покажет на экране ресепшена.',
     steps: ['Администратор нажимает «Выдать доступ»', 'Вы сканируете QR с его экрана', 'Карта сохраняется в телефоне'], loginBtn: 'Сканировать QR для входа',
     loginNote: 'Без SMS и паролей. Код одноразовый и действует 10 минут. Новый телефон — администратор выдаст новый код.',
@@ -67,6 +69,7 @@ const L = {
     netT: 'Нет связи', net: 'Нет интернета. Подключитесь к Wi-Fi зала.', theme: 'Тема', th: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' }, rot: 'Поверните телефон вертикально',
   },
   en: {
+    iosTip: 'Tip: scan the code on the door with the regular iPhone camera and tap the X-GYM link — no permission prompt.', insTi: 'X-GYM on iPhone', insSi: 'On iPhone X-GYM works right in Safari — nothing to install.', insIi: ['At reception ask for the sign-in QR, point the regular iPhone camera at it and tap the link.', 'At the entrance point the camera at the code on the door and tap the X-GYM link — your visit is recorded.', 'Bookmark x-gym.rs/app in Safari.'], insGo: 'Continue', scanIos: 'Or point the regular iPhone camera at the code',
     loginT: 'Sign in to your club card', loginS: 'Scan the QR code the receptionist shows you on their screen.',
     steps: ['Reception clicks “Give access”', 'You scan the QR on their screen', 'Your card stays on the phone'], loginBtn: 'Scan QR to sign in',
     loginNote: 'No SMS, no passwords. The code is single-use and valid for 10 minutes. New phone — reception gives you a new code.',
@@ -152,9 +155,22 @@ const todayStr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belg
 const notices = (list) => (list || []).map(x => `<div class="notice"><span class="em">${esc(x.icon || '📌')}</span><span><b>${specialWhen(x, lang, todayStr())} · ${esc(specialTitle(x, lang))}</b><br>${esc(specialHours(x, lang))}${specialNote(x) ? ' · ' + esc(specialNote(x)) : ''}</span></div>`).join('');
 
 const isStandalone = () => NATIVE || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isIosDev = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIosDev = () => !/android/i.test(navigator.userAgent) && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const iosWeb = () => !NATIVE && isIosDev() && !isStandalone();
 function installScreen() {
   const ios = isIosDev();
+  if (ios) {
+    app.innerHTML = `<div class="scr login"><div class="hero"></div><div class="body">
+    ${GLOGO('glow')}
+    <h1>${t.insTi}</h1><p>${t.insSi}</p>
+    <div class="insteps">${t.insIi.map((x, i) => `<div><b class="insn">${i + 1}</b><span>${x}</span></div>`).join('')}</div>
+    <button class="bigbtn" id="isk">${t.insGo}</button>
+    <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+  </div></div>`;
+    $$('.lsw button').forEach(b => b.onclick = () => { setLang(b.dataset.l); installScreen(); });
+    $('#isk').onclick = () => { st.skipInstall = true; loginScreen(); };
+    return;
+  }
   app.innerHTML = `<div class="scr login"><div class="hero"></div><div class="body">
     ${GLOGO('glow')}
     <h1>${t.insT}</h1><p>${t.insS}</p>
@@ -174,6 +190,7 @@ function loginScreen(msg) {
     <h1>${t.loginT}</h1><p>${t.loginS}</p>
     ${msg ? `<div class="note" style="color:var(--red)">${ic('bell')}<span>${esc(msg)}</span></div>` : ''}
     <button class="bigbtn" id="sc">${ic('scan')}${t.loginBtn}</button>
+    ${iosWeb() ? `<div class="install">${ic('scan')}<span>${t.scanIos}</span></div>` : ''}
     <div class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </div></div>`;
   $('#sc').onclick = () => scanner('login');
@@ -229,7 +246,7 @@ async function home() {
     ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
     <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
     <div class="row2"><div class="box"><div class="k">${sf ? t.wDays : t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${sf ? t.wTime : t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
-    ${!standalone ? `<div class="install">${ic('phone')}<span>${t.install}${isIos ? `<br><b>${t.iosInstall}</b>` : ''}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
+    ${iosWeb() ? `<div class="install">${ic('scan')}<span>${t.iosTip}</span></div>` : !standalone ? `<div class="install">${ic('phone')}<span>${t.install}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
     ${!fz && ok && !sf && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}<span>${t.frzBtn}</span></button>` : ''}
     <div class="sec-h"><h3>${t.last}</h3><a href="#history">${t.all} →</a></div>
     <div class="vl">${d.last.length ? d.last.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
@@ -333,7 +350,7 @@ function profile() {
       ${c.birthday ? `<div class="li">${ic('gift')}<span>${t.bday}<small>${dmy(c.birthday)}</small></span></div>` : ''}
       <div class="li">${ic('globe')}<span>${t.lang}</span><span class="end"><span class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</span></span></div>
       <div class="li col">${ic('sun')}<span>${t.theme}</span><span class="end"><span class="thsw">${['system', 'light', 'dark'].map(k => `<button data-th="${k}" class="${k === themePref() ? 'on' : ''}">${t.th[k]}</button>`).join('')}</span></span></div></div>
-    <h3 class="sec">${t.nT}</h3><div class="list" id="ntf"><div class="li">${ic('bell')}<span>${t.nT}<small>…</small></span></div></div>
+    ${NATIVE || !pushOk() ? '' : `<h3 class="sec">${t.nT}</h3><div class="list" id="ntf"><div class="li">${ic('bell')}<span>${t.nT}<small>…</small></span></div></div>`}
     <div class="list"><a id="lo" style="color:var(--red)">${ic('logout')}<span>${t.logout}</span></a></div>
     <p class="ver">X-GYM · ${{ sr: 'verzija', ru: 'версия', en: 'version' }[lang]} ${VERSION.app}</p>
   </div>${tabbar()}`;
@@ -362,7 +379,7 @@ async function pushSync() {
 async function pushSub() { const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
 async function notifBlock() {
   const box = $('#ntf'); if (!box) return;
-  if (NATIVE) { box.remove(); return; }
+  if (NATIVE || !pushOk()) { box.remove(); return; }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = isStandalone();
   if (!pushOk()) { box.innerHTML = `<div class="li">${ic('bell')}<span>${t.nT}<small>${isIos && !standalone ? t.nIos : t.nNo}</small></span></div>`; return; }
@@ -420,7 +437,7 @@ async function scanner(mode) {
   const el = document.createElement('div');
   el.className = 'scan';
   el.innerHTML = `<video playsinline webkit-playsinline muted autoplay disablepictureinpicture disableremoteplayback></video><div class="shade"></div><div class="frame"><i></i><i></i><i></i><i></i><i class="line"></i></div>
-    <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small></div><button class="x" aria-label="close">${ic('x')}</button>`;
+    <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small>${iosWeb() ? `<small class="ios">${t.scanIos}</small>` : ''}</div><button class="x" aria-label="close">${ic('x')}</button>`;
   document.body.appendChild(el);
   $('.x', el).onclick = stopScan;
   const fallback = () => {
