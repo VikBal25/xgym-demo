@@ -855,9 +855,8 @@ async function pageClients(main, alive) {
   const PERS = [25, 45, 65, 100];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<div class="spl ctb" role="group"><button id="exp" data-tt="${esc(L('Скачать список клиентов в PDF', 'Preuzmi spisak članova u PDF', 'Download the member list as PDF'))}">${PDF_IC}<span>PDF</span></button><button id="exb" data-tt="${esc(L('Excel и другие форматы', 'Excel i drugi formati', 'Excel and other formats'))}"><span>Excel</span>${XLS_IC}</button></div>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
-  $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const act = can('clients') || can('clients_delete');
   const CW = { no: '44px', name: 'minmax(0,1.6fr)', phone: '150px', plan: '150px', end: '112px', status: '176px', last: '140px' };
   const COLK = ['no', 'name', 'phone', 'plan', 'end', 'status', 'last'];
@@ -963,8 +962,6 @@ async function pageClients(main, alive) {
     $('#clrs') && ($('#clrs').onclick = () => { Object.assign(st, { sort: '', dir: 'asc', plan: '', status: '', page: 0 }); load(); });
     $$('#ct [data-pg]').forEach(b => b.onclick = () => { st.page = +b.dataset.pg; load().then(() => $('#ct').scrollIntoView({ block: 'start', behavior: 'smooth' })); });
   };
-  if ($('#exp')) $('#exp').onclick = () => exportPdf('clients', t.cl.title, localToday(), localToday(), qs());
-  if ($('#exb')) $('#exb').onclick = () => { const n = last?.total ?? 0; exportMenu($('#exb'), 'clients', { query: qs(), title: t.cl.title, head: L(`Выгрузить ${n} клиентов — с текущими фильтрами и сортировкой`, `Izvezi ${n} članova — sa trenutnim filterima i sortiranjem`, `Export ${n} members — with current filters and sorting`) }); };
   $$('#fl button').forEach(b => b.onclick = () => { filter = st.filter = b.dataset.f; st.page = 0; load(); });
   let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = st.q = $('#cq').value.trim(); st.page = 0; load(); }, 180); };
   await load();
@@ -1490,7 +1487,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<div class="spl" role="group" aria-label="${esc(t.bar.rep)}"><button id="bpf" data-tt="${esc(L('Отчёт продаж в PDF — для печати', 'Izveštaj prodaje u PDF — za štampu', 'Sales report as PDF — for printing'))}">${PDF_IC}<span>PDF</span></button><button id="bxl" data-tt="${esc(L('Отчёт продаж в Excel', 'Izveštaj prodaje u Excel', 'Sales report in Excel'))}"><span>Excel</span>${XLS_IC}</button></div>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<button class="b xsel" id="bxl" title="${esc(t.bar.repT)}">${PDF_IC}<span class="xl">${t.bar.rep}</span><span class="xcr">${CARET}</span></button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
@@ -1513,8 +1510,7 @@ async function pageBar(main, alive) {
         </div></div>
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
-    $('#bxl') && ($('#bxl').onclick = () => barReport('xlsx'));
-    $('#bpf') && ($('#bpf').onclick = () => barReport('pdf'));
+    $('#bxl') && ($('#bxl').onclick = () => barReport());
     $('#free') && ($('#free').onclick = () => freeSale([...cart.values()], () => { cart.clear(); client = null; load(); }));
     $('#bpdf') && ($('#bpdf').onclick = () => barPdf(localToday(), localToday()));
     $('#bsh') && ($('#bsh').onclick = shiftDialog);
@@ -1607,7 +1603,7 @@ function freeSale(items, done) {
     catch (e) { toast(e.code === 'out_of_stock' && e.data?.product ? `${e.data.product}: ${t.bar.maxQ(e.data.stock)}` : errMsg(e), 'bad'); b.disabled = false; }
   };
 }
-function barReport(kind = 'xlsx') {
+function barReport(kind = 'menu') {
   const td = localToday(), ym = td.slice(0, 7);
   const prev = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 2, 1)).toISOString().slice(0, 7);
   const last = (mo) => `${mo}-${String(new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5), 0)).getUTCDate()).padStart(2, '0')}`;
@@ -1616,7 +1612,7 @@ function barReport(kind = 'xlsx') {
     <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
       <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
       <div id="xv" class="xv"></div>
-      <div class="acts">${kind === 'pdf' ? `<button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${L('Скачать PDF', 'Preuzmi PDF', 'Download PDF')}</button>` : `<button class="b fx big" id="xok" style="margin-left:auto">${XLS_IC}${t.bar.repGo}${CARET}</button>`}</div></div>`, { cls: 'xmod' });
+      <div class="acts">${kind === 'pdf' ? `<button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${L('Скачать PDF', 'Preuzmi PDF', 'Download PDF')}</button>` : `<button class="b xsel big" id="xok" style="margin-left:auto">${PDF_IC}<span class="xl">${t.bar.repGo}</span><span class="xcr">${CARET}</span></button>`}</div></div>`, { cls: 'xmod' });
   const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
   let seq = 0;
   const show = async () => {
@@ -1833,8 +1829,7 @@ function exportPeriod() {
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
     const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><div class="spl sm" role="group"><button data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}<span>PDF</span></button><button data-xq="${k}" data-n="${esc(n)}"><span>Excel</span>${XLS_IC}</button></div></div>`; }).join('');
-    $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to, ''));
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><button class="b xsel sm" data-xq="${k}" data-n="${esc(n)}">${PDF_IC}<span class="xl">${L('Выгрузить', 'Izvezi', 'Export')}</span><span class="xcr">${CARET}</span></button></div>`; }).join('');
     $$('[data-xq]').forEach(b => b.onclick = () => exportMenu(b, b.dataset.xq, { title: b.dataset.n, from: f, to, head: b.dataset.xq === 'clients' ? b.dataset.n : `${b.dataset.n} · ${per}` }));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
@@ -1911,6 +1906,11 @@ function curCard() {
     <div class="sr cur"><span><b>1 € = ${rt} din</b><small>${L('Средний курс Народного банка Сербии (NBS), данные через kurs.resenje.org. Обновляется автоматически каждые 3 часа.', 'Srednji kurs Narodne banke Srbije (NBS), podaci preko kurs.resenje.org. Ažurira se automatski na svaka 3 sata.', 'Middle rate of the National Bank of Serbia (NBS), data via kurs.resenje.org. Updates automatically every 3 hours.')}</small><small>${L('Курс на', 'Kurs na dan', 'Rate for')} ${c.date ? dmy(c.date) : '—'} · ${L('обновлено', 'ažurirano', 'updated')} ${upd}</small></span>
       ${ed ? `<button class="b w sm" id="s_cr"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>${L('Обновить', 'Osveži', 'Refresh')}</button>` : ''}</div></div>`;
 }
+function ioCard() {
+  return `<div class="cardw sset ioc"><div class="ch"><div><h3>${L('Импорт и экспорт клиентов', 'Uvoz i izvoz članova', 'Import and export of members')}</h3><small>${L('Перенос базы клиентов из файла и выгрузка всей базы', 'Prenos baze članova iz fajla i preuzimanje cele baze', 'Load members from a file and download the whole base')}</small></div></div>
+    ${can('clients') ? `<div class="sr"><span class="hti">${ic('down')}</span><span><b>${L('Импорт из Excel', 'Uvoz iz Excel-a', 'Import from Excel')}</b><small>${L('Загрузить список клиентов из таблицы (.xlsx или .csv): имя, телефон, дата рождения, абонемент. Программа сначала покажет, что будет добавлено, и только потом сохранит.', 'Učitajte spisak članova iz tabele (.xlsx ili .csv): ime, telefon, datum rođenja, članarina. Program prvo pokaže šta će biti dodato, pa tek onda sačuva.', 'Load a member list from a spreadsheet (.xlsx or .csv): name, phone, birthday, membership. The program first shows what will be added and only then saves.')}</small></span><button class="b w" id="io_imp">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button></div>` : ''}
+    ${can('export') ? `<div class="sr"><span class="hti">${ic('users')}</span><span><b>${L('Экспорт всей базы', 'Izvoz cele baze', 'Export the whole base')}</b><small>${L('Скачать всех клиентов: PDF для печати, Excel для таблиц, контакты для телефона. Пригодится как резервная копия или для бухгалтерии.', 'Preuzmite sve članove: PDF za štampu, Excel za tabele, kontakti za telefon. Korisno kao rezervna kopija ili za knjigovodstvo.', 'Download all members: PDF to print, Excel for spreadsheets, contacts for the phone. Useful as a backup or for accounting.')}</small></span><button class="b xsel" id="io_exp">${PDF_IC}<span class="xl">${L('Выгрузить', 'Izvezi', 'Export')}</span><span class="xcr">${CARET}</span></button></div>` : ''}</div>`;
+}
 function mailCard(box) {
   const draw = (r) => {
     const st = !r.email ? ['', L('Не указан', 'Nije upisan', 'Not set')] : r.confirmed ? ['ok', L('Подтверждён', 'Potvrđen', 'Confirmed')] : ['wait', L('Ждёт подтверждения', 'Čeka potvrdu', 'Waiting for confirmation')];
@@ -1961,8 +1961,10 @@ function pageAppSettings(main, tab, selId) {
       </div>${curCard()}${can('settings') && can('stats') ? statsCard() : ''}</div>
       <div class="scol">${can('settings') ? `<div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
-        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}${can('settings') ? `<div class="cardw sset rmc" id="rmc"></div>` : ''}</div></div>`;
+        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}${can('settings') ? `<div class="cardw sset rmc" id="rmc"></div>` : ''}${can('clients') || can('export') ? ioCard() : ''}</div></div>`;
     if ($('#rmc')) mailCard($('#rmc'));
+    $('#io_imp') && ($('#io_imp').onclick = () => importDialog(() => toast(L('Клиенты загружены', 'Članovi su učitani', 'Members loaded'), 'ok')));
+    $('#io_exp') && ($('#io_exp').onclick = () => exportMenu($('#io_exp'), 'clients', { title: t.cl.title, head: L('Все клиенты', 'Svi članovi', 'All members') }));
     $$('[data-st]').forEach(b => b.onclick = async () => { const k = b.dataset.st, h = new Set(S.statsLay?.hidden || []); h.has(k) ? h.delete(k) : h.add(k); b.classList.toggle('on', !h.has(k)); try { S.statsLay = await api('/api/admin/stats-layout', { method: 'PUT', body: { hidden: [...h] } }); } catch (e) { toast(errMsg(e), 'bad'); } });
     $$('[data-cu]').forEach(b => b.onclick = async () => { try { S.cur = await api('/api/admin/currency', { method: 'PUT', body: { cur: b.dataset.cu } }); draw(); } catch (e) { toast(errMsg(e), 'bad'); } });
     if ($('#s_cr')) $('#s_cr').onclick = async () => { const b = $('#s_cr'); b.disabled = true; try { const r = await api('/api/admin/currency/refresh', { method: 'POST' }); S.cur = r; toast(r.ok ? L('Курс обновлён', 'Kurs ažuriran', 'Rate updated') : L('Не удалось получить курс, оставлен прежний', 'Kurs nije preuzet, ostaje prethodni', 'Could not get the rate, keeping the previous one'), r.ok ? 'ok' : 'bad'); draw(); } catch (e) { toast(errMsg(e), 'bad'); b.disabled = false; } };
