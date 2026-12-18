@@ -19,6 +19,7 @@ const avatar = (c, cls = '') => c.has_photo
   : `<span class="av ${cls}">${esc(initials(c.name || `${c.first_name} ${c.last_name || ''}`))}</span>`;
 const statusPill = (c) => {
   if (c.freeze?.active) return `<span class="pill frz">${ic('snow', 'ic tiny')}${esc(t.st.frozen(dmy(c.freeze.to).slice(0, 5)))}</span>`;
+  if (c.status === 'staff') return `<span class="pill stf">${ic('user', 'ic tiny')}${esc(t.st.staff + (c.staff_role ? ' · ' + c.staff_role : ''))}</span>`;
   const cls = { active: 'ok', expiring: 'warn', expired: 'bad', none: 'bad', future: 'frz' }[c.status];
   const txt = c.status === 'active' || c.status === 'expiring' ? `${t.st[c.status]} · ${t.daysLeft(c.days_left)}` : c.status === 'future' ? t.st.future + dmy(c.start_date) : t.st[c.status];
   return `<span class="pill ${cls}">${esc(txt)}</span>`;
@@ -122,7 +123,7 @@ function modal(html, { wide = false, cls = '' } = {}) {
 
 const NAV = [
   ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
-  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['site', 'globe', 'site', 'settings'],
+  ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['staff', 'user', 'staff', 'stats'], ['site', 'globe', 'site', 'settings'],
 ];
 const fileIc = (c, lb, fs = 6.4) => `<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><path d="M5.2 1.5h9.3l5.8 5.8v13.4a1.8 1.8 0 0 1-1.8 1.8H5.2a1.8 1.8 0 0 1-1.8-1.8V3.3a1.8 1.8 0 0 1 1.8-1.8z" fill="${c}"/><path d="M14.5 1.5v4a1.8 1.8 0 0 0 1.8 1.8h4z" fill="#fff" fill-opacity=".5"/><text x="11.85" y="18.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="${fs}" font-weight="900" fill="#fff" stroke="none" letter-spacing="-.15">${lb}</text></svg>`;
 const XLS_IC = fileIc('#1d7a46', 'XLS');
@@ -304,7 +305,7 @@ async function render() {
   $('#rmr')?.classList.toggle('cur', !PH_MAIN.includes(cur));
   const main = $('#main');
   main.scrollTop = 0;
-  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, staff: pageStaff, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
   const fn = pages[p] || pageHome;
   try { await fn(main, () => id === S.pageId); }
   catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
@@ -535,7 +536,7 @@ async function pageVisits(main, alive) {
         <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.client_id || v.source === 'admin' ? `<small>${[v.client_id ? '№ ' + v.client_id : '', v.source === 'admin' ? t.vis.manual : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></a>
         <span><button class="kch ${v.keys.length ? (new Set(v.keys.map(keySide)).size > 1 ? 'mx' : keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
         <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
-        <span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
+        <span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.staff ? `<span class="pill stf">${esc(v.staff_role || t.st.staff)}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
         <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
     $('#feed').innerHTML = d.events.length ? d.events.slice(0, 30).map(v => {
       const type = v.status === 'denied' ? 'denied' : (v.checkout_at && v.checkout_at.slice(0, 10) === localToday() ? 'out' : 'in');
@@ -854,7 +855,7 @@ async function pageClients(main, alive) {
   if (params.get('f')) { st.filter = filter; st.page = 0; }
   const PERS = [25, 45, 65, 100];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
-    <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
+    <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday', 'staff'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
     <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   const act = can('clients') || can('clients_delete');
@@ -1189,18 +1190,61 @@ async function auditWeeks(box, w = 0) {
 function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
 const AUD = {
-  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную',
+  ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную', 'client.staff': 'Назначен сотрудником', 'client.unstaff': 'Снят тариф «Сотрудник»',
     login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
-  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz',
+  sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz', 'client.staff': 'Postavljen kao zaposleni', 'client.unstaff': 'Uklonjen tarif „Zaposleni“',
     login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
-  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out',
+  en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out', 'client.staff': 'Set as staff', 'client.unstaff': 'Staff rate removed',
     login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
 };
+function openStaff(c, done) {
+  const sf = c.status === 'staff';
+  const roles = [L('Тренер', 'Trener', 'Coach'), L('Администратор', 'Administrator', 'Receptionist'), L('Уборка', 'Higijena', 'Cleaning'), L('Владелец', 'Vlasnik', 'Owner')];
+  const m = modal(`<div class="mh"><div><h2>${L('Тариф «Сотрудник»', 'Tarif „Zaposleni“', 'Staff rate')}</h2><small>${esc(c.name)} · № ${c.id}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="muted" style="font-size:13px;line-height:1.45">${L('Сотрудник входит по QR-коду у двери без абонемента и без выбора шкафчика. Каждый приход и уход записывается как рабочее время — смотрите на странице «Сотрудники».', 'Zaposleni ulazi preko QR koda na vratima bez članarine i bez izbora ormarića. Svaki dolazak i odlazak beleži se kao radno vreme — pogledajte stranu „Zaposleni“.', 'Staff enter with the QR code at the door without a membership and without picking a locker. Every check-in and check-out is recorded as working time — see the “Staff” page.')}</div>
+      <label class="fld">${L('Должность', 'Pozicija', 'Position')}<input class="inp" id="sr_role" maxlength="40" value="${esc(c.staff_role || '')}" placeholder="${esc(roles[0])}"></label>
+      <div class="fzq r4">${roles.map(r => `<button class="b w" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+      ${sf ? `<button class="b w big" id="sr_off">${ic('x')}${L('Снять тариф «Сотрудник»', 'Ukloni tarif „Zaposleni“', 'Remove staff rate')}</button>` : ''}
+      <button class="b k big" id="sr_on">${ic('check')}${sf ? L('Сохранить', 'Sačuvaj', 'Save') : L('Сделать сотрудником', 'Postavi kao zaposlenog', 'Make staff')}</button></div>`);
+  $$('[data-r]', m).forEach(b => b.onclick = () => { $('#sr_role', m).value = b.dataset.r; });
+  const send = async (staff) => {
+    try { await api(`/api/admin/clients/${c.id}/staff`, { method: 'POST', body: { staff, role: $('#sr_role', m).value } }); m.close(); toast(staff ? L('Готово: сотрудник', 'Sačuvano: zaposleni', 'Saved: staff') : L('Тариф «Сотрудник» снят', 'Tarif uklonjen', 'Staff rate removed')); done(); }
+    catch (e) { toast(errMsg(e), 'bad'); }
+  };
+  $('#sr_on', m).onclick = () => send(true);
+  $('#sr_off', m) && ($('#sr_off', m).onclick = () => { if (confirm(L('Снять тариф «Сотрудник»? Вход снова будет только по абонементу.', 'Ukloniti tarif? Ulaz će ponovo biti samo uz članarinu.', 'Remove the staff rate? Entry will again require a membership.'))) send(false); });
+}
+async function pageStaff(main, alive) {
+  const st = S.stf || (S.stf = { month: localToday().slice(0, 7), open: null });
+  const d = await api(`/api/admin/staff?month=${st.month}`);
+  if (!alive()) return;
+  const mName = (ym) => new Intl.DateTimeFormat(LOC[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 15)));
+  const shift = (k) => { const x = new Date(Date.UTC(+st.month.slice(0, 4), +st.month.slice(5, 7) - 1 + k, 1)); st.month = `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, '0')}`; render(); };
+  const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  const now = d.staff.filter(s => s.at_work);
+  const total = d.staff.reduce((a, s) => a + s.minutes, 0);
+  const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 170px 110px 110px 36px';
+  main.innerHTML = `<div class="ph1"><h1><small>${L('Учёт рабочего времени', 'Evidencija radnog vremena', 'Working time')}</small>${t.nav.staff}</h1>
+    <div class="acts"><button class="b w" id="pm">‹</button><b style="min-width:170px;text-align:center;text-transform:capitalize">${esc(mName(st.month))}</b><button class="b w" id="nm" ${st.month >= localToday().slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
+    <div class="kp"><div class="kpi lm"><div class="k">${L('Сейчас на работе', 'Sada na poslu', 'At work now')}</div><div class="v">${now.length}</div><div class="d">${esc(now.map(s => s.first_name).join(', ') || '—')}</div></div>
+      <div class="kpi"><div class="k">${L('Сотрудников', 'Zaposlenih', 'Staff')}</div><div class="v">${d.staff.length}</div></div>
+      <div class="kpi"><div class="k">${L('Часов за месяц', 'Sati ovog meseca', 'Hours this month')}</div><div class="v">${hh(total)}</div></div></div>
+    <div class="cardw tbl">${d.staff.length ? `<div class="tr th stfh" style="${cols}"><span>${L('Сотрудник', 'Zaposleni', 'Employee')}</span><span>${L('Должность', 'Pozicija', 'Position')}</span><span>${L('Сейчас', 'Sada', 'Now')}</span><span>${L('Дней', 'Dana', 'Days')}</span><span>${L('Часов', 'Sati', 'Hours')}</span><span></span></div>` +
+      d.staff.map(s => `<div class="tr stfr" data-id="${s.id}" style="${cols};cursor:pointer"><span class="who">${avatar(s)}<span><b>${esc(s.name)}</b><small>№ ${s.id} · ${esc(s.phone || '')}</small></span></span><span class="muted">${esc(s.role || '—')}</span>
+        <span>${s.at_work ? `<span class="pill ok">● ${L('на работе с', 'na poslu od', 'at work since')} ${hm(s.at_work)}</span>` : '<span class="muted">—</span>'}</span><span class="mono">${s.days_count}</span><span class="mono"><b>${hh(s.minutes)}</b></span><span>${ic(st.open === s.id ? 'x' : 'arrow', 'ic tiny')}</span></div>
+        ${st.open === s.id ? `<div class="stfd">${s.days.length ? `<div class="tr th stfdr" style="grid-template-columns:150px 110px 110px 110px minmax(0,1fr)"><span>${L('Дата', 'Datum', 'Date')}</span><span>${L('Пришёл', 'Došao', 'In')}</span><span>${L('Ушёл', 'Otišao', 'Out')}</span><span>${L('Часов', 'Sati', 'Hours')}</span><span></span></div>` + s.days.map(x => `<div class="tr stfdr" style="grid-template-columns:150px 110px 110px 110px minmax(0,1fr);min-height:40px"><span class="mono">${dmy(x.date)} <span class="muted">${t.days[new Date(x.date + 'T12:00:00Z').getUTCDay()]}</span></span><span class="mono">${hm(x.from)}</span><span class="mono">${x.open ? `<span class="pill ok">${L('на работе', 'na poslu', 'at work')}</span>` : x.to ? hm(x.to) : '—'}</span><span class="mono"><b>${hh(x.minutes)}</b></span><span class="muted">${x.auto ? L('уход не отмечен — закрыто автоматически', 'odlazak nije zabeležen — zatvoreno automatski', 'no check-out — closed automatically') : ''}</span></div>`).join('') : `<div class="empty">${L('В этом месяце не приходил', 'Ovog meseca nije dolazio', 'No days this month')}</div>`}</div>` : ''}`).join('')
+      : `<div class="empty" style="padding:28px;line-height:1.6">${L('Сотрудников пока нет. Откройте карточку человека в «Клиентах» и нажмите «Тариф «Сотрудник»». После этого он отмечает приход и уход тем же QR-кодом на двери.', 'Još nema zaposlenih. Otvorite karton osobe u „Članovima“ i pritisnite „Tarif „Zaposleni““. Posle toga dolazak i odlazak beleži istim QR kodom na vratima.', 'No staff yet. Open a person’s card in “Members” and press “Staff rate”. They then check in and out with the same QR code at the door.')}</div>`}</div>`;
+  $('#pm').onclick = () => shift(-1);
+  $('#nm').onclick = () => shift(1);
+  $$('.stfr', main).forEach(r => r.onclick = () => { st.open = st.open === +r.dataset.id ? null : +r.dataset.id; render(); });
+  onLive = (type) => { if (type === 'visit') render(); };
+}
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
   const c = d.client;
   const td = localToday();
-  const mcls = c.freeze?.active ? 'fz' : c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
+  const sf = c.status === 'staff';
+  const mcls = sf ? 'stf' : c.freeze?.active ? 'fz' : c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
   const canFrz = can('term') && c.end_date && (c.status === 'active' || c.status === 'expiring');
   const total = c.plan?.days || 30;
   const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
@@ -1236,10 +1280,10 @@ async function pageClient(id, main = $('#main')) {
           <dt>${t.cc.app}</dt><dd>${d.device ? `<span class="pill ok">${t.cc.appOn}</span>` : `<span class="pill" style="background:var(--pill0)">${t.cc.appOff}</span>`}</dd>
           ${c.note ? `<dt>${t.cc.note}</dt><dd style="font-weight:500">${esc(c.note)}</dd>` : ''}</dl></div>
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <div class="mem ${mcls}"><div class="type">${esc(c.plan ? planNameById(c.plan_id) : t.cc.noMem)}</div>
-          <div class="until">${c.end_date ? `${t.cc.until} ${dmy(c.end_date)}` : ''}${c.status === 'expired' ? ' · ' + t.cc.expiredAgo(c.expired_days) : ''}</div>
+        <div class="mem ${mcls}"><div class="type">${esc(sf ? L('Тариф «Сотрудник»', 'Tarif „Zaposleni“', 'Staff rate') + (c.staff_role ? ' · ' + c.staff_role : '') : c.plan ? planNameById(c.plan_id) : t.cc.noMem)}</div>
+          <div class="until">${sf ? L('Вход без абонемента. Приход и уход записываются как рабочее время.', 'Ulaz bez članarine. Dolazak i odlazak se beleže kao radno vreme.', 'Entry without membership. Check-in and check-out are recorded as working time.') : `${c.end_date ? `${t.cc.until} ${dmy(c.end_date)}` : ''}${c.status === 'expired' ? ' · ' + t.cc.expiredAgo(c.expired_days) : ''}`}</div>
           ${c.status === 'active' || c.status === 'expiring' ? `<div class="big">${c.days_left}<small>${t.cc.left}</small></div><div class="bar"><i style="width:${pct}%"></i></div>` : ''}
-          <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}${canFrz && !c.freeze ? `<button class="b w sm" id="fzb">${ic('snow')}${t.cc.frz}</button>` : ''}</div>
+          <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}${canFrz && !c.freeze ? `<button class="b w sm" id="fzb">${ic('snow')}${t.cc.frz}</button>` : ''}${can('admins') ? `<button class="b w sm" id="stf">${ic('user')}${sf ? L('Сотрудник: изменить', 'Zaposleni: izmeni', 'Staff: change') : L('Тариф «Сотрудник»', 'Tarif „Zaposleni“', 'Staff rate')}</button>` : ''}${sf && can('stats') ? `<a class="b w sm" href="#/staff">${ic('clock')}${L('Рабочее время', 'Radno vreme', 'Working time')}</a>` : ''}</div>
           ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3></div>${vSum}<div class="vcal">${cal}</div></div>
@@ -1254,6 +1298,7 @@ async function pageClient(id, main = $('#main')) {
   $('#tg') && ($('#tg').onclick = async () => { const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id } }).catch(e => (toast(errMsg(e), 'bad'), null)); if (r?.result === 'denied') toast(`${t.vis.denied}: ${t.vis.reasonExpired}`, 'bad'); reload(); });
   [$('#rn'), $('#rn2')].forEach(b => b && (b.onclick = () => openRenew(c, reload)));
   $('#tm') && ($('#tm').onclick = () => openTerm(c, reload));
+  $('#stf') && ($('#stf').onclick = () => openStaff(c, reload));
   $('#fzb') && ($('#fzb').onclick = () => openFreeze(c, reload));
   $('#ufz') && ($('#ufz').onclick = async () => { if (!confirm(t.cc.unfrzQ)) return; try { await api(`/api/admin/clients/${c.id}/unfreeze`, { method: 'POST' }); toast(t.cc.unfrzDone); reload(); } catch (e) { toast(errMsg(e), 'bad'); } });
   $$('[data-del]').forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
@@ -1318,7 +1363,7 @@ function openArrive(opt = {}) {
   const card = () => {
     const box = $('#a_card', m);
     if (!cur) { box.innerHTML = ''; return; }
-    const c = cur, inG = c.in_gym, lp = c.last_payment, ok = ['active', 'expiring'].includes(c.status) || c.freeze?.active;
+    const c = cur, inG = c.in_gym, lp = c.last_payment, ok = ['active', 'expiring', 'staff'].includes(c.status) || c.freeze?.active;
     const mPlans = S.info.plans.filter(p => p.kind === 'membership'), pp = mPlans.find(p => p.id === c.plan_id) || mPlans[0] || { id: 0, price: 0 };
     const vt = (c.visits_today || []).filter(v => v.status === 'in').slice(-3).map(v => `<span class="arv1">${ic('login', 'ic tiny')}${hm(v.checkin_at)}${v.checkout_at ? ` <i>→</i> ${ic('logout', 'ic tiny')}${hm(v.checkout_at)} <small>${dur(Math.round((new Date(v.checkout_at.replace(' ', 'T')) - new Date(v.checkin_at.replace(' ', 'T'))) / 60000))}</small>` : ` <small>· ${L('в зале', 'u teretani', 'in the gym')}</small>`}</span>`).join('');
     box.innerHTML = `<div class="arc ${inG ? 'in' : ''}">

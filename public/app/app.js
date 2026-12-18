@@ -8,11 +8,12 @@ const L = {
     steps: ['Administrator klikne „Daj pristup“', 'Skenirate QR sa njegovog ekrana', 'Kartica ostaje u telefonu'], loginBtn: 'Skeniraj QR za prijavu',
     loginNote: 'Bez SMS-a i lozinki. Kod je jednokratan i važi 10 minuta. Novi telefon — administrator daje novi kod.',
     hi: ['Dobro jutro,', 'Dobar dan,', 'Dobro veče,'], active: 'Aktivna', expired: 'Istekla', expiring: 'Ističe', until: (d) => `Važi do ${d}`, left: (n) => `Ostalo ${n} ${n === 1 ? 'dan' : 'dana'}`, of: (n) => `od ${n}`,
+    staff: 'Zaposleni', wDays: 'Radnih dana ovog meseca', wTime: 'Radno vreme', atWork: 'Na poslu', staffS: 'Dolazak i odlazak preko QR koda beleže se kao radno vreme.',
     noMem: 'Nema aktivne članarine', expS: 'Produžite članarinu na recepciji', scanIn: 'Skeniraj QR — ulaz', scanOut: 'Skeniraj QR — izlaz',
     frzBtn: 'Zamrzni članarinu', frzT: 'Zamrzavanje', frzS: (n) => `Bolest ili put? Pauzirajte članarinu — dani pauze se dodaju na kraj, ništa ne gubite.`, frzRule: (n) => `Sami možete zamrznuti najviše ${n / 7} nedelje po članarini, bez produžavanja. Duža pauza (duža bolest, dugo putovanje) moguća je samo uz dogovor sa vlasnikom teretane — javite se na recepciju.`, frzDays: (n) => `${n} dana`, frzStart: ['Od danas', 'Od sutra'], frzWhy: ['Bolest', 'Putovanje', 'Drugo'], frzEnd: (d) => `Članarina će važiti do ${d}`, frzOk: 'Zamrzni', frzLeft: (n) => `Preostalo: ${n} d.`, frzNone: 'Iskoristili ste 2 nedelje zamrzavanja za ovu članarinu. Za dužu pauzu dogovorite se sa vlasnikom na recepciji.', frozen: 'Zamrznuta', frzOn: (d) => `Zamrznuta do ${d}`, frzOnS: 'Kada dođete u teretanu, zamrzavanje se samo skida.', frzPlan: (d) => `Zamrzavanje od ${d}`, unfrz: 'Odmrzni', unfrzQ: 'Skinuti zamrzavanje? Neiskorišćeni dani se vraćaju.', frzDone: 'Članarina je zamrznuta', unfrzDone: 'Zamrzavanje je skinuto', frzErr: 'Nije moguće zamrznuti', inGym: 'U teretani', since: (t) => `od ${t} · ne zaboravite izlaz`, mVisits: 'Dolazaka ovog meseca', mTime: 'Vreme u teretani', h: 'h', min: 'min',
     last: 'Poslednji dolasci', all: 'Sve', noVisits: 'Još nema dolazaka', tabs: ['Kartica', 'Istorija', 'Profil', 'Teretana'],
     scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
-    photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod na ekranu i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
+    photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
     camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
     inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
@@ -37,11 +38,12 @@ const L = {
     steps: ['Администратор нажимает «Выдать доступ»', 'Вы сканируете QR с его экрана', 'Карта сохраняется в телефоне'], loginBtn: 'Сканировать QR для входа',
     loginNote: 'Без SMS и паролей. Код одноразовый и действует 10 минут. Новый телефон — администратор выдаст новый код.',
     hi: ['Доброе утро,', 'Добрый день,', 'Добрый вечер,'], active: 'Активен', expired: 'Истёк', expiring: 'Истекает', until: (d) => `Действует до ${d}`, left: (n) => `Осталось ${n} ${pl(n, 'день', 'дня', 'дней')}`, of: (n) => `из ${n}`,
+    staff: 'Сотрудник', wDays: 'Рабочих дней в этом месяце', wTime: 'Рабочее время', atWork: 'На работе', staffS: 'Приход и уход по QR-коду записываются как рабочее время.',
     noMem: 'Нет активного абонемента', expS: 'Продлите абонемент на ресепшене', scanIn: 'Сканировать QR — вход', scanOut: 'Сканировать QR — выход',
     frzBtn: 'Заморозить абонемент', frzT: 'Заморозка', frzS: (n) => `Заболели или уезжаете? Поставьте абонемент на паузу — дни паузы добавятся в конец, вы ничего не теряете.`, frzRule: (n) => `Самостоятельно можно заморозить не больше ${n / 7} недель на один абонемент, без продления. Дольше (долгая болезнь, длительная поездка) — только по согласованию с владельцем зала: обратитесь на ресепшен.`, frzDays: (n) => `${n} дней`, frzStart: ['С сегодня', 'С завтра'], frzWhy: ['Болезнь', 'Поездка', 'Другое'], frzEnd: (d) => `Абонемент продлится до ${d}`, frzOk: 'Заморозить', frzLeft: (n) => `Осталось: ${n} дн.`, frzNone: 'Две недели заморозки по этому абонементу уже использованы. Дольше — по согласованию с владельцем, на ресепшене.', frozen: 'Заморожен', frzOn: (d) => `Заморожен до ${d}`, frzOnS: 'Когда придёте в зал, заморозка снимется сама.', frzPlan: (d) => `Заморозка с ${d}`, unfrz: 'Разморозить', unfrzQ: 'Снять заморозку? Неиспользованные дни вернутся.', frzDone: 'Абонемент заморожен', unfrzDone: 'Заморозка снята', frzErr: 'Не удалось заморозить', inGym: 'Вы в зале', since: (t) => `с ${t} · не забудьте отметить выход`, mVisits: 'Посещений в этом месяце', mTime: 'Время в зале', h: 'ч', min: 'мин',
     last: 'Последние посещения', all: 'Все', noVisits: 'Посещений пока нет', tabs: ['Карта', 'История', 'Профиль', 'Зал'],
     scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
-    photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код на экране и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
+    photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
     camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
     inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
@@ -66,11 +68,12 @@ const L = {
     steps: ['Reception clicks “Give access”', 'You scan the QR on their screen', 'Your card stays on the phone'], loginBtn: 'Scan QR to sign in',
     loginNote: 'No SMS, no passwords. The code is single-use and valid for 10 minutes. New phone — reception gives you a new code.',
     hi: ['Good morning,', 'Good afternoon,', 'Good evening,'], active: 'Active', expired: 'Expired', expiring: 'Expiring', until: (d) => `Valid until ${d}`, left: (n) => `${n} day${n === 1 ? '' : 's'} left`, of: (n) => `of ${n}`,
+    staff: 'Staff', wDays: 'Working days this month', wTime: 'Working time', atWork: 'At work', staffS: 'Check-in and check-out with the QR code are recorded as working time.',
     noMem: 'No active membership', expS: 'Renew your membership at reception', scanIn: 'Scan QR — check in', scanOut: 'Scan QR — check out',
     frzBtn: 'Freeze membership', frzT: 'Freeze', frzS: (n) => `Ill or travelling? Pause your membership — the paused days are added at the end, you lose nothing.`, frzRule: (n) => `You can freeze on your own for up to ${n / 7} weeks per membership, with no extension. A longer pause (long illness, long trip) is only possible by agreement with the gym owner — please ask at reception.`, frzDays: (n) => `${n} days`, frzStart: ['From today', 'From tomorrow'], frzWhy: ['Illness', 'Travel', 'Other'], frzEnd: (d) => `Membership valid until ${d}`, frzOk: 'Freeze', frzLeft: (n) => `Left: ${n} d`, frzNone: 'You have used the 2 weeks of freeze for this membership. For a longer pause, agree with the owner at reception.', frozen: 'Frozen', frzOn: (d) => `Frozen until ${d}`, frzOnS: 'When you come to the gym, the freeze ends automatically.', frzPlan: (d) => `Freeze from ${d}`, unfrz: 'Unfreeze', unfrzQ: 'End the freeze? Unused days come back.', frzDone: 'Membership frozen', unfrzDone: 'Freeze ended', frzErr: 'Could not freeze', inGym: 'You are in the gym', since: (t) => `since ${t} · don't forget to check out`, mVisits: 'Visits this month', mTime: 'Time in the gym', h: 'h', min: 'min',
     last: 'Recent visits', all: 'All', noVisits: 'No visits yet', tabs: ['Card', 'History', 'Profile', 'Gym'],
     scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
-    photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code on the screen and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
+    photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
     camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
     inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
@@ -113,19 +116,16 @@ function applyTheme() {
 applyTheme();
 sysLight.addEventListener('change', applyTheme);
 
-const drawRot = () => {};
 const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 740;
-function lockPortrait() {
-  const land = isPhone && innerWidth > innerHeight;
-  const a = screen.orientation ? screen.orientation.angle : (window.orientation ?? 0);
-  document.documentElement.style.setProperty('--W', innerWidth + 'px'); document.documentElement.style.setProperty('--H', innerHeight + 'px');
-  document.documentElement.classList.toggle('rotl', land && (a === 90 || a === -270));
-  document.documentElement.classList.toggle('rotr', land && !(a === 90 || a === -270));
+const ROT_IC = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46h6"/><path d="M52 22a20 20 0 0 1 0 20"/><path d="M52 42l-4-1 1 4"/></svg>';
+function drawRot() {
+  let el = document.getElementById('rot');
+  if (!isPhone) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'rot'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  el.innerHTML = `<div>${ROT_IC}<b>${t.rot}</b></div>`;
 }
 try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
-lockPortrait();
-addEventListener('resize', lockPortrait);
-screen.orientation?.addEventListener?.('change', lockPortrait);
+drawRot();
 
 const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const belgradeNowMs = () => Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z');
@@ -178,7 +178,7 @@ async function loadPhoto() {
 }
 
 function rmd(c, ok, fza) {
-  if (fza || !c.end_date) return '';
+  if (fza || !c.end_date || c.staff) return '';
   const dl = c.days_left;
   if (ok && dl > 3) return '';
   const k = !ok ? 'bad' : 'wn';
@@ -191,7 +191,8 @@ async function home() {
   const c = d.client;
   const hour = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Belgrade', hour: '2-digit', hour12: false }).format(new Date());
   const hi = t.hi[hour < 12 ? 0 : hour < 18 ? 1 : 2];
-  const ok = c.status === 'active' || c.status === 'expiring';
+  const sf = c.status === 'staff';
+  const ok = sf || c.status === 'active' || c.status === 'expiring';
   const fz = c.freeze, fza = fz?.active;
   const cls = fza ? 'fz' : ok ? (c.status === 'expiring' ? 'wn' : '') : 'exp';
   const pct = ok ? Math.max(3, Math.min(100, c.days_left / (c.plan?.days || 30) * 100)) : 0;
@@ -200,18 +201,18 @@ async function home() {
   app.innerHTML = `<div class="scr">
     <div class="top"><div><div class="hi">${hi}</div><h2>${esc(c.first_name)}</h2></div>${avaHtml(c)}</div>
     <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${fza ? t.frozen : ok ? t[c.status] : t.expired}</span></div>
-      <div class="type">${esc(c.plan?.name || t.noMem)}</div>
-      <div class="until">${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}</div>
-      ${ok ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
+      <div class="type">${esc(sf ? (c.staff_role || t.staff) : c.plan?.name || t.noMem)}</div>
+      <div class="until">${sf ? t.staffS : `${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}`}</div>
+      ${ok && !sf ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
     ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
     ${rmd(c, ok, fza)}
-    ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
+    ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${sf ? t.atWork : t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
     ${c.in_gym?.keys?.length ? `<div class="kbx"><div class="kbh"><span class="kbi">${KEY_IC}</span><div><b>${esc(t.kbT(c.in_gym.keys.length))}</b><small>${esc(t.kbS)}</small></div></div><div class="kbl">${c.in_gym.keys.map(k => `<div class="kbk ${String(k)[0] === 'F' ? 'f' : ''}"><div class="ktg"><img src="/shared/img/key-tag.jpg" alt=""><b>${esc(String(k).slice(1))}</b></div><small>${esc(String(k)[0] === 'F' ? t.kbF : t.kbM)}</small></div>`).join('')}</div></div>` : ''}
     ${notices((d.specials || []).filter(x => x.date <= new Date(Date.parse(todayStr()) + 7 * 864e5).toISOString().slice(0, 10)))}
     <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
-    <div class="row2"><div class="box"><div class="k">${t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
+    <div class="row2"><div class="box"><div class="k">${sf ? t.wDays : t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${sf ? t.wTime : t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
     ${!standalone ? `<div class="install">${ic('phone')}<span>${t.install}${isIos ? `<br><b>${t.iosInstall}</b>` : ''}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
-    ${!fz && ok && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}<span>${t.frzBtn}</span></button>` : ''}
+    ${!fz && ok && !sf && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}<span>${t.frzBtn}</span></button>` : ''}
     <div class="sec-h"><h3>${t.last}</h3><a href="#history">${t.all} →</a></div>
     <div class="vl">${d.last.length ? d.last.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
   </div>${tabbar()}`;
@@ -379,7 +380,9 @@ async function notifBlock() {
   });
 }
 
-let stream = null, scanGen = 0;
+let stream = null, scanGen = 0, camPerm = 'prompt';
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+try { navigator.permissions?.query({ name: 'camera' }).then(p => { camPerm = p.state; p.onchange = () => { camPerm = p.state; }; }).catch(() => {}); } catch {}
 function stopScan() {
   scanGen++;
   stream?.getTracks().forEach(tr => tr.stop());
@@ -413,6 +416,7 @@ async function scanner(mode) {
       m.classList.add('bad'); m.textContent = t.photoErr;
     };
   };
+  if (IOS && camPerm !== 'granted') { fallback(); $('#ph input', el).click(); return; }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return fallback();
   let s;
   try {

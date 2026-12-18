@@ -159,7 +159,7 @@ function home() {
 
   <section class="appb"><div class="tx"><h2>${t.appH}</h2><p>${t.appP}</p>
       <ul>${t.appL.map((l, i) => `<li>${ic(['scan', 'card', 'hist', 'globe'][i])}${l}</li>`).join('')}</ul>
-      <div class="appsoon"><span class="btn p" aria-disabled="true">${ic('clock')}${t.appSoon}</span><small>${t.appSoonP}</small></div></div>
+      <a class="btn p" href="/app/?install" style="margin-top:28px">${t.appBtn} ${ic('down')}</a><div class="apphow">${t.appHow.map(h => `<small>${h}</small>`).join('')}</div></div>
     <div class="phones" aria-hidden="true"><div class="phone bk"><div class="scrn"><img src="/shared/img/app-hist-${lang}.jpg" alt="" loading="lazy"><i class="isl"></i></div></div><div class="phone fr"><div class="scrn"><img src="/shared/img/app-home-${lang}.jpg" alt="" loading="lazy"><i class="isl"></i></div></div></div>
   </section>
 

@@ -95,6 +95,7 @@ function endFreeze(c, adminId, why) {
   broadcast('freeze', { client_id: c.id, name: shortName(c) });
 }
 function membership(c, td = today()) {
+  if (c.staff) return { status: 'staff', days_left: null };
   if (!c.end_date) return { status: 'none', days_left: 0 };
   const fr = freezeDto(freezeOf(c.id, td), td);
   const r = membershipBase(c, td);
@@ -194,6 +195,8 @@ if (keysCol) {
 db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS push_log (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);`);
 for (const col of ['push_expiry', 'push_bday', 'push_close', 'push_sched']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
+try { db.exec('ALTER TABLE clients ADD COLUMN staff INTEGER NOT NULL DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE clients ADD COLUMN staff_role TEXT'); } catch {}
 const VAPID = makeVapid(derive('vapid'));
 const PUSH_HOUR = '10:00';
 const PUSH_TXT = {
@@ -349,7 +352,7 @@ function clientDto(c, lang = 'sr') {
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
   return {
     id: c.id, first_name: c.first_name, last_name: c.last_name, name: clientName(c), phone: c.phone, birthday: c.birthday,
-    address: c.address, note: c.note, gender: c.gender, has_photo: !!c.has_photo, card_no: c.card_no, lang: c.lang,
+    address: c.address, note: c.note, gender: c.gender, has_photo: !!c.has_photo, card_no: c.card_no, lang: c.lang, staff: !!c.staff, staff_role: c.staff_role || null,
     consent_data: !!c.consent_data, consent_bday: !!c.consent_bday,
     plan_id: c.plan_id, plan: plan ? { id: plan.id, code: plan.code, name: planName(plan, lang), days: plan.days, price: plan.price } : null,
     start_date: c.start_date, end_date: c.end_date, created_at: c.created_at, ...membership(c),
@@ -377,7 +380,7 @@ function toggleVisit(client, source, adminId, keys) {
     broadcast('visit', { id, type: 'denied', client_id: client.id, name: shortName(client), at: now, reason: m.status, source });
     return { result: 'denied', reason: m.status, end_date: client.end_date };
   }
-  if (keys === undefined && source === 'door') return { result: 'need_locker', max: LOCKERS(), taken: keysTaken(), broken: [...brokenSet()], lt: lockTok(client.id), days_left: m.days_left, gender: client.gender || null };
+  if (keys === undefined && source === 'door' && !client.staff) return { result: 'need_locker', max: LOCKERS(), taken: keysTaken(), broken: [...brokenSet()], lt: lockTok(client.id), days_left: m.days_left, gender: client.gender || null };
   const ks = normKeys(keys);
   const id = run("INSERT INTO visits(client_id, status, checkin_at, source, keys) VALUES(?, 'in', ?, ?, ?)", client.id, now, source, ks.length ? JSON.stringify(ks) : null).lastInsertRowid;
   broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left, keys: ks });
@@ -517,8 +520,9 @@ A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const bar = q1("SELECT COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td).s;
   const md = td.slice(5);
   return {
-    in_gym: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkout_at IS NULL").n,
-    visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ?", td).n,
+    in_gym: q1("SELECT COUNT(*) n FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND c.staff = 0").n + q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkout_at IS NULL AND client_id IS NULL").n,
+    visits_today: q1("SELECT COUNT(*) n FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkin_at >= ? AND COALESCE(c.staff, 0) = 0", td).n,
+    staff_at_work: q1("SELECT COUNT(*) n FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND c.staff = 1").n,
     ...(can(admin, 'stats') ? { revenue_today: pay + bar, revenue_fees: pay, revenue_bar: bar } : {}),
     expiring: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ? AND end_date <= ?', td, addDays(td, 6)).n,
     expired_recent: q1('SELECT COUNT(*) n FROM clients WHERE end_date < ? AND end_date >= ?', td, addDays(td, -30)).n,
@@ -535,7 +539,7 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
   const now = nowLocal();
   const map = (v) => ({ ...v, keys: keysOf(v), name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, v.checkout_at || now), seconds: secondsBetween(v.checkin_at, v.checkout_at || now) });
   return {
-    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.gender FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.gender, c.staff, c.staff_role FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
     events: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.checkin_at >= ? AND (substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ?) ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, addDays(td, -1), td, td).map(map),
@@ -839,7 +843,7 @@ A('GET', '/api/admin/door', 'checkin', ({ req }) => {
   return { mode: door.mode, rotate_sec: sec, expires_in: left, static_url: `${baseUrl(req)}/app/?d=${staticDoorKey()}`, rotating_url: `${baseUrl(req)}/app/?d=${rotatingDoorKey()}` };
 });
 
-const ST_ORDER = { active: 0, expiring: 1, future: 2, frozen: 3, expired: 4, none: 5 };
+const ST_ORDER = { staff: -1, active: 0, expiring: 1, future: 2, frozen: 3, expired: 4, none: 5 };
 function listClients(query) {
   const td = today();
   const qs = String(query.q || '').trim().toLowerCase();
@@ -854,6 +858,7 @@ function listClients(query) {
     if (f === 'active') return m === 'active' || m === 'expiring';
     if (f === 'expiring') return m === 'expiring';
     if (f === 'expired') return m === 'expired' || m === 'none';
+    if (f === 'staff') return !!c.staff;
     if (f === 'birthday') return c.birthday && [0, 1, 2, 3, 4, 5, 6].some(d => addDays(td, d).slice(5) === c.birthday.slice(5));
     return true;
   });
@@ -967,6 +972,37 @@ A('PUT', '/api/admin/clients/:id', 'clients', ({ params, body, admin }) => {
   if (body.photo) savePhoto(c.id, body.photo);
   audit(admin.id, 'client.update', `${v.first}${v.last ? ' ' + v.last : ''} #${c.id}`);
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
+});
+A('POST', '/api/admin/clients/:id/staff', 'admins', ({ params, body, admin }) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
+  if (!c) fail(404, 'not_found');
+  const on = !!body.staff, role = String(body.role || '').trim().slice(0, 40) || null;
+  run('UPDATE clients SET staff = ?, staff_role = ? WHERE id = ?', on ? 1 : 0, on ? role : null, c.id);
+  audit(admin.id, on ? 'client.staff' : 'client.unstaff', `${clientName(c)} #${c.id}${on && role ? ' · ' + role : ''}`);
+  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
+});
+function staffReport(month) {
+  const now = nowLocal();
+  const staff = qa('SELECT * FROM clients WHERE staff = 1 ORDER BY first_name, last_name');
+  return staff.map(c => {
+    const vs = qa("SELECT checkin_at, checkout_at, auto_closed FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at", c.id, month);
+    const byDay = new Map();
+    for (const v of vs) {
+      const d = v.checkin_at.slice(0, 10);
+      const mins = minutesBetween(v.checkin_at, v.checkout_at || now);
+      const r = byDay.get(d) || { date: d, from: v.checkin_at, to: null, minutes: 0, open: false, auto: false };
+      r.to = v.checkout_at || null; r.open = !v.checkout_at; r.auto = r.auto || !!v.auto_closed; r.minutes += mins;
+      byDay.set(d, r);
+    }
+    const days = [...byDay.values()];
+    const open = q1("SELECT checkin_at FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
+    return { id: c.id, name: clientName(c), first_name: c.first_name, last_name: c.last_name, has_photo: !!c.has_photo, role: c.staff_role || null, phone: c.phone,
+      at_work: open ? open.checkin_at : null, days_count: days.length, minutes: days.reduce((s, d) => s + d.minutes, 0), days };
+  });
+}
+A('GET', '/api/admin/staff', 'stats', ({ query }) => {
+  const month = /^\d{4}-\d{2}$/.test(String(query.month || '')) ? query.month : today().slice(0, 7);
+  return { month, staff: staffReport(month) };
 });
 const nextClientId = () => Math.max(q1('SELECT COALESCE(MAX(id), 0) m FROM clients').m, +(getSetting(db, 'client_hi') || 0)) + 1;
 function deleteClient(c, admin) {
