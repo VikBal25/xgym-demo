@@ -118,14 +118,27 @@ sysLight.addEventListener('change', applyTheme);
 
 const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 740;
 const ROT_IC = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46h6"/><path d="M52 22a20 20 0 0 1 0 20"/><path d="M52 42l-4-1 1 4"/></svg>';
+const ROT_CSS = '#rot{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:#0b0b0c;color:#fff;text-align:center;padding:24px;font-family:inherit}#rot.on{display:flex}#rot>div{display:flex;flex-direction:column;align-items:center;gap:16px;max-width:320px}#rot svg{width:64px;height:64px;color:#d4f53c;animation:rotnudge 2.4s ease-in-out infinite}#rot b{font-size:19px;line-height:1.3;font-weight:700}html.rot-on,html.rot-on body{overflow:hidden}@keyframes rotnudge{0%,35%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}';
 function drawRot() {
   let el = document.getElementById('rot');
-  if (!isPhone) { el?.remove(); return; }
-  if (!el) { el = document.createElement('div'); el.id = 'rot'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  if (!isPhone) { el?.remove(); document.getElementById('rot-css')?.remove(); return; }
+  if (!document.getElementById('rot-css')) { const cs = document.createElement('style'); cs.id = 'rot-css'; cs.textContent = ROT_CSS; document.head.appendChild(cs); }
+  if (!el) { el = document.createElement('div'); el.id = 'rot'; el.style.display = 'none'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
   el.innerHTML = `<div>${ROT_IC}<b>${t.rot}</b></div>`;
+  syncRot();
+}
+function syncRot() {
+  const el = document.getElementById('rot'); if (!el) return;
+  const o = screen.orientation?.type;
+  const land = o ? o.startsWith('landscape') : Math.abs(window.orientation || 0) === 90;
+  el.classList.toggle('on', land); el.style.display = land ? 'flex' : 'none';
+  document.documentElement.classList.toggle('rot-on', land);
 }
 try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
 drawRot();
+addEventListener('resize', syncRot);
+screen.orientation?.addEventListener?.('change', syncRot);
+addEventListener('orientationchange', () => setTimeout(syncRot, 200));
 
 const hms = (s) => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const belgradeNowMs = () => Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z');
