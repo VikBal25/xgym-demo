@@ -18,7 +18,7 @@ const L = {
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
     kbT: (n) => n > 1 ? 'Vaši ključevi' : 'Vaš ključ', kbS: 'Uzeto na ovaj trening · vratite na recepciju pri izlasku', kbM: 'Muška svlačionica', kbF: 'Ženska svlačionica',
-    keyT: 'Ključevi ormarića', keyS: 'Koliko ključeva ste uzeli i brojevi sa privezaka. Za svaki privezak možete izabrati svlačionicu.', keyM: 'Muška', keyF: 'Ženska', keyCnt: 'Koliko ključeva', mL: 'M', fL: 'Ž', keyDup: 'Isti broj je upisan dva puta.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić ${n} je zauzet — uzmite drugi ključ.`, keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (l) => l.length > 1 ? `Ključevi ${l.join(', ')}` : `Ključ ${l[0]}`,
+    keyT: 'Ključevi ormarića', keyS: 'Koliko ključeva ste uzeli i brojevi sa privezaka. Za svaki privezak možete izabrati svlačionicu.', keyM: 'Muška', keyF: 'Ženska', keyCnt: 'Koliko ključeva', mL: 'M', fL: 'Ž', keyDup: 'Isti broj je upisan dva puta.', keyGo: 'Potvrdi ulaz', keyNone: 'Danas bez ormarića', keyTaken: (n) => `Ormarić ${n} je zauzet — uzmite drugi ključ.`, keyBrokenT: (n) => `Ormarić ${n} ne radi`, keyBrokenS: 'Brava je pokvarena ili je ključ izgubljen. Uzmite drugi ključ na recepciji.', keyBrokenB: 'Uneću drugi broj', keyBad: (m) => `Upišite broj od 1 do ${m}.`, keyIn: (l) => l.length > 1 ? `Ključevi ${l.join(', ')}` : `Ključ ${l[0]}`,
     byeDay: 'Prijatan dan!', byeEve: 'Prijatno veče!', byeNight: 'Laku noć!', byeKey: (k) => k > 1 ? 'Vratite ključeve na mesto' : 'Vratite ključ na mesto', byeKeyS: (l) => l.length > 1 ? `Okačite ključeve ${l.join(', ')} na tablu kod recepcije` : `Okačite ključ ${l[0]} na tablu kod recepcije`, byeTime: 'Trening danas', byeMonth: 'Dolazaka ovog meseca',
     byeMot: ['Odličan posao. Vidimo se sledeći put!', 'Svaki trening se računa.', 'Telo pamti svaki dolazak.', 'Danas jači nego juče.', 'Odmorite se — mišići rastu u odmoru.'],
     actT: 'Dobrodošli u X‑GYM!', actS: 'Kartica je sačuvana u telefonu. Sledeći put samo skenirajte kod na ulazu.', codeUsed: 'Ovaj kod je već iskorišćen. Zamolite administratora za novi.', codeExp: 'Kod je istekao. Zamolite administratora za novi.', codeBad: 'Kod nije ispravan.',
@@ -26,7 +26,7 @@ const L = {
     histT: 'Istorija', visitsM: (n) => `Dolazaka: ${n}`, wd: ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'],
     months: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'], auto: 'auto-izlaz',
     rmSoon: (n) => `Članarini su ostala još ${n} ${pl(n, 'dan', 'dana', 'dana')}`, rmToday: 'Danas je poslednji dan članarine', rmEnded: (d) => `Članarina je istekla ${d}`, rmS: 'Produžite je na recepciji — dovoljno je da kažete ime.',
-    nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nClose: 'Teretana se zatvara za 30 min (ako ste u sali)', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
+    nT: 'Obaveštenja', nOn: 'Uključi obaveštenja', nOnS: 'Telefon će pitati za dozvolu', nExp: 'Članarina ističe za 3 dana', nClose: 'Teretana se zatvara za 30 min (ako ste u sali)', nSched: 'Promene radnog vremena i praznici', nBday: 'Čestitka za rođendan', nTest: 'Pošalji primer', nSent: 'Primer je poslat — pogledajte obaveštenja', nDenied: 'Obaveštenja su blokirana u podešavanjima telefona za ovaj sajt', nIos: 'Na iPhone-u obaveštenja rade kada je aplikacija dodata na početni ekran', nNo: 'Ovaj pregledač ne podržava obaveštenja (potreban je HTTPS)', nOff: 'Obaveštenja su isključena',
     insT: 'Instalirajte aplikaciju', insS: 'Prvo instalirajte X-GYM na telefon, pa ga otvorite sa ekrana i skenirajte QR — prijava je jednom.', insBtn: 'Instaliraj', insA: 'Android: Chrome → ⋮ → „Instaliraj aplikaciju“', insI: 'iPhone: Safari → „Deli“ → „Dodaj na početni ekran“', insSkip: 'Nastavi u pregledaču',
     profT: 'Profil', lang: 'Jezik', phone: 'Telefon', bday: 'Rođendan', gym: 'Teretana', hours: 'Radno vreme', wdH: 'Pon – Pet', weH: 'Sub – Ned', call: 'Pozovi', map: 'Kako do nas', logout: 'Odjava sa ovog telefona',
     logoutQ: 'Odjaviti se? Za ponovnu prijavu treba vam novi QR kod od administratora.', install: 'Dodajte X-GYM na početni ekran — otvara se kao aplikacija.', installBtn: 'Dodaj', iosInstall: 'Safari: Podeli → „Dodaj na početni ekran“',
@@ -47,7 +47,7 @@ const L = {
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
     kbT: (n) => n > 1 ? 'Ваши ключи' : 'Ваш ключ', kbS: 'Взяты на эту тренировку · верните на ресепшен при выходе', kbM: 'Мужская раздевалка', kbF: 'Женская раздевалка',
-    keyT: 'Ключи от шкафчика', keyS: 'Сколько ключей взяли и номера с бирок. Для каждой бирки можно выбрать свою раздевалку.', keyM: 'Мужская', keyF: 'Женская', keyCnt: 'Сколько ключей', mL: 'М', fL: 'Ж', keyDup: 'Один и тот же номер введён дважды.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик ${n} занят — возьмите другой ключ.`, keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (l) => l.length > 1 ? `Ключи ${l.join(', ')}` : `Ключ ${l[0]}`,
+    keyT: 'Ключи от шкафчика', keyS: 'Сколько ключей взяли и номера с бирок. Для каждой бирки можно выбрать свою раздевалку.', keyM: 'Мужская', keyF: 'Женская', keyCnt: 'Сколько ключей', mL: 'М', fL: 'Ж', keyDup: 'Один и тот же номер введён дважды.', keyGo: 'Подтвердить вход', keyNone: 'Сегодня без шкафчика', keyTaken: (n) => `Шкафчик ${n} занят — возьмите другой ключ.`, keyBrokenT: (n) => `Шкафчик ${n} не работает`, keyBrokenS: 'Замок сломан или ключ потерян. Возьмите, пожалуйста, другой ключ на ресепшене.', keyBrokenB: 'Ввести другой номер', keyBad: (m) => `Введите номер от 1 до ${m}.`, keyIn: (l) => l.length > 1 ? `Ключи ${l.join(', ')}` : `Ключ ${l[0]}`,
     byeDay: 'Хорошего дня!', byeEve: 'Хорошего вечера!', byeNight: 'Спокойной ночи!', byeKey: (k) => k > 1 ? 'Верните ключи на место' : 'Верните ключ на место', byeKeyS: (l) => l.length > 1 ? `Повесьте ключи ${l.join(', ')} на доску у ресепшена` : `Повесьте ключ ${l[0]} на доску у ресепшена`, byeTime: 'Тренировка сегодня', byeMonth: 'Посещений в этом месяце',
     byeMot: ['Отличная работа. До встречи!', 'Каждая тренировка на счету.', 'Тело помнит каждый приход.', 'Сегодня сильнее, чем вчера.', 'Отдыхайте — мышцы растут во время отдыха.'],
     actT: 'Добро пожаловать в X‑GYM!', actS: 'Карта сохранена в телефоне. В следующий раз просто сканируйте код у входа.', codeUsed: 'Этот код уже использован. Попросите администратора выдать новый.', codeExp: 'Код истёк. Попросите администратора выдать новый.', codeBad: 'Код не подходит.',
@@ -55,7 +55,7 @@ const L = {
     histT: 'История', visitsM: (n) => `Посещений: ${n}`, wd: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
     months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], auto: 'авто-выход',
     rmSoon: (n) => `Абонементу осталось ${n} ${pl(n, 'день', 'дня', 'дней')}`, rmToday: 'Сегодня последний день абонемента', rmEnded: (d) => `Абонемент закончился ${d}`, rmS: 'Продлите его на ресепшене — достаточно назвать имя.',
-    nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nClose: 'Зал закроется через 30 минут (если вы в зале)', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
+    nT: 'Уведомления', nOn: 'Включить уведомления', nOnS: 'Телефон спросит разрешение', nExp: 'Абонемент заканчивается через 3 дня', nClose: 'Зал закроется через 30 минут (если вы в зале)', nSched: 'Изменения графика работы и праздники', nBday: 'Поздравление с днём рождения', nTest: 'Прислать пример', nSent: 'Пример отправлен — посмотрите уведомления', nDenied: 'Уведомления запрещены в настройках телефона для этого сайта', nIos: 'На iPhone уведомления работают, когда приложение добавлено на экран «Домой»', nNo: 'Этот браузер не поддерживает уведомления (нужен HTTPS)', nOff: 'Уведомления выключены',
     insT: 'Установите приложение', insS: 'Сначала установите X-GYM на телефон, откройте его с экрана и отсканируйте QR — вход один раз.', insBtn: 'Установить', insA: 'Android: Chrome → ⋮ → «Установить приложение»', insI: 'iPhone: Safari → «Поделиться» → «На экран Домой»', insSkip: 'Продолжить в браузере',
     profT: 'Профиль', lang: 'Язык', phone: 'Телефон', bday: 'День рождения', gym: 'Зал', hours: 'Время работы', wdH: 'Пн – Пт', weH: 'Сб – Вс', call: 'Позвонить', map: 'Как добраться', logout: 'Выйти на этом телефоне',
     logoutQ: 'Выйти? Чтобы войти снова, понадобится новый QR-код от администратора.', install: 'Добавьте X-GYM на экран телефона — откроется как приложение.', installBtn: 'Добавить', iosInstall: 'Safari: Поделиться → «На экран Домой»',
@@ -76,7 +76,7 @@ const L = {
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
     kbT: (n) => n > 1 ? 'Your keys' : 'Your key', kbS: 'Taken for this workout · return them to reception when you leave', kbM: "Men's locker room", kbF: "Women's locker room",
-    keyT: 'Locker keys', keyS: 'How many keys you took and the tag numbers. Each tag can have its own locker room.', keyM: 'Men', keyF: 'Women', keyCnt: 'How many keys', mL: 'M', fL: 'W', keyDup: 'The same number is entered twice.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker ${n} is taken — please take another key.`, keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (l) => l.length > 1 ? `Keys ${l.join(', ')}` : `Key ${l[0]}`,
+    keyT: 'Locker keys', keyS: 'How many keys you took and the tag numbers. Each tag can have its own locker room.', keyM: 'Men', keyF: 'Women', keyCnt: 'How many keys', mL: 'M', fL: 'W', keyDup: 'The same number is entered twice.', keyGo: 'Confirm check-in', keyNone: 'No locker today', keyTaken: (n) => `Locker ${n} is taken — please take another key.`, keyBrokenT: (n) => `Locker ${n} is out of order`, keyBrokenS: 'The lock is broken or the key is lost. Please take another key at the reception.', keyBrokenB: 'Enter another number', keyBad: (m) => `Enter a number from 1 to ${m}.`, keyIn: (l) => l.length > 1 ? `Keys ${l.join(', ')}` : `Key ${l[0]}`,
     byeDay: 'Have a great day!', byeEve: 'Have a great evening!', byeNight: 'Good night!', byeKey: (k) => k > 1 ? 'Return your keys' : 'Return your key', byeKeyS: (l) => l.length > 1 ? `Hang keys ${l.join(', ')} back on the board at reception` : `Hang key ${l[0]} back on the board at reception`, byeTime: 'Workout today', byeMonth: 'Visits this month',
     byeMot: ['Great work. See you next time!', 'Every workout counts.', 'Your body remembers every visit.', 'Stronger today than yesterday.', 'Rest up — muscles grow while you rest.'],
     actT: 'Welcome to X‑GYM!', actS: 'Your card is saved on this phone. Next time just scan the code at the entrance.', codeUsed: 'This code was already used. Ask reception for a new one.', codeExp: 'The code has expired. Ask reception for a new one.', codeBad: 'Invalid code.',
@@ -84,7 +84,7 @@ const L = {
     histT: 'History', visitsM: (n) => `Visits: ${n}`, wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], auto: 'auto check-out',
     rmSoon: (n) => `Only ${n} day${n === 1 ? '' : 's'} of membership left`, rmToday: 'Today is the last day of your membership', rmEnded: (d) => `Membership ended on ${d}`, rmS: 'Renew it at the front desk — just tell them your name.',
-    nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nClose: 'The gym closes in 30 min (if you are inside)', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
+    nT: 'Notifications', nOn: 'Turn on notifications', nOnS: 'Your phone will ask for permission', nExp: 'Membership ends in 3 days', nClose: 'The gym closes in 30 min (if you are inside)', nSched: 'Opening hours changes and holidays', nBday: 'Birthday greeting', nTest: 'Send a sample', nSent: 'Sample sent — check your notifications', nDenied: 'Notifications are blocked for this site in your phone settings', nIos: 'On iPhone notifications work when the app is added to the Home Screen', nNo: 'This browser does not support notifications (HTTPS required)', nOff: 'Notifications are off',
     insT: 'Install the app', insS: 'Install X-GYM on your phone first, open it from the home screen and scan the QR — you sign in once.', insBtn: 'Install', insA: 'Android: Chrome → ⋮ → “Install app”', insI: 'iPhone: Safari → “Share” → “Add to Home Screen”', insSkip: 'Continue in the browser',
     profT: 'Profile', lang: 'Language', phone: 'Phone', bday: 'Birthday', gym: 'Gym', hours: 'Opening hours', wdH: 'Mon – Fri', weH: 'Sat – Sun', call: 'Call', map: 'Directions', logout: 'Sign out on this phone',
     logoutQ: 'Sign out? To sign in again you will need a new QR code from reception.', install: 'Add X-GYM to your home screen — it opens like an app.', installBtn: 'Add', iosInstall: 'Safari: Share → “Add to Home Screen”',
@@ -355,6 +355,7 @@ async function notifBlock() {
     ${on ? `<div class="li">${ic('card')}<span>${t.nExp}</span><span class="end">${tg('n1', p.expiry)}</span></div>
     <div class="li">${ic('gift')}<span>${t.nBday}</span><span class="end">${tg('n2', p.bday)}</span></div>
     <div class="li">${ic('clock')}<span>${t.nClose}</span><span class="end">${tg('n4', p.close)}</span></div>
+    <div class="li">${ic('cal')}<span>${t.nSched}</span><span class="end">${tg('n5', p.sched !== false)}</span></div>
     <a id="n3">${ic('arrow')}<span>${t.nTest}</span></a>` : ''}`;
   $('#n0').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
@@ -369,19 +370,29 @@ async function notifBlock() {
     } catch (err) { toast(t.nNo, 'bad'); }
     notifBlock();
   };
-  const save = () => call('/api/app/push/prefs', { method: 'POST', body: { expiry: $('#n1').classList.contains('on'), bday: $('#n2').classList.contains('on'), close: $('#n4').classList.contains('on') } }).catch(() => {});
-  ['#n1', '#n2', '#n4'].forEach(id => $(id) && ($(id).onclick = (e) => { const b = e.currentTarget; b.classList.toggle('on'); b.setAttribute('aria-checked', b.classList.contains('on')); save(); }));
+  const save = () => call('/api/app/push/prefs', { method: 'POST', body: { expiry: $('#n1').classList.contains('on'), bday: $('#n2').classList.contains('on'), close: $('#n4').classList.contains('on'), sched: $('#n5').classList.contains('on') } }).catch(() => {});
+  ['#n1', '#n2', '#n4', '#n5'].forEach(id => $(id) && ($(id).onclick = (e) => { const b = e.currentTarget; b.classList.toggle('on'); b.setAttribute('aria-checked', b.classList.contains('on')); save(); }));
   $('#n3') && ($('#n3').onclick = async () => {
-    const types = [$('#n1').classList.contains('on') && 'expiry', $('#n2').classList.contains('on') && 'bday', $('#n4').classList.contains('on') && 'close'].filter(Boolean);
+    const types = [$('#n1').classList.contains('on') && 'expiry', $('#n2').classList.contains('on') && 'bday', $('#n4').classList.contains('on') && 'close', $('#n5').classList.contains('on') && 'sched'].filter(Boolean);
     for (const ty of (types.length ? types : ['expiry'])) await call(`/api/app/push/test?type=${ty}&lang=${lang}`, { method: 'POST' }).catch(() => {});
     toast(t.nSent);
   });
 }
 
-let stream = null;
-function stopScan() { stream?.getTracks().forEach(tr => tr.stop()); stream = null; $('.scan')?.remove(); }
+let stream = null, scanGen = 0;
+function stopScan() {
+  scanGen++;
+  stream?.getTracks().forEach(tr => tr.stop());
+  stream = null;
+  const v = $('.scan video');
+  if (v) { try { v.pause(); } catch {} v.srcObject = null; v.removeAttribute('src'); }
+  $('.scan')?.remove();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && stream) stopScan(); });
+window.addEventListener('pagehide', () => { if (stream) stopScan(); });
 async function scanner(mode) {
   stopScan();
+  const my = scanGen;
   const el = document.createElement('div');
   el.className = 'scan';
   el.innerHTML = `<video playsinline webkit-playsinline muted autoplay disablepictureinpicture disableremoteplayback></video><div class="shade"></div><div class="frame"><i></i><i></i><i></i><i></i><i class="line"></i></div>
@@ -403,18 +414,23 @@ async function scanner(mode) {
     };
   };
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return fallback();
+  let s;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-  } catch { return fallback(); }
+    s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+  } catch (e) { if (my === scanGen) { if (e && e.name === 'NotAllowedError') localStorage.removeItem('xg_cam'); fallback(); } return; }
+  if (my !== scanGen || !el.isConnected) { s.getTracks().forEach(tr => tr.stop()); return; }
+  stream = s;
+  try { localStorage.xg_cam = '1'; } catch {}
   const v = $('video', el);
-  v.muted = true; v.playsInline = true; v.controls = false; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+  v.muted = true; v.defaultMuted = true; v.playsInline = true; v.controls = false; v.disablePictureInPicture = true;
+  v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('muted', '');
   v.srcObject = stream;
   await v.play().catch(() => {});
   const cnv = document.createElement('canvas');
   const ctx = cnv.getContext('2d', { willReadFrequently: true });
   const detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
   const loop = async () => {
-    if (!stream) return;
+    if (!stream || my !== scanGen) return;
     if (v.readyState >= 2) {
       let text = null;
       try {
@@ -494,6 +510,21 @@ function lockerPick(r) {
   el.className = 'lkp';
   const max = r.max && typeof r.max === 'object' ? r.max : { m: +r.max || 32, f: 16 };
   const taken = new Set(r.taken || []);
+  const broken = new Set(r.broken || []);
+  let shown = '', bTimer = 0;
+  const brokenPop = (k) => {
+    if (shown === k) return;
+    shown = k;
+    $('.brkp', el)?.remove();
+    const p = document.createElement('div');
+    p.className = 'brkp';
+    p.innerHTML = `<div class="brkc"><div class="brki"><img src="/shared/img/lock-broken.png" alt=""><b>${keyLbl(k)}</b></div><h2>${t.keyBrokenT(keyLbl(k))}</h2><p>${t.keyBrokenS}</p><button class="bigbtn lime">${t.keyBrokenB}</button></div>`;
+    el.appendChild(p);
+    try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch {}
+    const close = () => { p.remove(); vals[act] = ''; shown = ''; draw(); };
+    $('button', p).onclick = close;
+    p.onclick = (e) => { if (e.target === p) close(); };
+  };
   const def = r.gender === 'f' ? 'F' : 'M';
   let sides = [def], cnt = 1, act = 0, vals = [''], srv = null;
   el.innerHTML = `<div class="lkh"><h1>${t.keyT}</h1><p>${t.keyS}</p></div>
@@ -510,9 +541,10 @@ function lockerPick(r) {
     const v = vals[i]; if (!v) return null;
     const n = +v, sd = sides[i];
     if (n < 1 || n > lim(i)) return 'bad';
+    if (broken.has(sd + n)) return 'broken';
     if (taken.has(sd + n)) return 'busy';
     if (vals.some((x, j) => j < i && x && +x === n && sides[j] === sd)) return 'dup';
-    if (srv && srv.key === sd + n) return 'busy';
+    if (srv && srv.key === sd + n) return srv.code === 'locker_broken' ? 'broken' : 'busy';
     return null;
   };
   const draw = () => {
@@ -524,10 +556,17 @@ function lockerPick(r) {
     $$('#ktgs .ktg', el).forEach(b => b.onclick = () => { act = +b.dataset.i; draw(); });
     const k = vals.map((_, i) => [i, issue(i)]).find(x => x[1]);
     const m = $('.msg', el);
-    m.textContent = !k ? '' : k[1] === 'bad' ? t.keyBad(lim(k[0])) : k[1] === 'dup' ? t.keyDup : t.keyTaken(keyLbl(sides[k[0]] + (+vals[k[0]])));
+    m.textContent = !k ? '' : k[1] === 'bad' ? t.keyBad(lim(k[0])) : k[1] === 'dup' ? t.keyDup : k[1] === 'broken' ? t.keyBrokenT(keyLbl(sides[k[0]] + (+vals[k[0]]))) : t.keyTaken(keyLbl(sides[k[0]] + (+vals[k[0]])));
     m.classList.toggle('on', !!k);
     el.classList.toggle('err', !!k);
     $('#lkgo', el).disabled = !!k || vals.some(v => !v);
+    clearTimeout(bTimer);
+    const bi = vals.map((_, i) => i).find(i => issue(i) === 'broken');
+    if (bi != null) {
+      const full = vals[bi].length >= String(lim(bi)).length || +vals[bi] * 10 > lim(bi) || (srv && srv.code === 'locker_broken');
+      const go = () => { act = bi; brokenPop(sides[bi] + (+vals[bi])); };
+      if (full) go(); else bTimer = setTimeout(go, 1300);
+    }
   };
   $$('.lksd button', el).forEach(b => b.onclick = () => { if (cnt === 1) sides = [b.dataset.sd]; else sides[act] = b.dataset.sd; srv = null; draw(); });
   $$('.lkn button', el).forEach(b => b.onclick = () => {
@@ -547,7 +586,7 @@ function lockerPick(r) {
     if (/\d/.test(k) && v && act < cnt - 1 && (v.length >= L || +v * 10 > lim())) act++;
     draw();
   });
-  el.addEventListener('kerr', (ev) => { srv = ev.detail; if (ev.detail.key) taken.add(ev.detail.key); $('#lkgo', el).disabled = false; draw(); });
+  el.addEventListener('kerr', (ev) => { srv = ev.detail; if (ev.detail.key) (ev.detail.code === 'locker_broken' ? broken : taken).add(ev.detail.key); $('#lkgo', el).disabled = false; draw(); });
   $('#lkgo', el).onclick = () => { $('#lkgo', el).disabled = true; doorScan(null, { lt: r.lt, keys: vals.map((v, i) => sides[i] + (+v)) }); };
   $('#lkno', el).onclick = () => doorScan(null, { lt: r.lt, keys: [] });
   draw();

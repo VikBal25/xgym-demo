@@ -33,7 +33,7 @@ const every = (fn, ms) => { const id = setInterval(fn, ms); S.timers.push(id); r
 const keySide = (k) => String(k)[0] === 'F' ? 'F' : 'M';
 const keyTxt = (k) => (keySide(k) === 'F' ? t.lk.fL : t.lk.mL) + String(k).slice(1);
 const keyChip = (k) => `<span class="kc ${keySide(k) === 'F' ? 'f' : 'm'}">${PERSON[keySide(k)]}${esc(String(k).slice(1))}</span>`;
-const keyErr = (e) => e.data?.key && ['locker_taken', 'locker_invalid', 'locker_dup'].includes(e.code) ? t.lk.errK[e.code](keyTxt(e.data.key)) : errMsg(e);
+const keyErr = (e) => e.data?.key && ['locker_broken', 'locker_taken', 'locker_invalid', 'locker_dup'].includes(e.code) ? t.lk.errK[e.code](keyTxt(e.data.key)) : errMsg(e);
 function localToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date()); }
 let HRS = null;
 async function loadHours() { try { HRS = await api('/api/public/info'); } catch {} drawGh(); }
@@ -286,6 +286,8 @@ function connectEvents() {
     if (S.accessFor === d.client_id) $('#accOk')?.removeAttribute('hidden');
   });
   es.addEventListener('home', (e) => { const d = JSON.parse(e.data); S.home = { order: d.order, hidden: d.hidden }; if (d.by !== S.me?.id || !S.homeEdit) S.homeLive?.(); });
+  es.addEventListener('lockers', () => { if (location.hash.startsWith('#/visits')) S.lkReload && S.lkReload(); });
+  es.addEventListener('stats_layout', (e) => { S.statsLay = JSON.parse(e.data); if (location.hash.startsWith('#/stats')) render(); });
   es.addEventListener('currency', (e) => { const d = JSON.parse(e.data), ch = d.cur !== S.cur?.cur || d.rate !== S.cur?.rate; S.cur = d; if (ch) render(); });
   es.addEventListener('settings', () => api('/api/public/info').then(i => S.info = i).catch(() => {}));
 }
@@ -404,7 +406,7 @@ function homeTiles(main) {
   addEventListener('resize', S.homeFit);
   const btn = $('#hed', main), mayEdit = !!btn;
   if (!mayEdit) S.homeEdit = false;
-  const label = () => { if (!mayEdit) return; btn.innerHTML = S.homeEdit ? ic('check') : MOVE_IC; btn.dataset.tt = S.homeEdit ? L('Готово — сохранить порядок', 'Gotovo — sačuvaj raspored', 'Done — save order') : L('Изменить порядок плиток', 'Promeni raspored pločica', 'Rearrange tiles'); btn.setAttribute('aria-label', btn.dataset.tt); btn.classList.toggle('on', !!S.homeEdit); };
+  const label = () => { if (!mayEdit) return; btn.innerHTML = S.homeEdit ? `${ic('check')}<span>${L('Готово', 'Gotovo', 'Done')}</span>` : MOVE_IC; let hn = $('#hen', main); if (S.homeEdit && !hn) { hn = document.createElement('div'); hn.id = 'hen'; hn.className = 'hen'; hn.innerHTML = `${MOVE_IC}<span>${L('Перетаскивайте плитки мышкой. Когда закончите — нажмите зелёную кнопку', 'Prevlačite pločice mišem. Kada završite — kliknite zeleno dugme', 'Drag the tiles. When you are done, press the green button')} <b>${ic('check')}${L('Готово', 'Gotovo', 'Done')}</b></span>`; box.before(hn); hn.querySelector('b').onclick = () => setEdit(false); } else if (!S.homeEdit && hn) hn.remove(); btn.dataset.tt = S.homeEdit ? L('Готово — сохранить порядок', 'Gotovo — sačuvaj raspored', 'Done — save order') : L('Изменить порядок плиток', 'Promeni raspored pločica', 'Rearrange tiles'); btn.setAttribute('aria-label', btn.dataset.tt); btn.classList.toggle('on', !!S.homeEdit); };
   const save = () => { if (!mayEdit) return; const o = [...box.children].map(el => el.dataset.k); const full = [...o, ...(S.home?.order || []).filter(k => !o.includes(k))]; if (JSON.stringify(full) !== JSON.stringify(S.home?.order || [])) homeSave({ order: full }); };
   const setEdit = (on) => { S.homeEdit = on; box.classList.toggle('edit', on); [...box.children].forEach((el, i) => el.style.setProperty('--jd', `${(i % 3) * -0.09}s`)); label(); if (!on) save(); };
   setEdit(!!S.homeEdit);
@@ -508,7 +510,7 @@ async function pageVisits(main, alive) {
           <div style="padding:0 20px 14px;position:relative"><input class="inp" id="ms" placeholder="${esc(t.search)}" style="padding-left:44px" autocomplete="off"><span style="position:absolute;left:34px;top:12px;color:#8b8b93">${ic('search')}</span></div>
           <div class="tbl" id="mr"></div></div>
         <div class="cardw tbl"><div class="ch"><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><div id="ing"></div></div>
-        <div class="cardw lkc"><div class="ch"><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
+        <div class="cardw lkc"><div class="ch"><div><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><button type="button" class="b w sm lkmode" id="lkmode" data-tt="${esc(L('Нажмите, затем выберите номер шкафчика, у которого сломан замок или потерян ключ', 'Pritisnite, pa izaberite broj ormarića sa pokvarenom bravom ili izgubljenim ključem', 'Press, then pick the locker whose lock is broken or key is lost'))}"><img src="/shared/img/lock-broken.png" alt="">${L('Сломан / потерян', 'Pokvaren / izgubljen', 'Broken / lost')}</button></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
@@ -551,20 +553,27 @@ async function pageVisits(main, alive) {
     if (!lk || !alive()) return;
     S.lkMax = lk.max;
     const busy = Object.fromEntries(lk.used.map(u => [u.key, u]));
-    $('#lks').textContent = t.lk.sum(lk.used.length, lk.max.m + lk.max.f);
+    const brk = Object.fromEntries((lk.broken || []).map(b => [b.key, b]));
+    S.brokenKeys = new Set(Object.keys(brk));
+    $('#lks').textContent = t.lk.sum(lk.used.length, lk.max.m + lk.max.f) + (lk.broken?.length ? ' · ' + L('не работают', 'ne rade', 'out of order') + ': ' + lk.broken.length : '');
+    $('#lkmode')?.classList.toggle('on', !!S.lkBreak);
+    $('#lkg').classList.toggle('brk', !!S.lkBreak);
     $('#lkg').innerHTML = ['M', 'F'].map(sd => {
-      const max = lk.max[sd.toLowerCase()], n = lk.used.filter(u => keySide(u.key) === sd).length;
-      return `<div class="lkz ${sd === 'F' ? 'f' : 'm'}"><div class="lkzh"><span class="lkav">${PERSON[sd]}</span><span class="lkzt"><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>${t.lk.sum(n, max)}</small></span><span class="lkfree"><b>${max - n}</b><small>${t.lk.free}</small></span></div>
+      const max = lk.max[sd.toLowerCase()], n = lk.used.filter(u => keySide(u.key) === sd).length, nb = (lk.broken || []).filter(b => keySide(b.key) === sd).length;
+      return `<div class="lkz ${sd === 'F' ? 'f' : 'm'}"><div class="lkzh"><span class="lkav">${PERSON[sd]}</span><span class="lkzt"><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>${t.lk.sum(n, max)}</small></span><span class="lkfree"><b>${max - n - nb}</b><small>${t.lk.free}</small></span></div>
         <i class="lkbar"><i style="width:${Math.round(n / max * 100)}%"></i></i>
-        <div class="lkcells">${Array.from({ length: max }, (_, i) => i + 1).map(i => { const u = busy[sd + i]; return u ? `<button type="button" class="lb on" data-lc="${u.cid || ''}" data-tt="${esc(u.name + ' · ' + hm(u.since))}">${i}</button>` : `<button type="button" class="lb fr" data-lf="${sd + i}" data-tt="${esc(L('Отметить клиента с этим ключом', 'Evidentiraj člana sa ovim ključem', 'Check in a member with this key'))}">${i}</button>`; }).join('')}</div></div>`;
+        <div class="lkcells">${Array.from({ length: max }, (_, i) => i + 1).map(i => { const u = busy[sd + i], bk = brk[sd + i]; return bk ? `<button type="button" class="lb bk" data-lb="${sd + i}" data-tt="${esc((bk.reason === 'lost' ? L('Ключ потерян', 'Ključ izgubljen', 'Key lost') : L('Замок сломан', 'Brava pokvarena', 'Lock broken')) + (bk.note ? ' · ' + bk.note : '') + ' · ' + dmy(bk.at.slice(0, 10)))}">${i}</button>` : u ? `<button type="button" class="lb on" data-lc="${u.cid || ''}" data-tt="${esc(u.name + ' · ' + hm(u.since))}">${i}</button>` : `<button type="button" class="lb fr" data-lf="${sd + i}" data-tt="${esc(L('Отметить клиента с этим ключом', 'Evidentiraj člana sa ovim ključem', 'Check in a member with this key'))}">${i}</button>`; }).join('')}</div></div>`;
     }).join('');
-    $$('[data-lf]').forEach(b => b.onclick = () => openArrive({ key: b.dataset.lf, done: load }));
+    $$('[data-lf]').forEach(b => b.onclick = () => S.lkBreak ? brokenDialog(b.dataset.lf, null, load) : openArrive({ key: b.dataset.lf, done: load }));
+    $$('[data-lb]').forEach(b => b.onclick = () => brokenDialog(b.dataset.lb, brk[b.dataset.lb], load));
     $$('[data-lc]').forEach(b => b.onclick = () => { if (+b.dataset.lc) openArrive({ id: +b.dataset.lc, done: load }); });
     $('#lkm').innerHTML = lk.missing.length ? `<div class="lkw"><b>${ic('bell', 'ic tiny')} ${t.lk.miss}</b>${lk.missing.map(m => `<div class="lkr"><span class="lt">${m.keys.map(keyChip).join('')}</span><span><b>${esc(m.name)}</b><small>${dmy(m.day)} · ${hm(m.since)}${m.phone ? ' · ' + esc(m.phone) : ''}</small></span><button class="b w sm" data-kb="${m.id}">${ic('check')}${t.lk.back}</button></div>`).join('')}</div>` : '';
     $$('[data-kb]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.kb}/locker`, { method: 'POST', body: { key_ok: 1 } }).catch(e => toast(errMsg(e), 'bad')); toast(t.lk.backDone, 'ok'); load(); loadNotif(); });
   };
   await load();
   onLive = (d) => { fresh.add(d.id); load(); };
+  $('#lkmode') && ($('#lkmode').onclick = () => { S.lkBreak = !S.lkBreak; load(); if (S.lkBreak) toast(L('Выберите номер шкафчика', 'Izaberite broj ormarića', 'Pick the locker number'), 'ok'); });
+  S.lkReload = load;
   every(() => $$('#ing .tmr').forEach(el => { el.textContent = hms(+el.dataset.s + Math.floor((Date.now() - +el.dataset.t) / 1000)); }), 1000);
   every(load, 60000);
   const door = async () => {
@@ -597,6 +606,33 @@ async function pageVisits(main, alive) {
   });
 }
 
+function brokenDialog(key, info, done) {
+  const n = keyTxt(key);
+  if (info) {
+    const dlg = modal(`<div class="mh"><div><h2>${L('Шкафчик', 'Ormarić', 'Locker')} ${esc(n)}</h2><small>${info.reason === 'lost' ? L('Ключ потерян', 'Ključ izgubljen', 'Key lost') : L('Замок сломан', 'Brava pokvarena', 'Lock broken')} · ${dmy(info.at.slice(0, 10))} ${hm(info.at)}${info.by ? ' · ' + esc(info.by) : ''}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb brkd"><div class="brki"><img src="/shared/img/lock-broken.png" alt=""><b class="brkn">${esc(n)}</b></div>
+      ${info.note ? `<p class="brknote">${esc(info.note)}</p>` : ''}
+      <p class="muted">${L('Пока номер закрыт крестиком, клиенты и администраторы не смогут его выбрать. Когда замок починят или ключ найдётся — снимите крестик.', 'Dok je broj precrtan, ni članovi ni administratori ne mogu da ga izaberu. Kada se brava popravi ili ključ nađe — uklonite krstić.', 'While the number is crossed out, nobody can pick it. When the lock is fixed or the key is found, remove the cross.')}</p>
+      <div class="acts"><button class="b w" data-close>${L('Закрыть', 'Zatvori', 'Close')}</button><button class="b o" id="brfix">${ic('check')}${L('Починили — снять крестик', 'Popravljeno — ukloni krstić', 'Fixed — remove the cross')}</button></div></div>`, { cls: 'sm' });
+    $('#brfix', dlg).onclick = async () => { try { await api(`/api/admin/lockers/broken/${key}`, { method: 'DELETE' }); dlg.close(); toast(L(`Шкафчик ${n} снова работает`, `Ormarić ${n} ponovo radi`, `Locker ${n} works again`), 'ok'); done && done(); } catch (e) { toast(errMsg(e), 'bad'); } };
+    return;
+  }
+  let reason = 'lock';
+  const dlg = modal(`<div class="mh"><div><h2>${L('Отметить неисправный', 'Označi neispravan', 'Mark out of order')}</h2><small>${L('Шкафчик', 'Ormarić', 'Locker')} ${esc(n)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb brkd"><div class="brki"><img src="/shared/img/lock-broken.png" alt=""><b class="brkn">${esc(n)}</b></div>
+    <div class="segl" id="brr"><button type="button" data-r="lock" class="on">${L('Сломан замок', 'Pokvarena brava', 'Broken lock')}</button><button type="button" data-r="lost">${L('Потерян ключ', 'Izgubljen ključ', 'Lost key')}</button></div>
+    <label class="fld">${L('Комментарий (необязательно)', 'Napomena (nije obavezno)', 'Note (optional)')}<input class="inp" id="brn" maxlength="120" placeholder="${esc(L('Например: заедает, вызвали мастера', 'Npr.: zaglavljuje se, pozvan majstor', 'E.g. jams, repair called'))}"></label>
+    <div class="acts"><button class="b w" data-close>${L('Отмена', 'Otkaži', 'Cancel')}</button><button class="b red" id="brok">${ic('x')}${L('Закрыть номер', 'Zatvori broj', 'Block the number')}</button></div></div>`, { cls: 'sm' });
+  $$('#brr button', dlg).forEach(b => b.onclick = () => { reason = b.dataset.r; $$('#brr button', dlg).forEach(x => x.classList.toggle('on', x === b)); });
+  $('#brok', dlg).onclick = async () => {
+    try {
+      await api('/api/admin/lockers/broken', { method: 'POST', body: { key, reason, note: $('#brn', dlg).value } });
+      dlg.close(); S.lkBreak = false;
+      toast(L(`Шкафчик ${n} закрыт крестиком`, `Ormarić ${n} je precrtan`, `Locker ${n} is crossed out`), 'ok');
+      done && done();
+    } catch (e) { toast(keyErr(e), 'bad'); }
+  };
+}
 function lockerDialog(id, cur, gender, done) {
   const def = gender === 'f' ? 'F' : 'M';
   let sides = cur.map(keySide);
@@ -799,8 +835,8 @@ function ddMenu(anchor, html, onPick, cls = '') {
   $$('[data-v]', m).forEach(b => b.onclick = () => { close(); onPick(b.dataset.v, b); });
   return m;
 }
-const expFmts = (what) => [['xlsx', XLS_IC, 'Excel', '.xlsx', L('Таблица для Excel, Numbers, Google Таблиц', 'Tabela za Excel, Numbers, Google Tabele', 'Spreadsheet for Excel, Numbers, Google Sheets')],
-  ['pdf', PDF_IC, 'PDF', L('печать', 'štampa', 'print'), L('Готовый к печати документ, сохранить как PDF', 'Dokument spreman za štampu, sačuvaj kao PDF', 'Print-ready document, save as PDF')],
+const expFmts = (what) => [['pdf', PDF_IC, 'PDF', L('печать', 'štampa', 'print'), L('Готовый к печати документ, сохранить как PDF', 'Dokument spreman za štampu, sačuvaj kao PDF', 'Print-ready document, save as PDF')],
+  ['xlsx', XLS_IC, 'Excel', '.xlsx', L('Таблица для Excel, Numbers, Google Таблиц', 'Tabela za Excel, Numbers, Google Tabele', 'Spreadsheet for Excel, Numbers, Google Sheets')],
   ['csv', CSV_IC, 'CSV', '.csv', L('Простой текст с разделителями — для любых программ', 'Običan tekst sa razdvajačima — za sve programe', 'Plain text with separators — for any program')],
   ['jsonfile', JSON_IC, 'JSON', '.json', L('Для программистов и переноса в другие системы', 'Za programere i prenos u druge sisteme', 'For developers and moving to other systems')],
   ...(what === 'clients' ? [['vcf', VCF_IC, L('Контакты', 'Kontakti', 'Contacts'), '.vcf', L('Визитки vCard — импорт в телефон или Google Контакты', 'vCard vizitke — uvoz u telefon ili Google kontakte', 'vCard — import into phone or Google Contacts')]] : [])];
@@ -819,7 +855,7 @@ async function pageClients(main, alive) {
   const PERS = [25, 45, 65, 100];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'birthday'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
-    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<button class="b fx ctb" id="exb">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}${CARET}</button>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
+    <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('export') ? `${can('clients') ? `<button class="b w ctb" id="imp" title="${esc(L('Загрузить клиентов из Excel', 'Učitaj članove iz Excel-a', 'Load members from Excel'))}">${ic('down')}${L('Импорт', 'Uvoz', 'Import')}</button>` : ''}<div class="spl ctb" role="group"><button id="exp" data-tt="${esc(L('Скачать список клиентов в PDF', 'Preuzmi spisak članova u PDF', 'Download the member list as PDF'))}">${PDF_IC}<span>PDF</span></button><button id="exb" data-tt="${esc(L('Excel и другие форматы', 'Excel i drugi formati', 'Excel and other formats'))}"><span>Excel</span>${XLS_IC}</button></div>` : ''}${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   $('#imp') && ($('#imp').onclick = () => importDialog(load));
   const act = can('clients') || can('clients_delete');
@@ -927,6 +963,7 @@ async function pageClients(main, alive) {
     $('#clrs') && ($('#clrs').onclick = () => { Object.assign(st, { sort: '', dir: 'asc', plan: '', status: '', page: 0 }); load(); });
     $$('#ct [data-pg]').forEach(b => b.onclick = () => { st.page = +b.dataset.pg; load().then(() => $('#ct').scrollIntoView({ block: 'start', behavior: 'smooth' })); });
   };
+  if ($('#exp')) $('#exp').onclick = () => exportPdf('clients', t.cl.title, localToday(), localToday(), qs());
   if ($('#exb')) $('#exb').onclick = () => { const n = last?.total ?? 0; exportMenu($('#exb'), 'clients', { query: qs(), title: t.cl.title, head: L(`Выгрузить ${n} клиентов — с текущими фильтрами и сортировкой`, `Izvezi ${n} članova — sa trenutnim filterima i sortiranjem`, `Export ${n} members — with current filters and sorting`) }); };
   $$('#fl button').forEach(b => b.onclick = () => { filter = st.filter = b.dataset.f; st.page = 0; load(); });
   let tm; $('#cq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = st.q = $('#cq').value.trim(); st.page = 0; load(); }, 180); };
@@ -1156,11 +1193,11 @@ function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate
 
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную',
-    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
+    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz',
-    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
+    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
   en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out',
-    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
+    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
 };
 async function pageClient(id, main = $('#main')) {
   const d = await api(`/api/admin/clients/${id}`);
@@ -1453,7 +1490,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b fx" id="bxl" title="${esc(t.bar.repT)}">${XLS_IC}${t.bar.rep}</button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<div class="spl" role="group" aria-label="${esc(t.bar.rep)}"><button id="bpf" data-tt="${esc(L('Отчёт продаж в PDF — для печати', 'Izveštaj prodaje u PDF — za štampu', 'Sales report as PDF — for printing'))}">${PDF_IC}<span>PDF</span></button><button id="bxl" data-tt="${esc(L('Отчёт продаж в Excel', 'Izveštaj prodaje u Excel', 'Sales report in Excel'))}"><span>Excel</span>${XLS_IC}</button></div>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
@@ -1471,12 +1508,14 @@ async function pageBar(main, alive) {
             <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} ${cu()}</b></div>
-              <button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button></div></div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${din(s.total)}</b></div>`).join('')}</div>
+              <div class="sellr"><button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button><button class="b w big frb" id="free" ${cart.size ? '' : 'disabled'} data-tt="${esc(L('Отдать без оплаты — угощение. Остаток на складе уменьшится, выручка нет', 'Dati bez naplate — častimo. Stanje se smanjuje, prihod ne', 'Give away without payment — stock goes down, revenue does not'))}">${ic('gift')}<span>${L('Бесплатно', 'Besplatno', 'Free')}</span></button></div></div></div>` : ''}
+          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${s.method === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : din(s.total)}</b></div>`).join('')}</div>
         </div></div>
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
-    $('#bxl') && ($('#bxl').onclick = () => barReport());
+    $('#bxl') && ($('#bxl').onclick = () => barReport('xlsx'));
+    $('#bpf') && ($('#bpf').onclick = () => barReport('pdf'));
+    $('#free') && ($('#free').onclick = () => freeSale([...cart.values()], () => { cart.clear(); client = null; load(); }));
     $('#bpdf') && ($('#bpdf').onclick = () => barPdf(localToday(), localToday()));
     $('#bsh') && ($('#bsh').onclick = shiftDialog);
     const prods = Object.fromEntries(d.products.map(p => [p.id, p]));
@@ -1542,7 +1581,7 @@ async function barCal(box, cal) {
     <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
       <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} ${cu()}</b><small>${d.n} ${t.bar.checks}</small></div></div>
     <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} ${cu()}</span></div>
-      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : ''}<small>${s.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
+      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : ''}<small>${payLbl(s.method)} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
   const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
   const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 1)); go(x.toISOString().slice(0, 7)); };
   $('#cpv', box).onclick = () => shift(-1);
@@ -1551,7 +1590,24 @@ async function barCal(box, cal) {
   $('#cmo', box).onchange = pick; $('#cye', box).onchange = pick;
   $$('.dc[data-d]', box).forEach(b => b.onclick = () => { cal.sel = b.dataset.d; barCal(box, cal); });
 }
-function barReport() {
+function payLbl(m) { return m === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : m === 'card' ? t.reg.card2 : t.reg.cash; }
+function freeHtml(r) {
+  if (!r.free?.length) return '';
+  return `<h2>${L('Бесплатно', 'Besplatno', 'Free')} · ${r.freeQty} ${t.nt.pcs}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.pcs}</th><th>${L('Кому / за что', 'Kome / zašto', 'To whom / why')}</th></tr></thead><tbody>${r.free.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="mut">${esc(x.notes || '—')}</td></tr>`).join('')}</tbody></table>`;
+}
+function freeSale(items, done) {
+  if (!items.length) return;
+  const m = modal(`<div class="mh"><div><h2>${L('Бесплатно', 'Besplatno', 'Free')}</h2><small>${L('Без оплаты: остаток на складе уменьшится, в выручку не войдёт', 'Bez naplate: stanje se smanjuje, ne ulazi u prihod', 'No payment: stock goes down, not counted as revenue')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div class="frl">${items.map(x => `<div><b>${esc(x.p.name)}</b><span class="mono">×${x.qty}</span></div>`).join('')}</div>
+      <label class="fld">${L('Кому или за что (необязательно)', 'Kome ili zašto (nije obavezno)', 'To whom or why (optional)')}<input class="inp" id="frn" maxlength="80" placeholder="${esc(L('например: угостили гостя', 'npr. častili gosta', 'e.g. treat for a guest'))}"></label>
+      <div class="acts"><button class="b w" data-close>${L('Отмена', 'Otkaži', 'Cancel')}</button><button class="b o" id="frok">${ic('gift')}${L('Отдать бесплатно', 'Daj besplatno', 'Give for free')}</button></div></div>`, { cls: 'sm' });
+  $('#frok', m).onclick = async () => {
+    const b = $('#frok', m); b.disabled = true;
+    try { await api('/api/admin/sales', { method: 'POST', body: { free: true, note: $('#frn', m).value, items: items.map(x => ({ id: x.p.id, qty: x.qty })) } }); toast(`${L('Бесплатно', 'Besplatno', 'Free')} · ${items.map(x => `${esc(x.p.name)} ×${x.qty}`).join(', ')}`, 'ok'); m.close(); done(); }
+    catch (e) { toast(e.code === 'out_of_stock' && e.data?.product ? `${e.data.product}: ${t.bar.maxQ(e.data.stock)}` : errMsg(e), 'bad'); b.disabled = false; }
+  };
+}
+function barReport(kind = 'xlsx') {
   const td = localToday(), ym = td.slice(0, 7);
   const prev = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 2, 1)).toISOString().slice(0, 7);
   const last = (mo) => `${mo}-${String(new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5), 0)).getUTCDate()).padStart(2, '0')}`;
@@ -1560,7 +1616,7 @@ function barReport() {
     <div class="mb"><div class="xpr">${P.map(([n], i) => `<button class="b w sm ${i === 0 ? 'on' : ''}" data-xp="${i}">${n}</button>`).join('')}</div>
       <div class="grid-f"><label class="fld">${t.bar.from}<input class="inp" id="xf" type="date" max="${td}" value="${td}"></label><label class="fld">${t.bar.to}<input class="inp" id="xt" type="date" max="${td}" value="${td}"></label></div>
       <div id="xv" class="xv"></div>
-      <div class="acts"><button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${t.bar.pdf}</button><button class="b fx big" id="xok">${XLS_IC}${t.bar.repGo}${CARET}</button></div></div>`, { cls: 'xmod' });
+      <div class="acts">${kind === 'pdf' ? `<button class="b fp big" id="xpd" style="margin-left:auto">${PDF_IC}${L('Скачать PDF', 'Preuzmi PDF', 'Download PDF')}</button>` : `<button class="b fx big" id="xok" style="margin-left:auto">${XLS_IC}${t.bar.repGo}${CARET}</button>`}</div></div>`, { cls: 'xmod' });
   const rng = () => { let f = $('#xf', m).value || td, to = $('#xt', m).value || td; if (f > to) [f, to] = [to, f]; return [f, to]; };
   let seq = 0;
   const show = async () => {
@@ -1572,13 +1628,13 @@ function barReport() {
       const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
       box.innerHTML = `<div class="xsum"><div><small>${t.bar.period}</small><b>${per}</b></div><div><small>${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div>
         ${r.items.length ? `<div class="xt"><div class="xr xh"><span>${t.bar.name}</span><span>${t.bar.qty}</span><span>${t.bar.sumT}</span></div>${r.items.map(x => `<div class="xr"><span>${esc(x.name)}</span><span class="mono">${x.q}</span><b class="mono">${din(x.s)} ${cu()}</b></div>`).join('')}</div>
-        <details class="xd"><summary>${t.bar.allSales} (${r.sales.length})</summary>${r.sales.map(x => `<div class="xr xs"><span class="mono muted">${f === to ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</span><span>${esc(x.items || '')}<small>${x.method === 'card' ? t.reg.card2 : t.reg.cash} · ${esc(x.admin_name || '')}</small></span><b class="mono">${din(x.total)}</b></div>`).join('')}</details>` : `<div class="empty">${t.bar.noSales}</div>`}`;
+        ${r.free?.length ? `<div class="xfr">${ic('gift')}<span><b>${L('Бесплатно', 'Besplatno', 'Free')} · ${r.freeQty} ${t.nt.pcs}</b><small>${r.free.map(x => `${esc(x.name)} ×${x.q}`).join(', ')}</small></span></div>` : ''}<details class="xd"><summary>${t.bar.allSales} (${r.sales.length})</summary>${r.sales.map(x => `<div class="xr xs"><span class="mono muted">${f === to ? '' : dmy(x.created_at.slice(0, 10)).slice(0, 5) + ' '}${hm(x.created_at)}</span><span>${esc(x.items || '')}<small>${payLbl(x.method)} · ${esc(x.admin_name || '')}</small></span><b class="mono">${din(x.total)}</b></div>`).join('')}</details>` : `<div class="empty">${t.bar.noSales}</div>`}`;
     } catch (e) { if (my === seq) box.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
   };
   $$('[data-xp]', m).forEach(b => b.onclick = () => { const x = P[+b.dataset.xp]; $('#xf', m).value = x[1]; $('#xt', m).value = x[2]; $$('[data-xp]', m).forEach(o => o.classList.toggle('on', o === b)); show(); });
   ['#xf', '#xt'].forEach(sel => $(sel, m).onchange = () => { $$('[data-xp]', m).forEach(o => o.classList.remove('on')); show(); });
-  $('#xok', m).onclick = () => { const [f, to] = rng(); exportMenu($('#xok', m), 'bar', { title: L('Мини-бар', 'Mini-bar', 'Mini bar'), from: f, to, head: f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}` }); };
-  $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdfFull(f, to); };
+  if ($('#xok', m)) $('#xok', m).onclick = () => { const [f, to] = rng(); exportMenu($('#xok', m), 'bar', { title: L('Мини-бар', 'Mini-bar', 'Mini bar'), from: f, to, head: f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}` }); };
+  if ($('#xpd', m)) $('#xpd', m).onclick = () => { const [f, to] = rng(); barPdfFull(f, to); };
   show();
 }
 async function barPdf(f, to) {
@@ -1607,7 +1663,7 @@ async function barPdf(f, to) {
     <div class="tot"><div><small class="l">${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small class="l">${t.bar.pcs}</small><b>${r.qty}</b></div></div>
     <h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.pcs}</th><th class="r">${t.bar.sumT}</th><th class="r">${P.stock}</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
       <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} ${cu()}</td><td></td></tr></tfoot></table>
-    ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th style="width:${one ? 16 : 26}mm">${P.time}</th><th>${t.bar.name}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
+    ${freeHtml(r)}${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th style="width:${one ? 16 : 26}mm">${P.time}</th><th>${t.bar.name}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
     <div class="ft">${stamp}</div></body></html>`;
   const fr = document.createElement('iframe');
   fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -1634,14 +1690,14 @@ async function barPdfFull(f, to) {
     .sig{display:grid;grid-template-columns:1fr 1fr;gap:20mm;margin-top:16mm}.sig div{border-top:1px solid #111;padding-top:2mm;font-size:11px;color:#555}
     .ft{margin-top:8mm;font-size:10px;color:#999;text-align:center}`;
   const rows = r.items.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.q}</td><td class="r">${din(x.s)} ${cu()}</td></tr>`).join('');
-  const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${x.method === 'card' ? t.reg.card2 : t.reg.cash}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} ${cu()}</td></tr>`).join('');
+  const sales = r.sales.map(x => `<tr><td class="mut">${r.from === r.to ? '' : dmy(x.created_at.slice(0, 10)) + ' '}${hm(x.created_at)}</td><td>${esc(x.items || '')}</td><td>${payLbl(x.method)}</td><td>${esc(x.admin_name || '')}</td><td class="r">${din(x.total)} ${cu()}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>X-GYM · ${P.title} · ${per}</title><style>${css}</style></head><body>
     <section class="cover"><div><img src="${location.origin}/shared/xgym-emblem-black.svg" alt="X-GYM"><div class="bar"></div><div class="k">X-GYM · Mini-bar</div><h1>${P.title}</h1><div class="per">${per}</div>${day ? `<div class="dw">${day}</div>` : ''}
       <div class="tot"><div><small>${t.bar.total}</small><b>${din(r.total)} ${cu()}</b></div><div><small>${t.bar.pcs}</small><b>${r.qty}</b></div></div></div>
       <div class="meta"><div><small>${P.admin}</small><b>${esc(S.me.name)}</b></div><div><small>${P.made}</small><b>${stamp}</b></div><div><small>${P.gym}</small><b>X-GYM · Tozin sokak 8, Novi Sad</b></div><div><small>${t.bar.period}</small><b>${per}</b></div></div></section>
     <section><h2>${P.byItem}</h2><table><thead><tr><th>${t.bar.name}</th><th class="r">${t.bar.qty}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="mut">${t.bar.noSales}</td></tr>`}</tbody>
       <tfoot><tr><td>${t.bar.total}</td><td class="r">${r.qty}</td><td class="r">${din(r.total)} ${cu()}</td></tr></tfoot></table>
-      ${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th>${P.time}</th><th>${t.bar.name}</th><th>${P.pay}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
+      ${freeHtml(r)}${r.sales.length ? `<h2>${t.bar.allSales} · ${r.sales.length}</h2><table><thead><tr><th>${P.time}</th><th>${t.bar.name}</th><th>${P.pay}</th><th>${P.admin}</th><th class="r">${t.bar.sumT}</th></tr></thead><tbody>${sales}</tbody></table>` : ''}
       <div class="sig"><div>${P.handed}</div><div>${P.taken}</div></div><div class="ft">X-GYM · ${P.title} · ${per} · ${stamp}</div></section></body></html>`;
   const fr = document.createElement('iframe');
   fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -1665,37 +1721,71 @@ function productModal(p, done) {
 }
 
 async function pageStats(main, alive) {
-  const d = await api('/api/admin/stats');
+  const [d, lay] = await Promise.all([api('/api/admin/stats'), api('/api/admin/stats-layout').catch(() => ({ hidden: [] }))]);
   if (!alive()) return;
+  S.statsLay = lay;
+  const hid = new Set(lay.hidden || []), on = (k) => !hid.has(k);
   const cur = d.months[d.months.length - 1];
-  const maxRev = Math.max(...d.months.map(m => m.fees + m.bar), 1);
   const maxDay = Math.max(...d.per_day.map(x => x.n), 1);
-  main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1></div>
-    <div class="kp"><div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>${cu()}</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>
-      <div class="kpi lm"><div class="k">${t.stt.active}</div><div class="v">${d.active}</div><div class="d">${t.stt.expiring}: ${d.expiring.length}</div></div>
-      <div class="kpi"><div class="k">${t.stt.newc}</div><div class="v">${cur.new_clients}</div></div>
-      <div class="kpi"><div class="k">${t.stt.avg}</div><div class="v">${dur(d.avg_minutes)}</div></div></div>
-    <div class="g12">
-      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <div class="cardw"><div class="ch"><h3>${t.stt.rev}</h3><small>${cu()}</small></div>
-          <div class="bars">${d.months.map((m, i) => `<div class="c ${i === d.months.length - 1 ? 'cur' : ''}" title="${t.stt.fees} ${din(m.fees)} · ${t.stt.bar} ${din(m.bar)}"><em>${m.fees + m.bar >= 1000 ? Math.round((m.fees + m.bar) / 1000) + 'k' : ''}</em><div class="s" style="height:${(m.fees + m.bar) / maxRev * 100}%">${m.bar ? `<i class="b" style="flex:${m.bar}"></i>` : ''}${m.fees ? `<i class="f" style="flex:${m.fees}"></i>` : ''}</div><small>${t.monthsShort[+m.m.slice(5) - 1]}</small></div>`).join('')}</div>
-          <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span></div></div>
-        <div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
+  const kpis = [['k_rev', `<div class="kpi bk"><div class="k">${t.stt.mrev}</div><div class="v">${din(cur.fees + cur.bar)}<small>${cu()}</small></div><div class="d">${t.stt.fees} ${din(cur.fees)} · ${t.stt.bar} ${din(cur.bar)}</div></div>`], ['k_act', `<div class="kpi lm"><div class="k">${t.stt.active}</div><div class="v">${d.active}</div><div class="d">${t.stt.expiring}: ${d.expiring.length}</div></div>`], ['k_new', `<div class="kpi"><div class="k">${t.stt.newc}</div><div class="v">${cur.new_clients}</div></div>`], ['k_avg', `<div class="kpi"><div class="k">${t.stt.avg}</div><div class="v">${dur(d.avg_minutes)}</div></div>`]].filter(([k]) => on(k)).map(x => x[1]);
+  const left = [on('rev') ? `<div class="cardw" id="revc"></div>` : '', on('cat') ? `<div class="cardw" id="catc"></div>` : '', on('att') ? `<div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
           <div class="spk">${d.per_day.map(x => { const wd = new Date(x.d + 'T12:00:00Z').getUTCDay(), h = x.n / maxDay * 100; return `<div class="sd ${wd === 0 || wd === 6 ? 'we' : ''} ${x.d === localToday() ? 't' : ''}" title="${dmy(x.d)} · ${x.n}"><div class="sb"><i class="${h < 24 ? 'lo' : ''}" style="height:${Math.max(h, x.n ? 4 : 0)}%">${x.n ? `<b>${x.n}</b>` : ''}</i></div><small>${+x.d.slice(8)}</small></div>`; }).join('')}</div>
-          <div class="lg"><span><i style="background:#111"></i>${t.stt.wdays}</span><span><i style="background:#b9b9b2"></i>${t.stt.wends}</span><span style="margin-left:auto">${t.stt.avgD}: <b>${(d.per_day.reduce((s, x) => s + x.n, 0) / Math.max(1, d.per_day.length)).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span></div></div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:16px">
-        ${can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>
+          <div class="lg"><span><i style="background:#111"></i>${t.stt.wdays}</span><span><i style="background:#b9b9b2"></i>${t.stt.wends}</span><span style="margin-left:auto">${t.stt.avgD}: <b>${(d.per_day.reduce((s, x) => s + x.n, 0) / Math.max(1, d.per_day.length)).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span></div></div>` : ''].filter(Boolean);
+  const right = [on('export') && can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>
           <div class="exp"><span>${t.stt.period}</span><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}" class="${k === 'm' ? 'on' : ''}">${n}</button>`).join('')}</div>
             <div class="xd" id="xdd" hidden><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div>
-          <div id="xl"></div></div>` : ''}
-        <div class="cardw tbl"><div class="ch"><h3>${t.stt.bdays}</h3>${ic('gift')}</div>${d.birthdays.map(b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
-        <div class="cardw tbl"><div class="ch"><h3>${t.stt.expiring}</h3>${ic('clock')}</div>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>
-        <div class="cardw tbl"><div class="ch"><h3>${t.stt.top}</h3></div>${d.top_products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 50px 80px;min-height:44px"><b>${esc(p.name)}</b><span class="mono muted">×${p.q}</span><span class="mono" style="text-align:right">${din(p.s)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>
-      </div></div>`;
-  exportPeriod();
+          <div id="xl"></div></div>` : '', on('bdays') ? `<div class="cardw tbl"><div class="ch"><h3>${t.stt.bdays}</h3>${ic('gift')}</div>${d.birthdays.map(b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>` : '', on('exp') ? `<div class="cardw tbl"><div class="ch"><h3>${t.stt.expiring}</h3>${ic('clock')}</div>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div>` : '', on('top') ? `<div class="cardw tbl"><div class="ch"><h3>${t.stt.top}</h3></div>${d.top_products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 50px 80px;min-height:44px"><b>${esc(p.name)}</b><span class="mono muted">×${p.q}</span><span class="mono" style="text-align:right">${din(p.s)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>` : ''].filter(Boolean);
+  main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1>${can('settings') ? `<a class="b w sm" href="#/settings" data-tt="${esc(L('Какие блоки показывать на этой странице', 'Koje blokove prikazati na ovoj strani', 'Which blocks to show on this page'))}">${ic('gear')}${L('Настроить', 'Podesi', 'Customize')}</a>` : ''}</div>
+    ${kpis.length ? `<div class="kp">${kpis.join('')}</div>` : ''}
+    ${left.length || right.length ? `<div class="${left.length && right.length ? 'g12' : ''}">
+      ${left.length ? `<div style="display:flex;flex-direction:column;gap:16px;min-width:0">${left.join('')}</div>` : ''}
+      ${right.length ? `<div style="display:flex;flex-direction:column;gap:16px;min-width:0">${right.join('')}</div>` : ''}</div>` : `<div class="empty">${L('Все блоки статистики скрыты в настройках', 'Svi blokovi statistike su skriveni u podešavanjima', 'All statistics blocks are hidden in settings')}</div>`}`;
+  if (on('rev')) revChart($('#revc'), d);
+  if (on('cat')) catChart($('#catc'), d);
+  if ($('#xl')) exportPeriod();
 }
-
+const kfmt = (v) => { const x = eurOn() ? v / S.cur.rate : v; return x >= 1000 ? Math.round(x / 1000) + 'k' : x >= 1 ? String(Math.round(x)) : ''; };
+function revChart(box, d) {
+  const P = [['m', L('Месяцы', 'Meseci', 'Months')], ['w', L('Недели', 'Nedelje', 'Weeks')], ['d', L('Дни', 'Dani', 'Days')]];
+  let p = ['m', 'w', 'd'].includes(localStorage.xg_rev_p) ? localStorage.xg_rev_p : 'm';
+  const draw = () => {
+    const td = localToday();
+    const list = p === 'm' ? d.months.map((m, i, a) => ({ ...m, lb: t.monthsShort[+m.m.slice(5) - 1], tt: `${t.monthsShort[+m.m.slice(5) - 1]} ${m.m.slice(0, 4)}`, cur: i === a.length - 1 }))
+      : p === 'w' ? d.weeks.map((w, i, a) => ({ ...w, lb: dmy(w.w).slice(0, 5), tt: `${dmy(w.w)} – ${dmy(addDaysLocal(w.w, 6))}`, cur: i === a.length - 1 }))
+      : d.rdays.map(x => ({ ...x, lb: String(+x.d.slice(8)), tt: dmy(x.d), cur: x.d === td, we: [0, 6].includes(new Date(x.d + 'T12:00:00Z').getUTCDay()) }));
+    const mx = Math.max(...list.map(x => x.fees + x.bar), 1), tot = list.reduce((a, x) => a + x.fees + x.bar, 0), many = list.length > 14;
+    const ttl = { m: t.stt.rev, w: L('Выручка по неделям', 'Prihod po nedeljama', 'Revenue by week'), d: L('Выручка по дням', 'Prihod po danima', 'Revenue by day') }[p];
+    box.innerHTML = `<div class="ch"><div><h3>${ttl}</h3><small>${L('Всего', 'Ukupno', 'Total')}: ${din(tot)} ${cu()}</small></div><div class="segl sm" id="revp">${P.map(([k, n]) => `<button data-rp="${k}" class="${k === p ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      <div class="bars ${many ? 'many' : ''}">${list.map(x => `<div class="c ${x.cur ? 'cur' : ''} ${x.we ? 'we' : ''}" title="${esc(x.tt)} · ${t.stt.fees} ${din(x.fees)} · ${t.stt.bar} ${din(x.bar)} ${cu()}">${many ? '' : `<em>${kfmt(x.fees + x.bar)}</em>`}<div class="s" style="height:${(x.fees + x.bar) / mx * 100}%">${x.bar ? `<i class="xb" style="flex:${x.bar}"></i>` : ''}${x.fees ? `<i class="xf" style="flex:${x.fees}"></i>` : ''}</div><small>${x.lb}</small></div>`).join('')}</div>
+      <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span></div>`;
+    $$('[data-rp]', box).forEach(b => b.onclick = () => { p = b.dataset.rp; try { localStorage.xg_rev_p = p; } catch {} draw(); });
+  };
+  draw();
+}
+function catChart(box, d) {
+  const P = [['d', L('Сегодня', 'Danas', 'Today')], ['w', L('Неделя', 'Nedelja', 'Week')], ['m', L('Месяц', 'Mesec', 'Month')]];
+  let p = ['d', 'w', 'm'].includes(localStorage.xg_cat_p) ? localStorage.xg_cat_p : 'm';
+  const draw = () => {
+    const c = d.cats[p];
+    const rows = [...c.plans.map(x => ({ n: x[lang] || x.sr, s: x.s, q: x.n, k: 'xf' })), ...(c.bar.n ? [{ n: t.stt.bar, s: c.bar.s, q: c.bar.n, k: 'xb' }] : [])].sort((a, b) => b.s - a.s);
+    const mx = Math.max(...rows.map(r => r.s), 1), tot = rows.reduce((a, r) => a + r.s, 0);
+    box.innerHTML = `<div class="ch"><div><h3>${L('Выручка по категориям', 'Prihod po kategorijama', 'Revenue by category')}</h3><small>${L('Членские взносы по видам и мини-бар', 'Članarine po vrstama i mini-bar', 'Membership fees by type and mini bar')}</small></div><div class="segl sm">${P.map(([k, n]) => `<button data-cp="${k}" class="${k === p ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      <div class="cats">${rows.length ? rows.map(r => `<div class="cr"><span class="cn"><i class="${r.k}"></i>${esc(r.n)}<small>${r.q} ${r.k === 'xb' ? L('чек.', 'rač.', 'sales') : L('опл.', 'upl.', 'pay.')}</small></span><span class="cb"><i class="${r.k}" style="width:${Math.max(2, r.s / mx * 100)}%"></i></span><b class="mono">${din(r.s)}</b></div>`).join('') : `<div class="empty">${L('За этот период оплат не было', 'U ovom periodu nije bilo uplata', 'No payments in this period')}</div>`}</div>
+      <div class="lg"><span>${L('Итого', 'Ukupno', 'Total')}: <b>${din(tot)} ${cu()}</b></span>${c.free ? `<span style="margin-left:auto"><em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em> ${c.free} ${t.nt.pcs}</span>` : ''}</div>`;
+    $$('[data-cp]', box).forEach(b => b.onclick = () => { p = b.dataset.cp; try { localStorage.xg_cat_p = p; } catch {} draw(); });
+  };
+  draw();
+}
+const STATS_DEFS = () => [
+  ['k_rev', 'cash', t.stt.mrev, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_act', 'users', t.stt.active, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_new', 'add', t.stt.newc, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_avg', 'clock', t.stt.avg, L('Верхняя панель', 'Gornja traka', 'Top bar')],
+  ['rev', 'chart', L('Выручка: месяцы, недели, дни', 'Prihod: meseci, nedelje, dani', 'Revenue: months, weeks, days'), L('График', 'Grafikon', 'Chart')], ['cat', 'chart', L('Выручка по категориям', 'Prihod po kategorijama', 'Revenue by category'), L('График', 'Grafikon', 'Chart')], ['att', 'scan', t.stt.perDay, L('График', 'Grafikon', 'Chart')],
+  ['export', 'down', t.stt.export, L('Блок', 'Blok', 'Block')], ['bdays', 'gift', t.stt.bdays, L('Блок', 'Blok', 'Block')], ['exp', 'clock', t.stt.expiring, L('Блок', 'Blok', 'Block')], ['top', 'cup', t.stt.top, L('Блок', 'Blok', 'Block')]];
+function statsCard() {
+  const h = new Set(S.statsLay?.hidden || []);
+  return `<div class="cardw sset" id="stc"><div class="ch"><div><h3>${t.stt.title}</h3><small>${L('Какие блоки и графики показывать на странице «Статистика»', 'Koje blokove i grafikone prikazati na strani „Statistika“', 'Which blocks and charts to show on the Statistics page')}</small></div></div>
+    ${STATS_DEFS().map(([k, icn, nm, grp], i, a) => `${i === 0 || a[i - 1][3] !== grp ? `<div class="sgh">${esc(grp)}</div>` : ''}<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm)}</b></span><button class="tgl ${h.has(k) ? '' : 'on'}" data-st="${k}" aria-label="${esc(nm)}"></button></div>`).join('')}
+    <div class="htn">${L('Настройка общая для всех администраторов. Скрытые данные никуда не пропадают — блок можно снова включить.', 'Podešavanje je zajedničko za sve administratore. Skriveni podaci ne nestaju — blok se može ponovo uključiti.', 'This setting is shared by all administrators. Hidden data is not lost — turn the block back on any time.')}</div></div>`;
+}
 async function exportPdf(k, title, f, to, extra = '') {
   let r;
   try { r = await api(`/api/admin/export/${k}?from=${f}&to=${to}&fmt=json${extra ? '&' + extra : ''}`); } catch (e) { toast(errMsg(e), 'bad'); return; }
@@ -1743,7 +1833,8 @@ function exportPeriod() {
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
     const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><button class="b fx sm" data-xq="${k}" data-n="${esc(n)}">${XLS_IC}${L('Экспорт', 'Izvoz', 'Export')}${CARET}</button></div>`; }).join('');
+    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><div class="spl sm" role="group"><button data-xpdf="${k}" data-n="${esc(n)}">${PDF_IC}<span>PDF</span></button><button data-xq="${k}" data-n="${esc(n)}"><span>Excel</span>${XLS_IC}</button></div></div>`; }).join('');
+    $$('[data-xpdf]').forEach(b => b.onclick = () => exportPdf(b.dataset.xpdf, b.dataset.n, f, to, ''));
     $$('[data-xq]').forEach(b => b.onclick = () => exportMenu(b, b.dataset.xq, { title: b.dataset.n, from: f, to, head: b.dataset.xq === 'clients' ? b.dataset.n : `${b.dataset.n} · ${per}` }));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
@@ -1820,6 +1911,38 @@ function curCard() {
     <div class="sr cur"><span><b>1 € = ${rt} din</b><small>${L('Средний курс Народного банка Сербии (NBS), данные через kurs.resenje.org. Обновляется автоматически каждые 3 часа.', 'Srednji kurs Narodne banke Srbije (NBS), podaci preko kurs.resenje.org. Ažurira se automatski na svaka 3 sata.', 'Middle rate of the National Bank of Serbia (NBS), data via kurs.resenje.org. Updates automatically every 3 hours.')}</small><small>${L('Курс на', 'Kurs na dan', 'Rate for')} ${c.date ? dmy(c.date) : '—'} · ${L('обновлено', 'ažurirano', 'updated')} ${upd}</small></span>
       ${ed ? `<button class="b w sm" id="s_cr"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>${L('Обновить', 'Osveži', 'Refresh')}</button>` : ''}</div></div>`;
 }
+function mailCard(box) {
+  const draw = (r) => {
+    const st = !r.email ? ['', L('Не указан', 'Nije upisan', 'Not set')] : r.confirmed ? ['ok', L('Подтверждён', 'Potvrđen', 'Confirmed')] : ['wait', L('Ждёт подтверждения', 'Čeka potvrdu', 'Waiting for confirmation')];
+    box.innerHTML = `<div class="ch"><div><h3>${L('Отчёт владельцу на почту', 'Izveštaj vlasniku na mejl', 'Owner report by email')}</h3><small>${L('Каждый день через 15 минут после закрытия зала программа сама отправляет PDF-отчёт за день', 'Svaki dan 15 minuta posle zatvaranja program sam šalje PDF izveštaj za dan', 'Every day, 15 minutes after closing, the program emails a PDF report for the day')}</small></div></div>
+      <div class="rmi"><div class="rmimg">${ic('down')}<b>PDF</b></div><ul>
+        <li>${L('Выручка: членские взносы и мини-бар (наличные / карта)', 'Prihod: članarine i mini-bar (gotovina / kartica)', 'Revenue: memberships and mini bar (cash / card)')}</li>
+        <li>${L('Мини-бар: что продано, что отдано бесплатно, остатки на складе', 'Mini-bar: šta je prodato, šta dato besplatno, stanje', 'Mini bar: sold, given free, stock left')}</li>
+        <li>${L('Ключи: все ли вернули, какие шкафчики не работают', 'Ključevi: da li su svi vraćeni, koji ormarići ne rade', 'Keys: all returned or not, lockers out of order')}</li>
+        <li>${L('Посещаемость: сколько было клиентов и гостей, пик, среднее время', 'Posećenost: koliko članova i gostiju, vrh, prosečno vreme', 'Attendance: members and guests, peak hour, average time')}</li></ul></div>
+      <div class="rmf"><label class="fld">${L('Почта владельца', 'Mejl vlasnika', 'Owner email')}<span class="rmst ${st[0]}">${st[1]}</span>
+        <input class="inp" id="rme" type="email" autocomplete="email" maxlength="120" placeholder="owner@example.com" value="${esc(r.email)}"></label>
+        <button class="b o" id="rms">${ic('check')}${L('Сохранить', 'Sačuvaj', 'Save')}</button></div>
+      ${r.pending ? `<div class="rmf rmc2"><label class="fld">${L('Код из письма', 'Kod iz poruke', 'Code from the email')}<input class="inp mono" id="rmk" inputmode="numeric" maxlength="6" placeholder="000000"></label><button class="b o" id="rmok">${ic('check')}${L('Подтвердить', 'Potvrdi', 'Confirm')}</button></div>
+        <div class="htn">${L('На этот адрес отправлено письмо с 6-значным кодом. Введите его, чтобы отчёты начали приходить. Нет письма — проверьте «Спам» или нажмите «Сохранить» ещё раз.', 'Na ovu adresu je poslat mejl sa šestocifrenim kodom. Upišite ga da bi izveštaji počeli da stižu. Nema mejla — proverite „Spam“ ili ponovo pritisnite „Sačuvaj“.', 'An email with a 6-digit code was sent to this address. Enter it to start receiving reports. No email? Check spam or press Save again.')}</div>` : ''}
+      ${!r.smtp ? `<div class="rmw">${ic('bell', 'ic tiny')} ${L('Почтовый ящик для отправки на сервере ещё не подключён — письма пока не уходят. Отчёт можно скачать вручную кнопкой ниже.', 'Poštansko sanduče za slanje još nije povezano na serveru — mejlovi se za sada ne šalju. Izveštaj možete preuzeti ručno dugmetom ispod.', 'The sending mailbox is not connected on the server yet — emails are not sent. You can download the report manually below.')}</div>` : ''}
+      ${r.last_err ? `<div class="rmw bad">${L('Последняя отправка не удалась', 'Poslednje slanje nije uspelo', 'The last sending failed')}: ${esc(r.last_err)}</div>` : ''}
+      <div class="rmb"><button class="b w sm" id="rmp"><span class="xi">${PDF_IC}</span>${L('Отчёт за сегодня', 'Izveštaj za danas', 'Today’s report')}</button>${r.confirmed && r.smtp ? `<button class="b w sm" id="rmt">${ic('arrow')}${L('Отправить сейчас', 'Pošalji sada', 'Send now')}</button>` : ''}
+        <small>${r.last_at ? L('Последний отчёт отправлен', 'Poslednji izveštaj poslat', 'Last report sent') + ' ' + dmy(r.last_at.slice(0, 10)) + ' ' + r.last_at.slice(11, 16) : ''}</small></div>`;
+    $('#rms', box).onclick = async () => {
+      const b = $('#rms', box); b.disabled = true;
+      try { const x = await api('/api/admin/report-mail', { method: 'PUT', body: { email: $('#rme', box).value } }); toast(x.sent ? L('Код отправлен на почту', 'Kod je poslat na mejl', 'Code sent by email') : x.email ? L('Почта сохранена', 'Mejl sačuvan', 'Email saved') : L('Почта удалена', 'Mejl uklonjen', 'Email removed'), 'ok'); draw(x); }
+      catch (e) { b.disabled = false; toast(e.code === 'bad_email' ? L('Проверьте адрес почты', 'Proverite adresu', 'Check the email address') : errMsg(e), 'bad'); }
+    };
+    $('#rmok', box) && ($('#rmok', box).onclick = async () => {
+      try { const x = await api('/api/admin/report-mail/confirm', { method: 'POST', body: { code: $('#rmk', box).value } }); toast(L('Почта подтверждена — отчёты будут приходить каждый день', 'Mejl je potvrđen — izveštaji će stizati svaki dan', 'Email confirmed — reports will arrive daily'), 'ok'); draw(x); }
+      catch (e) { toast(e.code === 'bad_code' ? L('Неверный код', 'Pogrešan kod', 'Wrong code') : e.code === 'too_many' ? L('Слишком много попыток — нажмите «Сохранить» ещё раз', 'Previše pokušaja — ponovo pritisnite „Sačuvaj“', 'Too many attempts — press Save again') : errMsg(e), 'bad'); }
+    });
+    $('#rmp', box).onclick = () => { location.href = '/api/admin/report-mail/pdf?date=' + localToday(); };
+    $('#rmt', box) && ($('#rmt', box).onclick = async () => { const b = $('#rmt', box); b.disabled = true; try { await api('/api/admin/report-mail/test', { method: 'POST' }); toast(L('Отчёт отправлен', 'Izveštaj je poslat', 'Report sent'), 'ok'); } catch (e) { toast(errMsg(e), 'bad'); } b.disabled = false; });
+  };
+  api('/api/admin/report-mail').then(draw).catch(() => { box.remove(); });
+}
 function pageAppSettings(main, tab, selId) {
   const adm = tab === 'admins' && can('admins');
   const head = `<div class="ph1"><h1><small>${adm ? t.aset.admS : t.aset.sub}</small>${t.nav.settings}</h1></div>
@@ -1835,10 +1958,12 @@ function pageAppSettings(main, tab, selId) {
         ${isPh() ? '' : row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
         ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
-      </div>${curCard()}</div>
-      ${can('settings') ? `<div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
+      </div>${curCard()}${can('settings') && can('stats') ? statsCard() : ''}</div>
+      <div class="scol">${can('settings') ? `<div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие плитки показывать на главной', 'Koje pločice prikazati na početnoj', 'Which tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
-        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}</div>`;
+        <div class="htn">${L('Порядок и видимость плиток общие: они сразу применяются на всех компьютерах, где открыта программа. Скрытые плитки остаются доступны через меню слева.', 'Raspored i vidljivost pločica su zajednički: odmah se primenjuju na svim računarima gde je program otvoren. Skrivene pločice ostaju dostupne iz menija levo.', 'Tile order and visibility are shared: they apply at once on every computer where the program is open. Hidden tiles stay available in the left menu.')}</div></div>` : ''}${can('settings') ? `<div class="cardw sset rmc" id="rmc"></div>` : ''}</div></div>`;
+    if ($('#rmc')) mailCard($('#rmc'));
+    $$('[data-st]').forEach(b => b.onclick = async () => { const k = b.dataset.st, h = new Set(S.statsLay?.hidden || []); h.has(k) ? h.delete(k) : h.add(k); b.classList.toggle('on', !h.has(k)); try { S.statsLay = await api('/api/admin/stats-layout', { method: 'PUT', body: { hidden: [...h] } }); } catch (e) { toast(errMsg(e), 'bad'); } });
     $$('[data-cu]').forEach(b => b.onclick = async () => { try { S.cur = await api('/api/admin/currency', { method: 'PUT', body: { cur: b.dataset.cu } }); draw(); } catch (e) { toast(errMsg(e), 'bad'); } });
     if ($('#s_cr')) $('#s_cr').onclick = async () => { const b = $('#s_cr'); b.disabled = true; try { const r = await api('/api/admin/currency/refresh', { method: 'POST' }); S.cur = r; toast(r.ok ? L('Курс обновлён', 'Kurs ažuriran', 'Rate updated') : L('Не удалось получить курс, оставлен прежний', 'Kurs nije preuzet, ostaje prethodni', 'Could not get the rate, keeping the previous one'), r.ok ? 'ok' : 'bad'); draw(); } catch (e) { toast(errMsg(e), 'bad'); b.disabled = false; } };
     $$('[data-ht]').forEach(b => b.onclick = () => { const k = b.dataset.ht, h = homeHidden(), vis = homeTileDefs().filter(x => !h.includes(x[0])).length; if (!h.includes(k) && vis <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad'); const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; homeSave({ hidden: n }); b.classList.toggle('on', !n.includes(k)); });
@@ -1862,13 +1987,12 @@ async function pageSettings(main) {
         <div class="cardw" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.set.hours}</h3>
           ${[['weekdays', t.set.wd], ['weekend', t.set.we]].map(([k, n]) => `<div style="display:flex;gap:10px;align-items:center"><span style="width:100px;font-weight:600;white-space:nowrap">${n}</span><input class="inp" type="time" data-h="${k}0" value="${d.hours[k][0]}"><span>–</span><input class="inp" type="time" data-h="${k}1" value="${d.hours[k][1]}"></div>`).join('')}
           <label class="fld">${t.set.phone}<input class="inp" id="gp" value="${esc(d.gym.phone)}"></label></div>
-
-        <div class="cardw" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.set.door}</h3>
-          <div class="segl" id="dm">${['both', 'static', 'rotating'].map(k => `<button data-dm="${k}" class="${d.door.mode === k ? 'on' : ''}">${t.set.dm[k]}</button>`).join('')}</div></div>
       </div></div>
     <div class="cardw spc" style="margin-top:16px"><div class="ch" style="padding:0;border:0;align-items:flex-start"><div><h3>${t.set.spT}</h3><small>${t.set.spS}</small></div></div>
           <div id="spl"></div>
-          <div class="spq"><span>${t.set.spQuick}:</span>${['nye', 'ny', 'xmas', 'easter', 'clean', 'repair'].map(k => `<button class="b w sm" data-q="${k}">${PRESETS[k].icon} ${esc(PRESETS[k][lang])}</button>`).join('')}<button class="b k sm" data-q="custom">${ic('add', 'ic tiny')}${t.set.spAdd}</button></div></div>`;
+          <div class="spq"><span>${t.set.spQuick}:</span>${['nye', 'ny', 'xmas', 'easter', 'clean', 'repair'].map(k => `<button class="b w sm" data-q="${k}">${PRESETS[k].icon} ${esc(PRESETS[k][lang])}</button>`).join('')}<button class="b k sm" data-q="custom">${ic('add', 'ic tiny')}${t.set.spAdd}</button></div></div>
+    <div class="cardw drc"><div class="drh"><span class="dri">${ic('qr')}</span><div><h3>${t.set.door}</h3><small>${L('Какой QR-код клиенты сканируют на входе в зал', 'Koji QR kod članovi skeniraju na ulazu', 'Which QR code members scan at the entrance')}</small></div></div>
+      <div class="drm" id="dm">${[['both', L('Печатный на двери и сменяющийся на планшете', 'Štampani na vratima i promenljivi na tabletu', 'Printed on the door and rotating on the tablet')], ['static', L('Распечатанный лист на двери, не меняется', 'Odštampan list na vratima, ne menja se', 'A printed sheet on the door, never changes')], ['rotating', L('Код на планшете меняется каждые 30 секунд', 'Kod na tabletu se menja na 30 sekundi', 'The tablet code changes every 30 seconds')]].map(([k, sub]) => `<button data-dm="${k}" class="${d.door.mode === k ? 'on' : ''}"><i></i><span><b>${t.set.dm[k]}</b><small>${sub}</small></span></button>`).join('')}</div></div>`;
   let mode = d.door.mode;
   const td = localToday();
   const sp = d.special_days.map(x => ({ ...x }));
@@ -1909,6 +2033,7 @@ async function boot() {
   if (!S.me) return pageLogin();
   S.info = await api('/api/public/info');
   S.cur = await api('/api/admin/currency').catch(() => null);
+  S.statsLay = await api('/api/admin/stats-layout').catch(() => ({ hidden: [] }));
   S.home = await api('/api/admin/home-layout').catch(() => ({ order: [], hidden: [] }));
   shell();
   connectEvents();

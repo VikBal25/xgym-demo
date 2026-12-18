@@ -7,6 +7,8 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { openDb, getSetting, setSetting, ALL_PERMS } from './db.js';
 import { makeVapid, sendPush } from './push.js';
+import { Pdf, textWidth } from './pdf.js';
+import { sendMail, smtpConf } from './mail.js';
 import { nowLocal, today, addDays, daysBetween, weekday, minutesBetween, hashPassword, checkPassword, token, sha, shortCode, signToken, readToken, derive } from './util.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -153,6 +155,8 @@ const LOCKERS = () => { const s = getSetting(db, 'lockers'); return s && typeof 
 const keysOf = (v) => { try { const k = v && v.keys ? JSON.parse(v.keys) : []; return Array.isArray(k) ? k : []; } catch { return []; } };
 const keysTaken = (exceptId) => qa("SELECT id, keys FROM visits WHERE status = 'in' AND checkout_at IS NULL AND keys IS NOT NULL").filter(v => v.id !== exceptId).flatMap(keysOf);
 const keySide = (g) => g === 'f' ? 'F' : 'M';
+const brokenKeys = () => { const b = getSetting(db, 'broken_keys'); return Array.isArray(b) ? b : []; };
+const brokenSet = () => new Set(brokenKeys().map(b => b.key));
 function normKeys(list, exceptId) {
   if (list == null) return [];
   if (!Array.isArray(list)) fail(400, 'locker_invalid');
@@ -165,6 +169,8 @@ function normKeys(list, exceptId) {
     if (out.includes(k)) fail(400, 'locker_dup', 'locker_dup', { key: k });
     out.push(k);
   }
+  const br = brokenSet(), bad = out.find(k => br.has(k));
+  if (bad) fail(409, 'locker_broken', 'locker_broken', { key: bad });
   const taken = new Set(keysTaken(exceptId));
   const busy = out.find(k => taken.has(k));
   if (busy) fail(409, 'locker_taken', 'locker_taken', { key: busy });
@@ -187,7 +193,7 @@ if (keysCol) {
 
 db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS push_log (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);`);
-for (const col of ['push_expiry', 'push_bday', 'push_close']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
+for (const col of ['push_expiry', 'push_bday', 'push_close', 'push_sched']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
 const VAPID = makeVapid(derive('vapid'));
 const PUSH_HOUR = '10:00';
 const PUSH_TXT = {
@@ -211,6 +217,11 @@ const PUSH_TXT = {
     ru: (c, d, n) => ({ title: `Зал закроется через ${n} мин`, body: `${c.first_name}, успейте переодеться и принять душ. Не забудьте отсканировать выход.` }),
     en: (c, d, n) => ({ title: `The gym closes in ${n} min`, body: `${c.first_name}, there is time to change and shower. Don't forget to scan out.` }),
   },
+  sched: {
+    sr: (c, d, n) => ({ title: 'X-GYM: promena radnog vremena', body: n.sr }),
+    ru: (c, d, n) => ({ title: 'X-GYM: изменился график работы', body: n.ru }),
+    en: (c, d, n) => ({ title: 'X-GYM: opening hours changed', body: n.en }),
+  },
   bday: {
     sr: (c) => ({ title: `Srećan rođendan, ${c.first_name}! 🎉`, body: 'Ceo X-GYM tim vam želi zdravlje, snagu i nove lične rekorde.' }),
     ru: (c) => ({ title: `С днём рождения, ${c.first_name}! 🎉`, body: 'Вся команда X-GYM желает здоровья, силы и новых личных рекордов.' }),
@@ -230,6 +241,39 @@ async function pushToClient(c, data) {
     } catch (e) { console.log('[push] error:', e.message); }
   }
   return sent;
+}
+const schedQ = { hours: false, days: new Set(), timer: null };
+const dmShort = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+function schedMsg(hours, days) {
+  const h = getSetting(db, 'hours'), sp = new Map(specialDays().map(x => [x.date, x]));
+  const parts = { sr: [], ru: [], en: [] };
+  if (hours) {
+    parts.sr.push(`Novo radno vreme: radnim danima ${h.weekdays[0]}–${h.weekdays[1]}, vikendom ${h.weekend[0]}–${h.weekend[1]}.`);
+    parts.ru.push(`Новый график: будни ${h.weekdays[0]}–${h.weekdays[1]}, выходные ${h.weekend[0]}–${h.weekend[1]}.`);
+    parts.en.push(`New hours: weekdays ${h.weekdays[0]}–${h.weekdays[1]}, weekends ${h.weekend[0]}–${h.weekend[1]}.`);
+  }
+  for (const d of [...days].sort()) {
+    const x = sp.get(d), dd = dmShort(d), tx = x?.text ? ` (${x.text})` : '';
+    if (!x) { parts.sr.push(`${dd} radimo po redovnom rasporedu.`); parts.ru.push(`${dd} работаем по обычному графику.`); parts.en.push(`${dd} regular hours.`); }
+    else if (x.closed) { parts.sr.push(`${dd} teretana ne radi${tx}.`); parts.ru.push(`${dd} зал не работает${tx}.`); parts.en.push(`${dd} the gym is closed${tx}.`); }
+    else { parts.sr.push(`${dd} radimo ${x.open}–${x.close}${tx}.`); parts.ru.push(`${dd} работаем ${x.open}–${x.close}${tx}.`); parts.en.push(`${dd} open ${x.open}–${x.close}${tx}.`); }
+  }
+  return { sr: parts.sr.join(' '), ru: parts.ru.join(' '), en: parts.en.join(' ') };
+}
+function queueSched(hours, days) {
+  if (hours) schedQ.hours = true;
+  for (const d of days) schedQ.days.add(d);
+  if (!schedQ.hours && !schedQ.days.size) return;
+  clearTimeout(schedQ.timer);
+  schedQ.timer = setTimeout(async () => {
+    const n = schedMsg(schedQ.hours, schedQ.days);
+    schedQ.hours = false; schedQ.days.clear();
+    if (!n.sr) return;
+    const rows = qa("SELECT DISTINCT c.* FROM clients c JOIN push_subs s ON s.client_id = c.id WHERE c.push_sched = 1 AND (c.end_date IS NULL OR c.end_date >= ?)", addDays(today(), -30));
+    let sent = 0;
+    for (const c of rows) sent += await pushToClient(c, pushText('sched', c, c.lang, n));
+    console.log(`[push] schedule change → ${sent}`);
+  }, +process.env.SCHED_PUSH_DELAY || 90000);
 }
 async function pushDaily() {
   const now = nowLocal(), td = today();
@@ -333,7 +377,7 @@ function toggleVisit(client, source, adminId, keys) {
     broadcast('visit', { id, type: 'denied', client_id: client.id, name: shortName(client), at: now, reason: m.status, source });
     return { result: 'denied', reason: m.status, end_date: client.end_date };
   }
-  if (keys === undefined && source === 'door') return { result: 'need_locker', max: LOCKERS(), taken: keysTaken(), lt: lockTok(client.id), days_left: m.days_left, gender: client.gender || null };
+  if (keys === undefined && source === 'door') return { result: 'need_locker', max: LOCKERS(), taken: keysTaken(), broken: [...brokenSet()], lt: lockTok(client.id), days_left: m.days_left, gender: client.gender || null };
   const ks = normKeys(keys);
   const id = run("INSERT INTO visits(client_id, status, checkin_at, source, keys) VALUES(?, 'in', ?, ?, ?)", client.id, now, source, ks.length ? JSON.stringify(ks) : null).lastInsertRowid;
   broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left, keys: ks });
@@ -395,7 +439,7 @@ C('GET', '/api/app/history', ({ client, query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
   return {
     month,
-    visits: qa("SELECT checkin_at, checkout_at, auto_closed FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at DESC", client.id, month),
+    visits: qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at DESC", client.id, month),
   };
 });
 C('POST', '/api/app/scan', ({ client, body }) => {
@@ -419,7 +463,7 @@ C('POST', '/api/app/unfreeze', ({ client }) => {
 });
 C('POST', '/api/app/lang', ({ client, body }) => { if (['ru', 'sr', 'en'].includes(body.lang)) run('UPDATE clients SET lang = ? WHERE id = ?', body.lang, client.id); return { ok: true }; });
 C('POST', '/api/app/logout', ({ req, client }) => { const h = sha(req.headers.authorization.slice(7)); run('UPDATE devices SET active = 0 WHERE token_hash = ?', h); run('INSERT OR IGNORE INTO revoked(hash, at) VALUES(?, ?)', h, nowLocal()); run('DELETE FROM push_subs WHERE client_id = ?', client.id); return { ok: true }; });
-C('GET', '/api/app/push', ({ client }) => ({ key: VAPID.pub, expiry: !!client.push_expiry, bday: !!client.push_bday, close: !!client.push_close, devices: q1('SELECT COUNT(*) n FROM push_subs WHERE client_id = ?', client.id).n }));
+C('GET', '/api/app/push', ({ client }) => ({ key: VAPID.pub, expiry: !!client.push_expiry, bday: !!client.push_bday, close: !!client.push_close, sched: client.push_sched !== 0, devices: q1('SELECT COUNT(*) n FROM push_subs WHERE client_id = ?', client.id).n }));
 C('POST', '/api/app/push/subscribe', ({ client, body }) => {
   const s = body.sub || {};
   if (!/^https:\/\//.test(String(s.endpoint || '')) || !s.keys?.p256dh || !s.keys?.auth) fail(400, 'bad_subscription');
@@ -429,15 +473,16 @@ C('POST', '/api/app/push/subscribe', ({ client, body }) => {
 });
 C('POST', '/api/app/push/unsubscribe', ({ client, body }) => { run('DELETE FROM push_subs WHERE client_id = ? AND endpoint = ?', client.id, String(body.endpoint || '')); return { ok: true }; });
 C('POST', '/api/app/push/prefs', ({ client, body }) => {
-  run('UPDATE clients SET push_expiry = ?, push_bday = ?, push_close = ? WHERE id = ?', body.expiry ? 1 : 0, body.bday ? 1 : 0, body.close === false ? 0 : 1, client.id);
+  run('UPDATE clients SET push_expiry = ?, push_bday = ?, push_close = ?, push_sched = ? WHERE id = ?', body.expiry ? 1 : 0, body.bday ? 1 : 0, body.close === false ? 0 : 1, body.sched === false ? 0 : 1, client.id);
   return { ok: true };
 });
 C('POST', '/api/app/push/test', async ({ client, query }) => {
   const type = body_type(query);
   const c = type === 'expiry' ? { ...client, end_date: client.end_date || addDays(today(), 3) } : client;
-  return { sent: await pushToClient(client, pushText(type, c, query.lang || client.lang)) };
+  const n = type === 'sched' ? schedMsg(false, [addDays(today(), 7)]) : 30;
+  return { sent: await pushToClient(client, pushText(type, c, query.lang || client.lang, n)) };
 });
-const body_type = (q) => (['bday', 'close'].includes(q.type) ? q.type : 'expiry');
+const body_type = (q) => (['bday', 'close', 'sched'].includes(q.type) ? q.type : 'expiry');
 C('GET', '/api/app/photo', ({ client }) => ({ __file: path.join(PHOTOS, client.id + '.jpg') }));
 
 const loginFails = new Map();
@@ -513,10 +558,33 @@ A('POST', '/api/admin/visits/toggle', 'checkin', ({ body, admin }) => {
   }
   return toggleVisit(c, 'admin', admin.id, Array.isArray(body.keys) ? body.keys : []);
 });
+A('POST', '/api/admin/lockers/broken', 'checkin', ({ body, admin }) => {
+  const m = /^([MF])(\d{1,3})$/.exec(String(body.key || '').toUpperCase().trim());
+  if (!m || +m[2] < 1 || +m[2] > LOCKERS()[m[1].toLowerCase()]) fail(400, 'locker_invalid');
+  const key = m[1] + (+m[2]);
+  const reason = body.reason === 'lost' ? 'lost' : 'lock';
+  const note = String(body.note || '').trim().slice(0, 120);
+  const list = brokenKeys().filter(b => b.key !== key);
+  list.push({ key, reason, note, at: nowLocal(), by: admin.name || admin.username });
+  setSetting(db, 'broken_keys', list);
+  broadcast('lockers', { key, broken: true });
+  audit(admin.id, 'locker.broken', `${key} · ${reason === 'lost' ? 'izgubljen ključ' : 'pokvarena brava'}${note ? ' · ' + note : ''}`);
+  return { ok: true, key };
+});
+A('DELETE', '/api/admin/lockers/broken/:key', 'checkin', ({ params, admin }) => {
+  const key = String(params.key || '').toUpperCase();
+  const list = brokenKeys();
+  if (!list.some(b => b.key === key)) fail(404, 'not_found');
+  setSetting(db, 'broken_keys', list.filter(b => b.key !== key));
+  broadcast('lockers', { key, broken: false });
+  audit(admin.id, 'locker.fixed', key);
+  return { ok: true };
+});
 A('GET', '/api/admin/lockers', 'checkin', () => {
   const td = today();
   return {
     max: LOCKERS(),
+    broken: brokenKeys(),
     used: qa(`SELECT v.id, v.keys, v.checkin_at, v.client_id, v.guest_name, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.status = 'in' AND v.checkout_at IS NULL AND v.keys IS NOT NULL`).flatMap(v => keysOf(v).map(k => ({ id: v.id, cid: v.client_id, key: k, since: v.checkin_at, name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, nowLocal()) }))),
     missing: qa(`SELECT v.id, v.keys, v.checkin_at, v.checkout_at, v.client_id, c.first_name, c.last_name, c.phone FROM visits v LEFT JOIN clients c ON c.id = v.client_id
@@ -571,6 +639,164 @@ A('GET', '/api/admin/clients/find', null, ({ query, admin }) => {
         last_payment: pay ? q1('SELECT amount, method, created_at, start_date, end_date, plan_id, kind FROM payments WHERE client_id = ? ORDER BY created_at DESC LIMIT 1', c.id) || null : null };
     }),
   };
+});
+const WD_SR = ['nedelja', 'ponedeljak', 'utorak', 'sreda', 'četvrtak', 'petak', 'subota'];
+const dmyS = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+const nf = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+function reportData(day) {
+  const pays = qa(`SELECT p.*, c.first_name, c.last_name, pl.name_sr plan FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id WHERE substr(p.created_at, 1, 10) = ? ORDER BY p.created_at`, day);
+  const items = qa(`SELECT p.id, p.name, p.stock, s.method, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) = ? GROUP BY p.id, s.method = 'free'`, day);
+  const prods = {};
+  for (const r of items) { const x = prods[r.id] ||= { name: r.name, stock: r.stock, q: 0, s: 0, free: 0 }; if (r.method === 'free') x.free += r.q; else { x.q += r.q; x.s += r.s; } }
+  const sales = q1(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method = 'card' THEN total END), 0) card, COALESCE(SUM(CASE WHEN method = 'cash' THEN total END), 0) cash, COALESCE(SUM(total), 0) t FROM sales WHERE substr(created_at, 1, 10) = ? AND method != 'free'`, day);
+  const low = qa('SELECT name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock');
+  const visits = qa(`SELECT v.*, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ?`, day);
+  const inn = visits.filter(v => v.status === 'in');
+  const keyMiss = inn.filter(v => v.keys && v.keys !== '[]' && (v.checkout_at == null || (v.auto_closed && !v.key_ok)));
+  const hours = {}; for (const v of inn) { const h = v.checkin_at.slice(11, 13); hours[h] = (hours[h] || 0) + 1; }
+  const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
+  const durs = inn.filter(v => v.checkout_at && !v.auto_closed).map(v => minutesBetween(v.checkin_at, v.checkout_at)).filter(m => m > 0 && m < 600);
+  const fees = pays.reduce((a, p) => a + p.amount, 0);
+  return {
+    day, hours: hoursFor(day), pays, fees, feesCash: pays.filter(p => p.method !== 'card').reduce((a, p) => a + p.amount, 0), feesCard: pays.filter(p => p.method === 'card').reduce((a, p) => a + p.amount, 0),
+    prods: Object.values(prods).sort((a, b) => b.s - a.s), sales, low,
+    visits: inn.length, members: new Set(inn.filter(v => v.client_id).map(v => v.client_id)).size, guests: inn.filter(v => !v.client_id).length, denied: visits.filter(v => v.status === 'denied').length,
+    keysTaken: inn.filter(v => v.keys && v.keys !== '[]').length, keyMiss: keyMiss.map(v => ({ keys: keysOf(v), name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), at: v.checkin_at, open: v.checkout_at == null })),
+    broken: brokenKeys(), peak: peak ? { h: peak[0], n: peak[1] } : null, avg: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0,
+  };
+}
+function reportPdf(day) {
+  const d = reportData(day);
+  const pdf = new Pdf();
+  const L0 = 40, R0 = pdf.W - 40, CW = R0 - L0;
+  const OR = '#ff6a1a', INK = '#111111', MUT = '#77777a', LINE = '#e6e6e0';
+  const gym = getSetting(db, 'gym') || {};
+  pdf.rect(0, 0, pdf.W, 92, '#111111');
+  pdf.rect(0, 92, pdf.W, 4, OR);
+  pdf.text(L0, 44, 'X-GYM', { size: 26, bold: true, color: '#ffffff' });
+  pdf.text(L0 + textWidth('X-GYM', 26, true) + 10, 44, 'Dnevni izveštaj', { size: 15, color: '#d8ff3a', bold: true });
+  pdf.text(L0, 68, `${WD_SR[weekday(day)]}, ${dmyS(day)}${d.hours ? ` · radno vreme ${d.hours[0]}–${d.hours[1]}` : ' · neradni dan'}`, { size: 10.5, color: '#cfcfcf' });
+  pdf.text(R0, 44, nf(d.fees + d.sales.t) + ' din', { size: 20, bold: true, color: '#ffffff', align: 'right' });
+  pdf.text(R0, 66, 'ukupan prihod dana', { size: 9.5, color: '#9a9a9a', align: 'right' });
+  let y = 118;
+  const kp = [['Članarine', nf(d.fees) + ' din', `${d.pays.length} uplata`], ['Mini-bar', nf(d.sales.t) + ' din', `${d.sales.n} računa`], ['Posetioci', String(d.members + d.guests), `${d.visits} ulazaka`], ['Ključevi', d.keyMiss.length ? `${d.keyMiss.length} nije vraćeno` : 'svi vraćeni', `${d.keysTaken} izdato`]];
+  const kw = (CW - 3 * 10) / 4;
+  kp.forEach(([a, b, c], i) => {
+    const x = L0 + i * (kw + 10), warn = i === 3 && d.keyMiss.length;
+    pdf.rect(x, y, kw, 62, warn ? '#fdecea' : i === 0 ? '#111111' : '#f4f4ef', 10);
+    pdf.text(x + 12, y + 19, a, { size: 9, color: i === 0 ? '#bdbdbd' : MUT });
+    pdf.text(x + 12, y + 39, b, { size: i === 3 && d.keyMiss.length ? 12 : 14, bold: true, color: warn ? '#b3261e' : i === 0 ? '#ffffff' : i === 3 ? '#1d7a46' : INK, maxW: kw - 20 });
+    pdf.text(x + 12, y + 54, c, { size: 8.5, color: i === 0 ? '#d8ff3a' : MUT });
+  });
+  y += 88;
+  const head = (t, sub) => { pdf.need(70); pdf.y = Math.max(pdf.y, 0); pdf.rect(L0, y, 4, 16, OR); pdf.text(L0 + 12, y + 13, t, { size: 13, bold: true }); if (sub) pdf.text(R0, y + 13, sub, { size: 9.5, color: MUT, align: 'right' }); y += 26; };
+  const brk = (h) => { if (y + h > pdf.H - 50) { pdf.add(); y = 50; } };
+  const table = (cols, rows, foot) => {
+    const hdrRow = () => { pdf.rect(L0, y, CW, 20, '#f4f4ef', 4); cols.forEach(c => pdf.text(c.a === 'r' ? c.x : c.x + (c.x === L0 ? 8 : 0), y + 13.5, c.t, { size: 8.5, bold: true, color: MUT, align: c.a === 'r' ? 'right' : 'left' })); y += 24; };
+    brk(44); hdrRow();
+    for (const r of rows) {
+      if (y + 18 > pdf.H - 50) { pdf.add(); y = 50; hdrRow(); }
+      cols.forEach((c, i) => pdf.text(c.a === 'r' ? c.x : c.x + (c.x === L0 ? 8 : 0), y + 11, r[i] ?? '', { size: 9.5, color: r.color?.[i] || INK, bold: !!r.bold, align: c.a === 'r' ? 'right' : 'left', maxW: c.w || 0 }));
+      y += 17; pdf.line(L0, y - 3, R0, y - 3, LINE);
+    }
+    if (foot) { brk(22); foot.forEach((v, i) => v != null && pdf.text(cols[i].a === 'r' ? cols[i].x : cols[i].x + 8, y + 12, v, { size: 10, bold: true, align: cols[i].a === 'r' ? 'right' : 'left' })); y += 22; }
+    y += 10;
+  };
+  const empty = (t) => { brk(30); pdf.rect(L0, y, CW, 26, '#f7f7f3', 6); pdf.text(L0 + 12, y + 17, t, { size: 9.5, color: MUT }); y += 38; };
+
+  brk(80); head('Članarine', `gotovina ${nf(d.feesCash)} · kartica ${nf(d.feesCard)} din`);
+  if (d.pays.length) table([{ x: L0, t: 'Vreme' }, { x: L0 + 58, t: 'Član', w: 170 }, { x: L0 + 236, t: 'Članarina', w: 130 }, { x: L0 + 380, t: 'Plaćanje' }, { x: R0, t: 'Iznos', a: 'r' }],
+    d.pays.map(p => [p.created_at.slice(11, 16), p.client_id ? clientName(p) : (p.note || 'Gost'), p.plan || (p.kind === 'single' ? 'Jednokratni' : '—'), p.method === 'card' ? 'kartica' : 'gotovina', nf(p.amount) + ' din']), ['Ukupno', null, null, null, nf(d.fees) + ' din']);
+  else empty('Danas nije bilo uplata članarina.');
+
+  brk(80); head('Mini-bar', `gotovina ${nf(d.sales.cash)} · kartica ${nf(d.sales.card)} din`);
+  if (d.prods.length) table([{ x: L0, t: 'Artikal', w: 220 }, { x: L0 + 290, t: 'Prodato', a: 'r' }, { x: L0 + 360, t: 'Besplatno', a: 'r' }, { x: L0 + 430, t: 'Ostalo', a: 'r' }, { x: R0, t: 'Iznos', a: 'r' }],
+    d.prods.map(p => Object.assign([p.name, String(p.q), p.free ? String(p.free) : '—', String(p.stock), nf(p.s) + ' din'], { color: [null, null, p.free ? '#6d28d9' : MUT, p.stock <= 5 ? '#b3261e' : null] })), ['Ukupno', String(d.prods.reduce((a, p) => a + p.q, 0)), String(d.prods.reduce((a, p) => a + p.free, 0) || '—'), null, nf(d.sales.t) + ' din']);
+  else empty('Danas nije bilo prodaje na mini-baru.');
+  if (d.low.length) { brk(30); pdf.rect(L0, y, CW, 24, '#fff4e5', 6); pdf.text(L0 + 12, y + 16, 'Treba dopuniti: ' + d.low.map(p => `${p.name} (${p.stock})`).join(', '), { size: 9, color: '#8a4b00', maxW: CW - 24 }); y += 36; }
+
+  brk(80); head('Ključevi od ormarića', `izdato ${d.keysTaken}`);
+  if (d.keyMiss.length) table([{ x: L0, t: 'Ključ' }, { x: L0 + 90, t: 'Član', w: 230 }, { x: L0 + 330, t: 'Ulaz' }, { x: R0, t: 'Status', a: 'r' }],
+    d.keyMiss.map(k => Object.assign([k.keys.map(x => (x[0] === 'F' ? 'Ž' : 'M') + x.slice(1)).join(', '), k.name, k.at.slice(11, 16), k.open ? 'još u teretani' : 'nije vraćen'], { color: [OR, null, null, '#b3261e'] })));
+  else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Svi ključevi su vraćeni.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
+  if (d.broken.length) { brk(26); pdf.text(L0, y + 10, 'Ne rade (pokvarena brava / izgubljen ključ): ' + d.broken.map(b => (b.key[0] === 'F' ? 'Ž' : 'M') + b.key.slice(1)).join(', '), { size: 9, color: MUT, maxW: CW }); y += 24; }
+
+  brk(110); head('Posećenost');
+  const st = [['Ulazaka', d.visits], ['Članova', d.members], ['Gostiju', d.guests], ['Odbijeno', d.denied], ['Najviše ljudi', d.peak ? `${d.peak.h}:00 (${d.peak.n})` : '—'], ['Prosečno u teretani', d.avg ? `${Math.floor(d.avg / 60)} h ${d.avg % 60} min` : '—']];
+  const sw = (CW - 2 * 10) / 3;
+  st.forEach(([a, b], i) => { const x = L0 + (i % 3) * (sw + 10), yy = y + Math.floor(i / 3) * 46; pdf.rect(x, yy, sw, 38, '#f4f4ef', 8); pdf.text(x + 10, yy + 15, a, { size: 8.5, color: MUT }); pdf.text(x + 10, yy + 31, String(b), { size: 12, bold: true }); });
+  y += 100;
+  brk(20); pdf.text(L0, y, `${gym.name || 'X-GYM'} · izveštaj je napravljen automatski ${dmyS(today())} u ${nowLocal().slice(11, 16)}`, { size: 8, color: '#aaaaaa' });
+  return { pdf: pdf.build(`X-GYM izveštaj ${dmyS(day)}`), data: d, name: `X-GYM_izvestaj_${day}.pdf` };
+}
+const repCfg = () => { const r = getSetting(db, 'report_mail'); return r && typeof r === 'object' ? r : { email: '', confirmed: false }; };
+const validMail = (e) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
+async function sendReport(day, to) {
+  const { pdf, data, name } = reportPdf(day);
+  const text = `X-GYM · dnevni izveštaj za ${dmyS(day)}\n\nČlanarine: ${nf(data.fees)} din (${data.pays.length} uplata)\nMini-bar: ${nf(data.sales.t)} din (${data.sales.n} računa)\nUkupno: ${nf(data.fees + data.sales.t)} din\nPosetioci: ${data.members + data.guests} (${data.visits} ulazaka)\nKljučevi: ${data.keyMiss.length ? data.keyMiss.length + ' nije vraćeno' : 'svi vraćeni'}\n\nDetaljan izveštaj je u PDF prilogu.`;
+  await sendMail({ to, subject: `X-GYM izveštaj ${dmyS(day)}`, text, attachments: [{ name, type: 'application/pdf', data: pdf }] });
+}
+let repBusy = false;
+async function reportTick() {
+  if (repBusy) return;
+  const c = repCfg();
+  if (!c.confirmed || !c.email || !smtpConf()) return;
+  const td = today(), h = hoursFor(td);
+  if (!h || c.last === td) return;
+  const [hh, mm] = h[1].split(':').map(Number), t = hh * 60 + mm + 15;
+  const due = t >= 24 * 60 ? `${td} 23:59` : `${td} ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  if (nowLocal().slice(0, 16) < due) return;
+  repBusy = true;
+  try { await sendReport(td, c.email); setSetting(db, 'report_mail', { ...repCfg(), last: td, last_at: nowLocal(), last_err: null }); }
+  catch (e) { setSetting(db, 'report_mail', { ...repCfg(), last_err: String(e.message || e).slice(0, 200), last_try: nowLocal() }); }
+  finally { repBusy = false; }
+}
+setInterval(() => { reportTick().catch(() => {}); }, 60000).unref?.();
+const repOut = () => { const c = repCfg(); return { email: c.email || '', confirmed: !!c.confirmed, pending: !!c.code && !c.confirmed, smtp: !!smtpConf(), last: c.last || null, last_at: c.last_at || null, last_err: c.last_err || null }; };
+A('GET', '/api/admin/report-mail', 'settings', () => repOut());
+A('PUT', '/api/admin/report-mail', 'settings', async ({ body, admin }) => {
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!email) { setSetting(db, 'report_mail', { email: '', confirmed: false }); audit(admin.id, 'report.mail', '—'); return repOut(); }
+  if (!validMail(email)) fail(400, 'bad_email');
+  const c = repCfg();
+  if (c.email === email && c.confirmed) return repOut();
+  const code = String(crypto.randomInt(100000, 1000000));
+  setSetting(db, 'report_mail', { email, confirmed: false, code: sha(code), code_at: nowLocal(), tries: 0 });
+  audit(admin.id, 'report.mail', email);
+  if (!smtpConf()) return { ...repOut(), sent: false };
+  try { await sendMail({ to: email, subject: `X-GYM: kod za potvrdu ${code}`, text: `Zdravo!\n\nOva adresa je upisana u programu X-GYM za dnevni izveštaj posle zatvaranja teretane.\n\nKod za potvrdu: ${code}\n\nUpišite ovaj kod u Podešavanjima programa i pritisnite „Potvrdi“.\nAko niste vi tražili ovo, samo zanemarite poruku.` }); }
+  catch (e) { fail(502, 'mail_failed', String(e.message || e).slice(0, 160)); }
+  return { ...repOut(), sent: true };
+});
+A('POST', '/api/admin/report-mail/confirm', 'settings', ({ body, admin }) => {
+  const c = repCfg();
+  if (!c.code || !c.email) fail(400, 'no_code');
+  if ((c.tries || 0) >= 5) fail(429, 'too_many');
+  if (sha(String(body.code || '').trim()) !== c.code) { setSetting(db, 'report_mail', { ...c, tries: (c.tries || 0) + 1 }); fail(400, 'bad_code'); }
+  setSetting(db, 'report_mail', { email: c.email, confirmed: true, confirmed_at: nowLocal() });
+  audit(admin.id, 'report.confirm', c.email);
+  return repOut();
+});
+A('GET', '/api/admin/report-mail/pdf', 'settings', ({ query }) => {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : today();
+  const r = reportPdf(day);
+  return { __download: { name: r.name, type: 'application/pdf', body: r.pdf } };
+});
+A('POST', '/api/admin/report-mail/test', 'settings', async ({ admin }) => {
+  const c = repCfg();
+  if (!c.confirmed) fail(400, 'not_confirmed');
+  try { await sendReport(today(), c.email); } catch (e) { fail(502, 'mail_failed', String(e.message || e).slice(0, 160)); }
+  audit(admin.id, 'report.test', c.email);
+  return { ok: true };
+});
+const STATS_KEYS = ['k_rev', 'k_act', 'k_new', 'k_avg', 'rev', 'cat', 'att', 'export', 'bdays', 'exp', 'top'];
+const statsLayout = () => { const h = getSetting(db, 'stats_layout'); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => STATS_KEYS.includes(k)) : [] }; };
+A('GET', '/api/admin/stats-layout', null, () => statsLayout());
+A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
+  const next = { hidden: [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => STATS_KEYS.includes(k)))] };
+  setSetting(db, 'stats_layout', next);
+  broadcast('stats_layout', next);
+  return next;
 });
 const HOME_KEYS = ['visits', 'new', 'clients', 'exp', 'bday', 'bar', 'stats', 'door', 'admins', 'settings'];
 const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [] }; };
@@ -857,22 +1083,25 @@ A('GET', '/api/admin/bar/day', 'stats', ({ query }) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : today();
   return { date, sales: qa("SELECT s.id, s.created_at, s.total, s.method, a.name admin_name, c.id client_id, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", date) };
 });
+try { db.exec('ALTER TABLE sales ADD COLUMN note TEXT'); } catch {}
 A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
+  const free = body.free === true, note = free ? String(body.note || '').trim().slice(0, 80) : '';
   const items = (body.items || []).map(x => ({ p: q1('SELECT * FROM products WHERE id = ? AND active = 1', +x.id), qty: Math.max(1, Math.round(+x.qty || 1)) })).filter(x => x.p);
   if (!items.length) fail(400, 'empty');
   const need = new Map();
   for (const x of items) need.set(x.p.id, (need.get(x.p.id) || 0) + x.qty);
   for (const [pid, n] of need) { const p = q1('SELECT name, stock FROM products WHERE id = ?', pid); if (n > p.stock) fail(400, 'out_of_stock', null, { product: p.name, stock: Math.max(0, p.stock) }); }
-  const total = items.reduce((s, x) => s + x.qty * x.p.price, 0);
+  const total = free ? 0 : items.reduce((s, x) => s + x.qty * x.p.price, 0);
   const id = tx(() => {
-    const id = run('INSERT INTO sales(created_at, admin_id, client_id, total, method) VALUES(?,?,?,?,?)', nowLocal(), admin.id, body.client_id || null, total, body.method === 'card' ? 'card' : 'cash').lastInsertRowid;
+    const id = run('INSERT INTO sales(created_at, admin_id, client_id, total, method, note) VALUES(?,?,?,?,?,?)', nowLocal(), admin.id, body.client_id || null, total, free ? 'free' : body.method === 'card' ? 'card' : 'cash', note || null).lastInsertRowid;
     for (const x of items) {
-      run('INSERT INTO sale_items(sale_id, product_id, qty, price, cost) VALUES(?,?,?,?,?)', id, x.p.id, x.qty, x.p.price, x.p.cost);
+      run('INSERT INTO sale_items(sale_id, product_id, qty, price, cost) VALUES(?,?,?,?,?)', id, x.p.id, x.qty, free ? 0 : x.p.price, x.p.cost);
       if (run('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?', x.qty, x.p.id, x.qty).changes !== 1) fail(400, 'out_of_stock', null, { product: x.p.name, stock: 0 });
     }
     return id;
   });
-  return { id, total };
+  if (free) audit(admin.id, 'bar.free', items.map(x => `${x.p.name} ×${x.qty}`).join(', ') + (note ? ` · ${note}` : ''));
+  return { id, total, free };
 });
 db.exec('CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, opened_at TEXT NOT NULL, closed_at TEXT NOT NULL, n INTEGER NOT NULL, qty INTEGER NOT NULL, total INTEGER NOT NULL)');
 try { db.exec('ALTER TABLE shifts ADD COLUMN sellers TEXT'); } catch {}
@@ -973,8 +1202,21 @@ A('GET', '/api/admin/stats', 'stats', () => {
     .map(c => { const k = [0, 1, 2, 3, 4, 5, 6].find(d => addDays(td, d).slice(5) === c.birthday.slice(5)); return k === undefined ? null : { ...c, in_days: k, age: +addDays(td, k).slice(0, 4) - +c.birthday.slice(0, 4) }; })
     .filter(Boolean).sort((a, b) => a.in_days - b.in_days);
   const top = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 7) = ? GROUP BY p.id ORDER BY s DESC LIMIT 5", td.slice(0, 7));
+  const wk0 = (d) => addDays(d, -((weekday(d) + 6) % 7));
+  const wStart = addDays(wk0(td), -7 * 11);
+  const dFees = Object.fromEntries(qa("SELECT substr(created_at, 1, 10) d, SUM(amount) s FROM payments WHERE created_at >= ? GROUP BY d", wStart).map(r => [r.d, r.s]));
+  const dBar = Object.fromEntries(qa("SELECT substr(created_at, 1, 10) d, SUM(total) s FROM sales WHERE created_at >= ? GROUP BY d", wStart).map(r => [r.d, r.s]));
+  const weeks = Array.from({ length: 12 }, (_, i) => { const w = addDays(wStart, 7 * i); let fees = 0, bar = 0; for (let k = 0; k < 7; k++) { const d = addDays(w, k); fees += dFees[d] || 0; bar += dBar[d] || 0; } return { w, fees, bar }; });
+  const rdays = days.map(x => ({ d: x, fees: dFees[x] || 0, bar: dBar[x] || 0 }));
+  const catFor = (from) => ({
+    plans: qa("SELECT COALESCE(pl.name_sr, 'Ostalo') sr, COALESCE(pl.name_ru, 'Прочее') ru, COALESCE(pl.name_en, 'Other') en, pl.kind, COUNT(*) n, SUM(p.amount) s FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id WHERE substr(p.created_at, 1, 10) >= ? GROUP BY p.plan_id ORDER BY s DESC", from),
+    bar: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) >= ? AND method != 'free'", from),
+    free: q1("SELECT COALESCE(SUM(i.qty), 0) q FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.method = 'free' AND substr(s.created_at, 1, 10) >= ?", from).q,
+  });
+  const cats = { d: catFor(td), w: catFor(wk0(td)), m: catFor(td.slice(0, 7) + '-01') };
   return {
     months: months.map(m => ({ m, fees: fees[m] || 0, bar: bar[m] || 0, new_clients: newc[m] || 0, visits: visitsM[m] || 0 })),
+    weeks, rdays, cats,
     heat, per_day: days.map(d => ({ d, n: perDay[d] || 0 })), plans, avg_minutes: Math.round(avg || 0), birthdays: bdays, top_products: top,
     active: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ?', td).n,
     expiring: qa('SELECT id, first_name, last_name, phone, end_date FROM clients WHERE end_date >= ? AND end_date <= ? ORDER BY end_date', td, addDays(td, 6)),
@@ -988,9 +1230,10 @@ A('GET', '/api/admin/report/bar', null, ({ query, admin }) => {
   if (from > to) [from, to] = [to, from];
   if (!can(admin, 'export')) { if (!can(admin, 'bar_sell')) fail(403, 'forbidden'); from = to = td; }
   const items = qa("SELECT p.name, p.stock, p.min_stock, p.active, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY s DESC", from, to);
-  const sales = qa("SELECT s.created_at, s.total, s.method, a.name admin_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 1000", from, to);
+  const free = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.cost) c, group_concat(DISTINCT s.note) notes FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE s.method = 'free' AND substr(s.created_at, 1, 10) BETWEEN ? AND ? GROUP BY p.id ORDER BY q DESC", from, to);
+  const sales = qa("SELECT s.created_at, s.total, s.method, s.note, a.name admin_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 1000", from, to);
   const n = q1("SELECT COUNT(*) n FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?", from, to).n;
-  return { from, to, items, sales, n, total: items.reduce((a, x) => a + x.s, 0), qty: items.reduce((a, x) => a + x.q, 0) };
+  return { from, to, items, sales, n, free, freeQty: free.reduce((a, x) => a + x.q, 0), total: items.reduce((a, x) => a + x.s, 0), qty: items.reduce((a, x) => a + x.q, 0) };
 });
 const xesc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
 function zipStore(files) {
@@ -1059,10 +1302,11 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
     case 'bar':
       name = 'mini-bar';
       {
-        const it = qa("SELECT s.created_at, p.name, i.qty, i.price, a.name admin_name FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at", from, to);
-        rows = [[`Mini-bar · ${from} – ${to}`], [], ['Datum', 'Vreme', 'Artikal', 'Količina', 'Cena', 'Iznos', 'Administrator'],
-          ...it.map(r => [r.created_at.slice(0, 10), r.created_at.slice(11, 16), r.name, r.qty, r.price, r.qty * r.price, r.admin_name]),
-          [], ['Ukupno', '', '', it.reduce((a, r) => a + r.qty, 0), '', it.reduce((a, r) => a + r.qty * r.price, 0), '']];
+        const it = qa("SELECT s.created_at, s.method, s.note, p.name, i.qty, i.price, a.name admin_name FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id LEFT JOIN admins a ON a.id = s.admin_id WHERE substr(s.created_at, 1, 10) BETWEEN ? AND ? ORDER BY s.created_at", from, to);
+        rows = [[`Mini-bar · ${from} – ${to}`], [], ['Datum', 'Vreme', 'Artikal', 'Količina', 'Cena', 'Iznos', 'Plaćanje', 'Napomena', 'Administrator'],
+          ...it.map(r => [r.created_at.slice(0, 10), r.created_at.slice(11, 16), r.name, r.qty, r.price, r.qty * r.price, r.method === 'free' ? 'besplatno' : r.method === 'card' ? 'kartica' : 'gotovina', r.note || '', r.admin_name]),
+          [], ['Besplatno (bez naplate)', '', '', it.filter(r => r.method === 'free').reduce((a, r) => a + r.qty, 0), '', 0, '', '', ''],
+          ['Ukupno', '', '', it.reduce((a, r) => a + r.qty, 0), '', it.reduce((a, r) => a + r.qty * r.price, 0), '', '', '']];
       }
       break;
     case 'stock':
@@ -1178,7 +1422,9 @@ A('PUT', '/api/admin/settings', 'settings', ({ body, admin }) => {
   if (body.hours) {
     const h = body.hours;
     if (![...h.weekdays, ...h.weekend].every(okT)) fail(400, 'hours_invalid');
+    const oldH = JSON.stringify(getSetting(db, 'hours'));
     setSetting(db, 'hours', { weekdays: h.weekdays, weekend: h.weekend });
+    if (oldH !== JSON.stringify({ weekdays: h.weekdays, weekend: h.weekend })) queueSched(true, []);
     audit(admin.id, 'settings.hours', `${h.weekdays.join('–')} / ${h.weekend.join('–')}`);
   }
   if (Array.isArray(body.special_days)) {
@@ -1187,7 +1433,10 @@ A('PUT', '/api/admin/settings', 'settings', ({ body, admin }) => {
       icon: String(x.icon || '').slice(0, 8), preset: String(x.preset || '').slice(0, 20), text: String(x.text || '').trim().slice(0, 120) }));
     const uniq = [...new Map(list.map(x => [x.date, x])).values()].sort((a, b) => a.date.localeCompare(b.date));
     const before = JSON.stringify(specialDays());
+    const oldM = new Map(specialDays().map(x => [x.date, JSON.stringify(x)])), newM = new Map(uniq.map(x => [x.date, JSON.stringify(x)])), td0 = today();
+    const changed = [...new Set([...oldM.keys(), ...newM.keys()])].filter(d => d >= td0 && d <= addDays(td0, 60) && oldM.get(d) !== newM.get(d));
     setSetting(db, 'special_days', uniq);
+    if (changed.length) queueSched(false, changed);
     if (before !== JSON.stringify(uniq)) audit(admin.id, 'settings.special', uniq.map(x => `${x.date} ${x.closed ? 'zatvoreno' : x.open + '–' + x.close}`).join(', ') || '—');
   }
   if (body.door && ['static', 'rotating', 'both'].includes(body.door.mode)) setSetting(db, 'door', { ...getSetting(db, 'door'), mode: body.door.mode });
