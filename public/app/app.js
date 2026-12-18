@@ -393,9 +393,7 @@ async function notifBlock() {
   });
 }
 
-let stream = null, scanGen = 0, camPerm = 'prompt';
-const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-try { navigator.permissions?.query({ name: 'camera' }).then(p => { camPerm = p.state; p.onchange = () => { camPerm = p.state; }; }).catch(() => {}); } catch {}
+let stream = null, scanGen = 0;
 function stopScan() {
   scanGen++;
   stream?.getTracks().forEach(tr => tr.stop());
@@ -429,7 +427,6 @@ async function scanner(mode) {
       m.classList.add('bad'); m.textContent = t.photoErr;
     };
   };
-  if (IOS && camPerm !== 'granted') { fallback(); $('#ph input', el).click(); return; }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return fallback();
   let s;
   try {
@@ -470,10 +467,12 @@ async function qrFromPhoto(file) {
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
     const cnv = document.createElement('canvas'), ctx = cnv.getContext('2d', { willReadFrequently: true });
-    for (const max of [1000, 700, 1400, 500]) {
-      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
-      cnv.width = w; cnv.height = h; ctx.drawImage(img, 0, 0, w, h);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    for (const [crop, max] of [[1, 1000], [0.6, 1000], [1, 700], [0.4, 900], [1, 1400], [0.6, 600], [1, 500]]) {
+      const cw = W * crop, ch = H * crop, sx = (W - cw) / 2, sy = (H - ch) / 2;
+      const k = Math.min(1, max / Math.max(cw, ch));
+      const w = Math.round(cw * k), h = Math.round(ch * k);
+      cnv.width = w; cnv.height = h; ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
       const r = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
       if (r?.data) return r.data;
     }
