@@ -2,6 +2,9 @@ import { VERSION } from '/shared/version.js';
 import { ic, IG, FB, $, $$, esc, hm, dmy, api, toast, GLOGO, PERSON } from '/shared/ui.js';
 import { specialTitle, specialHours, specialWhen, specialNote } from '/shared/special.js';
 
+const NATIVE = !!(window.XGYM_NATIVE && window.webkit?.messageHandlers?.xgym);
+const native = (msg) => { try { window.webkit.messageHandlers.xgym.postMessage(msg); } catch {} };
+
 const L = {
   sr: {
     loginT: 'Prijava u klupsku karticu', loginS: 'Skenirajte QR kod koji će vam administrator pokazati na ekranu recepcije.',
@@ -103,7 +106,7 @@ const st = { token: localStorage.xg_token || null, me: null, tab: 'home', month:
 const call = (path, opts = {}) => api(path, { ...opts, token: st.token });
 const dur = (m) => m >= 60 ? `${Math.floor(m / 60)} ${t.h} ${String(m % 60).padStart(2, '0')}` : `${m} ${t.min}`;
 const minsSince = (ts) => { const now = new Date(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T') + 'Z'); return Math.max(0, Math.round((now - new Date(ts.replace(' ', 'T') + 'Z')) / 60000)); };
-const setLang = (l) => { lang = l; t = L[l]; localStorage.xg_lang = l; document.documentElement.lang = l; drawRot(); if (st.token) call('/api/app/lang', { method: 'POST', body: { lang: l } }).catch(() => {}); };
+const setLang = (l) => { lang = l; t = L[l]; localStorage.xg_lang = l; document.documentElement.lang = l; drawRot(); if (NATIVE) native({ type: 'lang', lang: l }); if (st.token) call('/api/app/lang', { method: 'POST', body: { lang: l } }).catch(() => {}); };
 document.documentElement.lang = lang;
 
 const themePref = () => { try { return localStorage.xg_theme || 'system'; } catch { return 'system'; } };
@@ -112,11 +115,12 @@ function applyTheme() {
   const p = themePref(), v = p === 'system' ? (sysLight.matches ? 'light' : 'dark') : p;
   document.documentElement.dataset.theme = v;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', v === 'light' ? '#f3f3ef' : '#0b0b0c');
+  if (NATIVE) native({ type: 'theme', dark: v !== 'light' });
 }
 applyTheme();
 sysLight.addEventListener('change', applyTheme);
 
-const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 740;
+const isPhone = !NATIVE && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 740;
 const ROT_IC = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46h6"/><path d="M52 22a20 20 0 0 1 0 20"/><path d="M52 42l-4-1 1 4"/></svg>';
 const ROT_CSS = '#rot{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:#0b0b0c;color:#fff;text-align:center;padding:24px;font-family:inherit}#rot.on{display:flex}#rot>div{display:flex;flex-direction:column;align-items:center;gap:16px;max-width:320px}#rot svg{width:64px;height:64px;color:#d4f53c;animation:rotnudge 2.4s ease-in-out infinite}#rot b{font-size:19px;line-height:1.3;font-weight:700}html.rot-on,html.rot-on body{overflow:hidden}@keyframes rotnudge{0%,35%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}';
 function drawRot() {
@@ -136,6 +140,7 @@ function syncRot() {
 }
 try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
 drawRot();
+if (NATIVE) native({ type: 'lang', lang });
 addEventListener('resize', syncRot);
 screen.orientation?.addEventListener?.('change', syncRot);
 addEventListener('orientationchange', () => setTimeout(syncRot, 200));
@@ -146,7 +151,7 @@ const secsSince = (ts) => Math.max(0, Math.floor((belgradeNowMs() - Date.parse(t
 const todayStr = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade' }).format(new Date());
 const notices = (list) => (list || []).map(x => `<div class="notice"><span class="em">${esc(x.icon || '📌')}</span><span><b>${specialWhen(x, lang, todayStr())} · ${esc(specialTitle(x, lang))}</b><br>${esc(specialHours(x, lang))}${specialNote(x) ? ' · ' + esc(specialNote(x)) : ''}</span></div>`).join('');
 
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isStandalone = () => NATIVE || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIosDev = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function installScreen() {
   const ios = isIosDev();
@@ -210,7 +215,7 @@ async function home() {
   const cls = fza ? 'fz' : ok ? (c.status === 'expiring' ? 'wn' : '') : 'exp';
   const pct = ok ? Math.max(3, Math.min(100, c.days_left / (c.plan?.days || 30) * 100)) : 0;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = isStandalone();
   app.innerHTML = `<div class="scr">
     <div class="top"><div><div class="hi">${hi}</div><h2>${esc(c.first_name)}</h2></div>${avaHtml(c)}</div>
     <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${fza ? t.frozen : ok ? t[c.status] : t.expired}</span></div>
@@ -357,8 +362,9 @@ async function pushSync() {
 async function pushSub() { const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
 async function notifBlock() {
   const box = $('#ntf'); if (!box) return;
+  if (NATIVE) { box.remove(); return; }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = isStandalone();
   if (!pushOk()) { box.innerHTML = `<div class="li">${ic('bell')}<span>${t.nT}<small>${isIos && !standalone ? t.nIos : t.nNo}</small></span></div>`; return; }
   const [p, sub] = await Promise.all([call('/api/app/push').catch(() => null), pushSub().catch(() => null)]);
   if (!p) return;
@@ -404,8 +410,12 @@ function stopScan() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && stream) stopScan(); });
 window.addEventListener('pagehide', () => { if (stream) stopScan(); });
+let nativeMode = null;
+window.xgymScanResult = (text) => { const m = nativeMode; nativeMode = null; if (text) handleCode(String(text), m); };
+window.xgymScanCancel = () => { nativeMode = null; };
 async function scanner(mode) {
   stopScan();
+  if (NATIVE) { nativeMode = mode; native({ type: 'scan', lang, title: mode === 'login' ? t.scanLoginT : t.scanT, hint: mode === 'login' ? t.scanLoginS : t.scanS }); return; }
   const my = scanGen;
   const el = document.createElement('div');
   el.className = 'scan';
