@@ -17,7 +17,7 @@ const L = {
     frzBtn: 'Zamrzni članarinu', frzT: 'Zamrzavanje', frzS: (n) => `Bolest ili put? Pauzirajte članarinu — dani pauze se dodaju na kraj, ništa ne gubite.`, frzRule: (n) => `Sami možete zamrznuti najviše ${n / 7} nedelje po članarini, bez produžavanja. Duža pauza (duža bolest, dugo putovanje) moguća je samo uz dogovor sa vlasnikom teretane — javite se na recepciju.`, frzDays: (n) => `${n} dana`, frzStart: ['Od danas', 'Od sutra'], frzWhy: ['Bolest', 'Putovanje', 'Drugo'], frzEnd: (d) => `Članarina će važiti do ${d}`, frzOk: 'Zamrzni', frzLeft: (n) => `Preostalo: ${n} d.`, frzNone: 'Iskoristili ste 2 nedelje zamrzavanja za ovu članarinu. Za dužu pauzu dogovorite se sa vlasnikom na recepciji.', frozen: 'Zamrznuta', frzOn: (d) => `Zamrznuta do ${d}`, frzOnS: 'Kada dođete u teretanu, zamrzavanje se samo skida.', frzPlan: (d) => `Zamrzavanje od ${d}`, unfrz: 'Odmrzni', unfrzQ: 'Skinuti zamrzavanje? Neiskorišćeni dani se vraćaju.', frzDone: 'Članarina je zamrznuta', unfrzDone: 'Zamrzavanje je skinuto', frzErr: 'Nije moguće zamrznuti', inGym: 'U teretani', since: (t) => `od ${t} · ne zaboravite izlaz`, mVisits: 'Dolazaka ovog meseca', mTime: 'Vreme u teretani', h: 'h', min: 'min',
     last: 'Poslednji dolasci', all: 'Sve', noVisits: 'Još nema dolazaka', tabs: ['Kartica', 'Istorija', 'Profil', 'Teretana'],
     scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
-    photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
+    camOn: 'Uključi kameru', camDen: 'Pristup kameri je zabranjen. U Chrome-u pritisnite ikonicu levo od adrese → Dozvole → Kamera → Dozvoli, pa pritisnite „Uključi kameru“.', camBusy: 'Kamera je zauzeta drugom aplikacijom ili karticom. Zatvorite je i pritisnite „Uključi kameru“.', photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
     camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
     inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
@@ -48,7 +48,7 @@ const L = {
     frzBtn: 'Заморозить абонемент', frzT: 'Заморозка', frzS: (n) => `Заболели или уезжаете? Поставьте абонемент на паузу — дни паузы добавятся в конец, вы ничего не теряете.`, frzRule: (n) => `Самостоятельно можно заморозить не больше ${n / 7} недель на один абонемент, без продления. Дольше (долгая болезнь, длительная поездка) — только по согласованию с владельцем зала: обратитесь на ресепшен.`, frzDays: (n) => `${n} дней`, frzStart: ['С сегодня', 'С завтра'], frzWhy: ['Болезнь', 'Поездка', 'Другое'], frzEnd: (d) => `Абонемент продлится до ${d}`, frzOk: 'Заморозить', frzLeft: (n) => `Осталось: ${n} дн.`, frzNone: 'Две недели заморозки по этому абонементу уже использованы. Дольше — по согласованию с владельцем, на ресепшене.', frozen: 'Заморожен', frzOn: (d) => `Заморожен до ${d}`, frzOnS: 'Когда придёте в зал, заморозка снимется сама.', frzPlan: (d) => `Заморозка с ${d}`, unfrz: 'Разморозить', unfrzQ: 'Снять заморозку? Неиспользованные дни вернутся.', frzDone: 'Абонемент заморожен', unfrzDone: 'Заморозка снята', frzErr: 'Не удалось заморозить', inGym: 'Вы в зале', since: (t) => `с ${t} · не забудьте отметить выход`, mVisits: 'Посещений в этом месяце', mTime: 'Время в зале', h: 'ч', min: 'мин',
     last: 'Последние посещения', all: 'Все', noVisits: 'Посещений пока нет', tabs: ['Карта', 'История', 'Профиль', 'Зал'],
     scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
-    photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
+    camOn: 'Включить камеру', camDen: 'Доступ к камере запрещён. В Chrome нажмите значок слева от адреса → Разрешения → Камера → Разрешить, затем «Включить камеру».', camBusy: 'Камера занята другим приложением или вкладкой. Закройте её и нажмите «Включить камеру».', photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
     camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
     inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
@@ -79,7 +79,7 @@ const L = {
     frzBtn: 'Freeze membership', frzT: 'Freeze', frzS: (n) => `Ill or travelling? Pause your membership — the paused days are added at the end, you lose nothing.`, frzRule: (n) => `You can freeze on your own for up to ${n / 7} weeks per membership, with no extension. A longer pause (long illness, long trip) is only possible by agreement with the gym owner — please ask at reception.`, frzDays: (n) => `${n} days`, frzStart: ['From today', 'From tomorrow'], frzWhy: ['Illness', 'Travel', 'Other'], frzEnd: (d) => `Membership valid until ${d}`, frzOk: 'Freeze', frzLeft: (n) => `Left: ${n} d`, frzNone: 'You have used the 2 weeks of freeze for this membership. For a longer pause, agree with the owner at reception.', frozen: 'Frozen', frzOn: (d) => `Frozen until ${d}`, frzOnS: 'When you come to the gym, the freeze ends automatically.', frzPlan: (d) => `Freeze from ${d}`, unfrz: 'Unfreeze', unfrzQ: 'End the freeze? Unused days come back.', frzDone: 'Membership frozen', unfrzDone: 'Freeze ended', frzErr: 'Could not freeze', inGym: 'You are in the gym', since: (t) => `since ${t} · don't forget to check out`, mVisits: 'Visits this month', mTime: 'Time in the gym', h: 'h', min: 'min',
     last: 'Recent visits', all: 'All', noVisits: 'No visits yet', tabs: ['Card', 'History', 'Profile', 'Gym'],
     scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
-    photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
+    camOn: 'Turn on camera', camDen: 'Camera access is blocked. In Chrome tap the icon left of the address → Permissions → Camera → Allow, then tap “Turn on camera”.', camBusy: 'The camera is busy in another app or tab. Close it and tap “Turn on camera”.', photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
     camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
     inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
@@ -423,7 +423,7 @@ function stopScan() {
   stream = null;
   const v = $('.scan video');
   if (v) { try { v.pause(); } catch {} v.srcObject = null; v.removeAttribute('src'); }
-  $('.scan')?.remove();
+  document.querySelectorAll('.scan').forEach(x => x.remove());
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && stream) stopScan(); });
 window.addEventListener('pagehide', () => { if (stream) stopScan(); });
@@ -440,10 +440,14 @@ async function scanner(mode) {
     <div class="cap"><b>${mode === 'login' ? t.scanLoginT : t.scanT}</b><small>${mode === 'login' ? t.scanLoginS : t.scanS}</small>${iosWeb() ? `<small class="ios">${t.scanIos}</small>` : ''}</div><button class="x" aria-label="close">${ic('x')}</button>`;
   document.body.appendChild(el);
   $('.x', el).onclick = stopScan;
-  const fallback = () => {
-    el.insertAdjacentHTML('beforeend', `<div class="err"><h2>${t.photoT}</h2><p>${t.photoS}</p>
+  const fallback = (why) => {
+    if (!el.isConnected || my !== scanGen) return;
+    const live = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+    el.classList.add('fb');
+    el.insertAdjacentHTML('beforeend', `<div class="err"><h2>${t.photoT}</h2>${why ? `<p class="camwhy">${why === 'denied' ? t.camDen : t.camBusy}</p>` : ''}<p>${t.photoS}</p>
       <label class="bigbtn" id="ph">${ic('scan')}<span>${t.photo}</span><input type="file" accept="image/*" capture="environment" hidden></label>
-      <p class="pherr" id="phm" hidden></p><label style="font-size:13px;color:var(--dm)">${t.manual}</label><input class="inp" id="mu" placeholder="https://…" autocomplete="off"><button class="bigbtn lime" id="mg">${t.go}</button><button class="bigbtn out" id="mx">${ic('x')}</button></div>`);
+      <p class="pherr" id="phm" hidden></p><label style="font-size:13px;color:var(--dm)">${t.manual}</label><input class="inp" id="mu" placeholder="https://…" autocomplete="off"><button class="bigbtn lime" id="mg">${t.go}</button>${live ? `<button class="bigbtn out" id="mc">${ic('scan')}${t.camOn}</button>` : ''}<button class="bigbtn out" id="mx">${ic('x')}</button></div>`);
+    $('#mc', el) && ($('#mc', el).onclick = () => scanner(mode));
     $('#mg', el).onclick = () => { const v = $('#mu', el).value.trim(); if (v) { stopScan(); handleCode(v, mode); } };
     $('#mx', el).onclick = stopScan;
     $('#ph input', el).onchange = async (e) => {
@@ -455,10 +459,15 @@ async function scanner(mode) {
     };
   };
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return fallback();
-  let s;
-  try {
-    s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-  } catch (e) { if (my === scanGen) { if (e && e.name === 'NotAllowedError') localStorage.removeItem('xg_cam'); fallback(); } return; }
+  let s, err;
+  const tries = [{ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, { facingMode: { ideal: 'environment' } }, true];
+  for (let i = 0; i < tries.length && !s; i++) {
+    if (i) await new Promise(r => setTimeout(r, 700));
+    if (my !== scanGen || !el.isConnected) return;
+    try { s = await navigator.mediaDevices.getUserMedia({ video: tries[i], audio: false }); }
+    catch (e) { err = e; if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) break; }
+  }
+  if (!s) { if (my === scanGen) { const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError'); if (denied) localStorage.removeItem('xg_cam'); fallback(denied ? 'denied' : 'busy'); } return; }
   if (my !== scanGen || !el.isConnected) { s.getTracks().forEach(tr => tr.stop()); return; }
   stream = s;
   try { localStorage.xg_cam = '1'; } catch {}

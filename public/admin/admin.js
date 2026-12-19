@@ -346,7 +346,8 @@ async function pageHome(main, alive) {
       ${can('settings') ? `<div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div>` : ''}</div>
     ${can('checkin') || can('payments') ? `<div class="hk hka">
       ${can('checkin') ? `<button type="button" class="dk hkb g" data-qa="arrive">${ic('login')}<span><b>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</b><small>${L('Найти по номеру, имени или телефону', 'Po broju, imenu ili telefonu', 'By number, name or phone')}</small></span></button>` : ''}
-      ${can('payments') ? `<button type="button" class="dk hkb o" data-qa="guest">${ic('cash')}<span><b>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</b><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(S.info.plans.find(p => p.kind === 'single')?.price || 300)} ${cu()}</small></span></button>` : ''}
+      ${can('payments') ? `<button type="button" class="dk hkb gu" data-qa="guest">${ic('cash')}<span><b>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</b><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(S.info.plans.find(p => p.kind === 'single')?.price || 300)} ${cu()}</small></span></button>` : ''}
+      ${can('payments') ? `<button type="button" class="dk hkb pm" data-qa="pay">${ic('card')}<span><b>${L('Оплата абонемента', 'Uplata članarine', 'Membership payment')}</b><small>${L('Продлить абонемент клиенту', 'Produžite članarinu članu', 'Renew a member’s membership')}</small></span></button>` : ''}
     </div>` : ''}
     <div class="tiles" id="tiles">
       ${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}
@@ -1064,7 +1065,7 @@ async function pageForm(id, main = $('#main')) {
         <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}
           <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button>
           ${can('admins') ? `<button class="plan stfp" data-p="staff"><span><b style="font-size:15px">${ic('user', 'ic tiny')} ${L('Сотрудник', 'Zaposleni', 'Staff')}</b><small>${L('Вход без абонемента, учёт рабочего времени', 'Ulaz bez članarine, evidencija radnog vremena', 'Entry without membership, working time tracked')}</small></span></button>
-          <div class="stfr" id="stfr" hidden><label class="fld">${L('Должность', 'Pozicija', 'Position')}<input class="inp" id="nc_role" maxlength="40" placeholder="${esc(L('Тренер', 'Trener', 'Coach'))}"></label>
+          <div class="ncstf" id="ncstf" hidden><label class="fld">${L('Должность', 'Pozicija', 'Position')}<input class="inp" id="nc_role" maxlength="40" placeholder="${esc(L('Тренер', 'Trener', 'Coach'))}"></label>
             <div class="fzq r4">${[L('Тренер', 'Trener', 'Coach'), L('Администратор', 'Administrator', 'Receptionist'), L('Уборка', 'Higijena', 'Cleaning'), L('Владелец', 'Vlasnik', 'Owner')].map(r => `<button type="button" class="b w sm" data-nr="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>` : ''}</div>
         ${can('payments') ? `<div class="sum" id="ps"></div>` : ''}</div>`}
     </div>`;
@@ -1072,7 +1073,7 @@ async function pageForm(id, main = $('#main')) {
   const drawPlan = () => {
     $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
     const p = memPlans.find(p => p.id === st.plan);
-    if ($('#stfr')) $('#stfr').hidden = st.plan !== 'staff';
+    if ($("#ncstf")) $("#ncstf").hidden = st.plan !== 'staff';
     if ($('#ps') && st.plan === 'staff') { $('#ps').innerHTML = `<div><span>${L('Тариф «Сотрудник»', 'Tarif „Zaposleni“', 'Staff rate')}</span></div><b>0</b>`; return; }
     if ($('#ps')) $('#ps').innerHTML = p ? `<div><span>${t.reg.toPay}</span><br><span>${t.reg.from}: ${dmy(td)} → ${dmy(addDaysLocal(td, p.days - 1))}</span></div><b>${din(p.price)} ${cu()}</b>` : `<div><span>${t.reg.noPlan}</span></div><b>0</b>`;
   };
@@ -1316,7 +1317,7 @@ function openRenew(c, done) {
   const start = c.end_date && c.end_date >= td ? addDaysLocal(c.end_date, 1) : td;
   const m = modal(`<div class="mh"><div><h2>${t.cc.renewT}</h2><small>${esc(c.name)} · ${t.cc.renewS(dmy(start))}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days} · ${dmy(start)} → ${dmy(addDaysLocal(start, p.days - 1))}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}</div>
-      <div style="display:flex;gap:10px;align-items:end"><label class="fld" style="flex:1">${t.reg.amount}<input class="inp" id="ra" type="number" min="0"></label></div>
+      <div style="display:flex;gap:10px;align-items:end"><label class="fld" style="flex:1">${t.reg.amount}<span class="amh">${ic('edit', 'ic tiny')}${L('Сумму можно изменить — впишите вручную нужную', 'Iznos možete promeniti — upišite ručno željeni', 'You can change the amount — type the one you need')}</span><input class="inp" id="ra" type="number" min="0"></label></div>
       <button class="b o big" id="rok">${ic('check')}${t.cc.pay}</button></div>`);
   const draw = () => { $$('.plan', m).forEach(b => b.classList.toggle('on', +b.dataset.p === plan.id)); $('#ra', m).value = plan.price; };
   $$('.plan', m).forEach(b => b.onclick = () => { plan = plans.find(p => p.id === +b.dataset.p); draw(); });
@@ -1381,7 +1382,7 @@ function openArrive(opt = {}) {
       </div>
       ${!ok && !inG && can('checkin') ? `<div class="arp">
         <div class="arph">${ic('cash')}<span><b>${L('К оплате', 'Za uplatu', 'To pay')}: <span id="a_sum">${din(pp.price)}</span> ${cu()}</b><small>${L('Абонемент не активен — примите оплату или отметьте без оплаты', 'Članarina nije aktivna — naplatite ili evidentirajte bez uplate', 'Membership is not active — take payment or check in unpaid')}</small></span></div>
-        ${can('payments') ? `<div class="arpf"><select class="inp" id="a_pl">${mPlans.map(p => `<option value="${p.id}" ${p.id === pp.id ? 'selected' : ''}>${esc(p.name[lang])} · ${p.days} ${t.set.days}</option>`).join('')}</select><label class="arpa"><input class="inp" id="a_am" type="number" min="0" value="${pp.price}"><span>din</span></label>
+        ${can('payments') ? `<div class="amh">${ic('edit', 'ic tiny')}${L('Сумму можно изменить — впишите вручную нужную', 'Iznos možete promeniti — upišite ručno željeni', 'You can change the amount — type the one you need')}</div><div class="arpf"><select class="inp" id="a_pl">${mPlans.map(p => `<option value="${p.id}" ${p.id === pp.id ? 'selected' : ''}>${esc(p.name[lang])} · ${p.days} ${t.set.days}</option>`).join('')}</select><label class="arpa"><input class="inp" id="a_am" type="number" min="0" value="${pp.price}"><span>din</span></label>
           <div class="segl" id="a_mt"><button type="button" data-m="cash" class="on">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${L('Карта', 'Kartica', 'Card')}</button></div></div>` : ''}
         <div class="arb">${can('payments') ? `<button class="b g" id="a_pin">${ic('check')}${L('Оплатить и отметить', 'Naplati i evidentiraj', 'Pay & check in')}</button>` : ''}<button class="b w" id="a_np">${ic('login')}${L('Без оплаты сейчас', 'Bez uplate sada', 'No payment now')}</button></div></div>` : ''}
       ${inG && can('checkin') ? `<div class="ark"><span>${ic('key', 'ic tiny')} ${t.lk.col}:</span>${c.keys?.length ? c.keys.map(keyChip).join('') : `<span class="muted">—</span>`}${pk && !c.keys?.includes(pk) && (c.keys?.length || 0) < 3 ? `<button class="b g sm" id="a_pk">${ic('add', 'ic tiny')}${L('Выдать', 'Daj', 'Give')} ${keyChip(pk)}</button>` : ''}<button class="b w sm" id="a_key">${c.keys?.length ? L('Изменить', 'Izmeni', 'Change') : L('Выдать ключ', 'Daj ključ', 'Give key')}</button></div>` : ''}
@@ -1459,7 +1460,26 @@ function openGuest() {
   setTimeout(() => $('#g_n', m).focus(), 30);
 }
 const quickBtns = () => `${can('checkin') ? `<button class="b g sm" data-qa="arrive">${ic('login')}<span>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</span></button>` : ''}${can('payments') ? `<button class="b o sm" data-qa="guest">${ic('cash')}<span>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</span></button>` : ''}`;
-const bindQuick = (root) => $$('[data-qa]', root).forEach(b => b.onclick = () => b.dataset.qa === 'arrive' ? openArrive() : openGuest());
+const bindQuick = (root) => $$('[data-qa]', root).forEach(b => b.onclick = () => b.dataset.qa === 'arrive' ? openArrive() : b.dataset.qa === 'pay' ? openPayFind() : openGuest());
+function openPayFind() {
+  const m = modal(`<div class="mh"><div><h2>${L('Оплата абонемента', 'Uplata članarine', 'Membership payment')}</h2><small>${L('Найдите клиента по номеру, имени или телефону', 'Pronađite člana po broju, imenu ili telefonu', 'Find the member by number, name or phone')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb"><div style="position:relative"><input class="inp" id="pf_q" placeholder="${esc(t.search)}" style="padding-left:44px" autocomplete="off"><span style="position:absolute;left:14px;top:12px;color:#8b8b93">${ic('search')}</span></div><div class="tbl" id="pf_r"></div></div>`);
+  const inp = $('#pf_q', m), box = $('#pf_r', m);
+  let tm, seq = 0;
+  inp.oninput = () => {
+    clearTimeout(tm);
+    const q = inp.value.trim();
+    if (!q) { box.innerHTML = ''; return; }
+    tm = setTimeout(async () => {
+      const my = ++seq;
+      const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=6`).catch(() => null);
+      if (!r || my !== seq || !m.isConnected) return;
+      box.innerHTML = r.clients.map((c, i) => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto auto"><span class="who">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id} · ${esc(c.phone || '')}${c.end_date ? ' · ' + L('до', 'do', 'until') + ' ' + dmy(c.end_date) : ''}</small></span></span>${statusPill(c)}<button class="b o sm" data-pi="${i}">${ic('cash')}${L('Оплатить', 'Naplati', 'Pay')}</button></div>`).join('') || `<div class="empty">${L('Клиент не найден', 'Član nije pronađen', 'No member found')}</div>`;
+      $$('[data-pi]', box).forEach(b => b.onclick = () => { const c = r.clients[+b.dataset.pi]; m.close(); openRenew(c, () => { S.homeLive?.(); }); });
+    }, 160);
+  };
+  setTimeout(() => inp.focus(), 30);
+}
 function openFreeze(c, done) {
   const td = localToday();
   const m = modal(`<div class="mh"><div><h2>${t.cc.frzT}</h2><small>${esc(c.name)} · ${t.cc.until} ${dmy(c.end_date)}</small></div><button class="x" data-close>${ic('x')}</button></div>

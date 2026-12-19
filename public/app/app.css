@@ -385,3 +385,8 @@ button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
 
 .insteps .insn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#111;font-size:14px}
 .scan .cap small.ios{display:block;margin-top:8px;opacity:.85}
+
+.scan .err .camwhy{background:rgba(255,90,31,.14);border:1px solid rgba(255,90,31,.45);color:#fff;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
+.scan.fb video,.scan.fb .shade,.scan.fb .frame,.scan.fb .cap{display:none!important}
+.scan.fb .err{z-index:5}
+.scan .err .bigbtn.out{background:rgba(255,255,255,.1);color:#fff;border:1.5px solid rgba(255,255,255,.28)}
