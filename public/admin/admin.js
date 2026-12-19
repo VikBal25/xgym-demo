@@ -343,13 +343,11 @@ async function pageHome(main, alive) {
   const TL = { visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   main.innerHTML = `<div class="home">
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
-      <div class="hed"><span class="hqa">${quickBtns()}</span>${can('settings') ? `<span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span>` : ''}</div></div>
-    <div class="hk ${can('stats') ? '' : 'hk3'}">
-      <div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>
-      <div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>
-      ${can('stats') && d.revenue_today != null ? `<div class="dk"><div class="k">${t.hk.rev}</div><div class="v">${din(d.revenue_today)} <small style="font-size:15px">${cu()}</small></div><div class="d">${t.hk.fees} ${din(d.revenue_fees)} · ${t.hk.bar} ${din(d.revenue_bar)}</div></div>` : ''}
-      <div class="dk w"><div class="k">${t.hk.exp}</div><div class="v">${d.expiring}</div><div class="d">${t.hk.renew}</div></div>
-    </div>
+      ${can('settings') ? `<div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div>` : ''}</div>
+    ${can('checkin') || can('payments') ? `<div class="hk hka">
+      ${can('checkin') ? `<button type="button" class="dk hkb g" data-qa="arrive">${ic('login')}<span><b>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</b><small>${L('Найти по номеру, имени или телефону', 'Po broju, imenu ili telefonu', 'By number, name or phone')}</small></span></button>` : ''}
+      ${can('payments') ? `<button type="button" class="dk hkb o" data-qa="guest">${ic('cash')}<span><b>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</b><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(S.info.plans.find(p => p.kind === 'single')?.price || 300)} ${cu()}</small></span></button>` : ''}
+    </div>` : ''}
     <div class="tiles" id="tiles">
       ${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}
     </div></div>`;
@@ -594,7 +592,10 @@ async function pageVisits(main, alive) {
       $('#mr').innerHTML = r.clients.map(c => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto 130px">
         <a class="who" href="#/client/${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></span></a>${statusPill(c)}
         <span style="text-align:right">${c.in_gym ? `<button class="b w sm" data-tg="${c.id}">${ic('logout')}${t.vis.out}</button>` : `<button class="b ${c.status === 'expired' || c.status === 'none' ? 'r' : 'k'} sm" data-tg="${c.id}">${ic('login')}${t.vis.in}</button>`}</span></div>`).join('') || `<div class="empty">—</div>`;
+      const found = r.clients;
       $$('[data-tg]').forEach(b => b.onclick = async () => {
+        const c = found.find(x => x.id === +b.dataset.tg);
+        if (c && !c.in_gym && !['active', 'expiring', 'staff'].includes(c.status) && !c.freeze?.active) { $('#ms').value = ''; $('#mr').innerHTML = ''; openArrive({ id: c.id, done: load }); return; }
         const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: +b.dataset.tg } }).catch(e => { toast(errMsg(e), 'bad'); return null; });
         if (!r) return;
         if (r.result === 'denied') toast(`${t.vis.denied}: ${t.vis['reason' + (r.reason === 'none' ? 'None' : r.reason === 'future' ? 'Future' : 'Expired')]}`, 'bad');
@@ -1043,9 +1044,9 @@ async function pageForm(id, main = $('#main')) {
       <div class="cardw" style="padding:20px"><h3 style="font:600 19px var(--head);text-transform:uppercase;margin-bottom:14px">${t.reg.data}</h3>
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
-          <label class="fld"><span>${t.reg.last} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
+          <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
           <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="064 123 45 67" value="${esc(c?.phone || '')}"></label>
-          <label class="fld"><span>${t.reg.bday} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
+          <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
           <label class="fld full adr"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" autocomplete="off" value="${esc(c?.address || '')}"><div class="sres" id="adr" hidden></div></label>
           <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
           <label class="fld">${t.reg.lang}<select class="inp" name="lang">${[['sr', 'Srpski'], ['ru', 'Русский'], ['en', 'English']].map(([v, n]) => `<option value="${v}" ${(c?.lang || 'sr') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1061,16 +1062,22 @@ async function pageForm(id, main = $('#main')) {
         </form></div>
       ${c ? '' : `<div class="cardw" style="padding:20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.reg.plan}</h3>
         <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${p.days} ${t.set.days}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}
-          <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button></div>
+          <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button>
+          ${can('admins') ? `<button class="plan stfp" data-p="staff"><span><b style="font-size:15px">${ic('user', 'ic tiny')} ${L('Сотрудник', 'Zaposleni', 'Staff')}</b><small>${L('Вход без абонемента, учёт рабочего времени', 'Ulaz bez članarine, evidencija radnog vremena', 'Entry without membership, working time tracked')}</small></span></button>
+          <div class="stfr" id="stfr" hidden><label class="fld">${L('Должность', 'Pozicija', 'Position')}<input class="inp" id="nc_role" maxlength="40" placeholder="${esc(L('Тренер', 'Trener', 'Coach'))}"></label>
+            <div class="fzq r4">${[L('Тренер', 'Trener', 'Coach'), L('Администратор', 'Administrator', 'Receptionist'), L('Уборка', 'Higijena', 'Cleaning'), L('Владелец', 'Vlasnik', 'Owner')].map(r => `<button type="button" class="b w sm" data-nr="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>` : ''}</div>
         ${can('payments') ? `<div class="sum" id="ps"></div>` : ''}</div>`}
     </div>`;
   const form = $('#rf');
   const drawPlan = () => {
     $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
     const p = memPlans.find(p => p.id === st.plan);
+    if ($('#stfr')) $('#stfr').hidden = st.plan !== 'staff';
+    if ($('#ps') && st.plan === 'staff') { $('#ps').innerHTML = `<div><span>${L('Тариф «Сотрудник»', 'Tarif „Zaposleni“', 'Staff rate')}</span></div><b>0</b>`; return; }
     if ($('#ps')) $('#ps').innerHTML = p ? `<div><span>${t.reg.toPay}</span><br><span>${t.reg.from}: ${dmy(td)} → ${dmy(addDaysLocal(td, p.days - 1))}</span></div><b>${din(p.price)} ${cu()}</b>` : `<div><span>${t.reg.noPlan}</span></div><b>0</b>`;
   };
-  $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p ? +b.dataset.p : null; drawPlan(); });
+  $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p === 'staff' ? 'staff' : b.dataset.p ? +b.dataset.p : null; drawPlan(); });
+  $$('[data-nr]').forEach(b => b.onclick = () => { $('#nc_role').value = b.dataset.nr; });
   if (!c) drawPlan();
   const stopCam = () => { st.stream?.getTracks().forEach(tr => tr.stop()); st.stream = null; };
   window.addEventListener('hashchange', stopCam, { once: true });
@@ -1114,8 +1121,6 @@ async function pageForm(id, main = $('#main')) {
     const bad = [];
     const e = (n, m) => { const el = f[n]; if (!el) return; bad.push(el); const box = el.closest('.chk') || el.closest('.fld'); if (el.type === 'checkbox') box.classList.add('err'); else el.classList.add('err'); box.insertAdjacentHTML(el.type === 'checkbox' ? 'afterend' : 'beforeend', `<small class="ferr">${esc(m)}</small>`); };
     if (!f.first_name.value.trim()) e('first_name', t.reg.errFirst);
-    if (!c && !f.last_name.value.trim()) e('last_name', t.reg.errLast);
-    if (!c && !f.birthday.value) e('birthday', t.reg.errBday);
     if (!phoneValid(f.phone.value)) e('phone', t.reg.errPhone);
     if (!c && !f.consent_data.checked) e('consent_data', t.reg.errConsent);
     if (bad.length) { $('#fe').textContent = t.reg.errForm; bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (bad[0].type !== 'checkbox') bad[0].focus({ preventScroll: true }); return; }
@@ -1125,7 +1130,7 @@ async function pageForm(id, main = $('#main')) {
     $('#save').disabled = true;
     try {
       if (c) { await api(`/api/admin/clients/${c.id}`, { method: 'PUT', body }); S.photoVer = Date.now(); toast(t.reg.saved); location.hash = `#/client/${c.id}`; return; }
-      Object.assign(body, { consent_data: true, card_no: f.card_no.value || null, plan_id: can('payments') ? st.plan : null, method: st.method });
+      Object.assign(body, { consent_data: true, card_no: f.card_no.value || null, plan_id: can('payments') && st.plan !== 'staff' ? st.plan : null, method: st.method, staff: st.plan === 'staff', staff_role: st.plan === 'staff' ? $('#nc_role').value : undefined });
       const r = await api('/api/admin/clients', { method: 'POST', body });
       stopCam(); toast(t.reg.saved);
       location.hash = `#/client/${r.id}`;

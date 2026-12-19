@@ -949,15 +949,18 @@ function applyPlan(clientId, planId, method, adminId, amountOverride) {
 }
 A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   const v = validateClient(body);
-  if (!v.last) fail(400, 'last_name_required');
-  if (!v.bday) fail(400, 'birthday_required');
   if (!body.consent_data) fail(400, 'consent_required');
   const id = tx(() => {
     const id = run(`INSERT INTO clients(id, first_name, last_name, phone, birthday, address, note, gender, consent_data, consent_bday, lang, card_no, created_at, created_by)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, nextClientId(), v.first, v.last, v.phone, v.bday, v.address, v.note, body.gender || null, 1, body.consent_bday === false ? 0 : 1,
       ['ru', 'sr', 'en'].includes(body.lang) ? body.lang : 'sr', body.card_no || null, nowLocal(), admin.id).lastInsertRowid;
     audit(admin.id, 'client.create', `${v.first}${v.last ? ' ' + v.last : ''} #${id}`);
-    if (body.plan_id) { if (!can(admin, 'payments')) fail(403, 'forbidden'); applyPlan(id, body.plan_id, body.method, admin.id, body.amount); }
+    if (body.staff) {
+      if (!can(admin, 'admins')) fail(403, 'forbidden');
+      const role = String(body.staff_role || '').trim().slice(0, 40) || null;
+      run('UPDATE clients SET staff = 1, staff_role = ? WHERE id = ?', role, id);
+      audit(admin.id, 'client.staff', `${v.first}${v.last ? ' ' + v.last : ''} #${id}${role ? ' · ' + role : ''}`);
+    } else if (body.plan_id) { if (!can(admin, 'payments')) fail(403, 'forbidden'); applyPlan(id, body.plan_id, body.method, admin.id, body.amount); }
     return id;
   });
   if (body.photo) savePhoto(id, body.photo);
