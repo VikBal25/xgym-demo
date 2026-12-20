@@ -137,7 +137,7 @@ function autoClose() {
   for (const v of qa("SELECT * FROM visits WHERE status = 'in' AND checkout_at IS NULL")) {
     const day = v.checkin_at.slice(0, 10);
     let close = `${day} ${(hoursFor(day) || ['00:00', '23:59'])[1]}:00`;
-    if (v.checkin_at >= close) close = `${day} 23:59:00`;
+    if (v.checkin_at >= close) { const late = new Date(Date.parse(v.checkin_at.replace(' ', 'T') + 'Z') + 2 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); close = late < `${day} 23:59:00` ? late : `${day} 23:59:00`; }
     if (now >= close) {
       run('UPDATE visits SET checkout_at = ?, auto_closed = 1 WHERE id = ?', close, v.id);
       broadcast('visit', { id: v.id, type: 'auto_out' });
@@ -364,7 +364,7 @@ function toggleVisit(client, source, adminId, keys) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
   if (open) {
-    if (source === 'door' && minutesBetween(open.checkin_at, now) < 2) return { result: 'already_in', visit: open };
+    if (source === 'door' && Date.parse(now.replace(' ', 'T') + 'Z') - Date.parse(open.checkin_at.replace(' ', 'T') + 'Z') < 5000) return { result: 'already_in', visit: open };
     run('UPDATE visits SET checkout_at = ?, key_ok = 1 WHERE id = ?', now, open.id);
     const v = q1('SELECT * FROM visits WHERE id = ?', open.id);
     broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, keys: keysOf(v) });
@@ -514,6 +514,26 @@ A('GET', '/api/admin/events', null, ({ res }) => {
   return { __handled: true };
 });
 
+A('GET', '/api/admin/day-cash', null, () => {
+  const td = today();
+  const pays = qa("SELECT p.kind, p.amount, p.method, p.created_at, p.note, p.client_id, c.created_at c_at, c.first_name, c.last_name, pl.name_sr plan, a.name admin_name FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE substr(p.created_at, 1, 10) = ? ORDER BY p.created_at DESC, p.id DESC", td);
+  const list = pays.map(x => ({ at: x.created_at, client_id: x.client_id, name: x.client_id ? [x.first_name, x.last_name].filter(Boolean).join(' ') : (x.note || 'Gost'), type: x.kind === 'single' ? 'guest' : x.c_at && x.c_at.slice(0, 10) === td ? 'new' : 'renew', plan: x.kind === 'single' ? null : x.plan, amount: x.amount, method: x.method, by: x.admin_name || null }));
+  const grp = (f) => { const r = pays.filter(f); return { n: r.length, sum: r.reduce((a, x) => a + x.amount, 0) }; };
+  const guests = grp(x => x.kind === 'single');
+  const newm = grp(x => x.kind !== 'single' && x.c_at && x.c_at.slice(0, 10) === td);
+  const renew = grp(x => x.kind !== 'single' && !(x.c_at && x.c_at.slice(0, 10) === td));
+  const gm = (m) => pays.filter(x => (m === 'card') === (x.method === 'card')).reduce((a, x) => a + x.amount, 0);
+  const sales = qa("SELECT total, method FROM sales WHERE substr(created_at, 1, 10) = ?", td);
+  const items = qa("SELECT pr.name, SUM(si.qty) qty, SUM(si.qty * si.price) sum FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN products pr ON pr.id = si.product_id WHERE substr(s.created_at, 1, 10) = ? AND s.method != 'free' GROUP BY si.product_id ORDER BY sum DESC, pr.name", td);
+  const freeQty = q1("SELECT COALESCE(SUM(si.qty), 0) n FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE substr(s.created_at, 1, 10) = ? AND s.method = 'free'", td).n;
+  const btotal = sales.reduce((a, x) => a + x.total, 0);
+  return {
+    gym: { visits: q1("SELECT COUNT(*) n FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkin_at >= ? AND COALESCE(c.staff, 0) = 0", td).n,
+      guests, renew, newm, list, total: guests.sum + renew.sum + newm.sum, cash: gm('cash'), card: gm('card') },
+    bar: { items, qty: items.reduce((a, x) => a + x.qty, 0), free_qty: freeQty, total: btotal,
+      cash: sales.filter(x => x.method === 'cash').reduce((a, x) => a + x.total, 0), card: sales.filter(x => x.method === 'card').reduce((a, x) => a + x.total, 0) },
+  };
+});
 A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const td = today();
   const pay = q1("SELECT COALESCE(SUM(amount), 0) s FROM payments WHERE substr(created_at, 1, 10) = ?", td).s;
@@ -802,6 +822,15 @@ A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
   broadcast('stats_layout', next);
   return next;
 });
+const HB_KEYS = ['actions', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
+const homeBlocks = () => { const h = getSetting(db, 'home_blocks'); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'] }; };
+A('GET', '/api/admin/home-blocks', null, () => homeBlocks());
+A('PUT', '/api/admin/home-blocks', 'settings', ({ body }) => {
+  const next = { hidden: [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => HB_KEYS.includes(k)))] };
+  setSetting(db, 'home_blocks', next);
+  broadcast('home_blocks', next);
+  return next;
+});
 const HOME_KEYS = ['visits', 'new', 'clients', 'exp', 'bday', 'bar', 'stats', 'door', 'admins', 'settings'];
 const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [] }; };
 A('GET', '/api/admin/home-layout', null, () => homeLayout());
@@ -849,7 +878,10 @@ function listClients(query) {
   const qs = String(query.q || '').trim().toLowerCase();
   const digits = normPhone(qs);
   let rows = qa('SELECT * FROM clients');
-  if (qs) rows = rows.filter(c => nameMatch(c, qs) || String(c.id) === qs.replace(/^№\s*/, '') || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (c.card_no && c.card_no === qs));
+  const qn = qs.replace(/^[№#]\s*/, '');
+  const cardOf = (c) => String(c.card_no || '').trim().toLowerCase();
+  const rank = (c) => String(c.id) === qn ? 0 : cardOf(c) && cardOf(c) === qn ? 1 : /\d/.test(qn) && String(c.id).startsWith(qn) ? 2 : /\d/.test(qn) && cardOf(c).startsWith(qn) ? 3 : 4;
+  if (qs) rows = rows.filter(c => nameMatch(c, qs) || String(c.id) === qn || (digits.length >= 3 && normPhone(c.phone).includes(digits)) || (cardOf(c) && (cardOf(c) === qn || (/\d/.test(qn) && qn.length >= 2 && cardOf(c).startsWith(qn)))));
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
@@ -881,6 +913,7 @@ function listClients(query) {
   }[query.sort];
   const empty = { end: (c) => !c.end_date, last: (c) => !lastVisit[c.id], phone: (c) => !normPhone(c.phone) }[query.sort];
   rows.sort((a, b) => {
+    if (qs && rank(a) !== rank(b)) return rank(a) - rank(b);
     if (empty) { const ea = empty(a), eb = empty(b); if (ea !== eb) return ea ? 1 : -1; }
     return (key ? dir * key(a, b) : 0) || coll.compare(nm(a), nm(b)) || a.id - b.id;
   });
@@ -1125,6 +1158,7 @@ A('GET', '/api/admin/bar/day', 'stats', ({ query }) => {
 try { db.exec('ALTER TABLE sales ADD COLUMN note TEXT'); } catch {}
 A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   const free = body.free === true, note = free ? String(body.note || '').trim().slice(0, 80) : '';
+  if (free && !note) fail(400, 'note_required');
   const items = (body.items || []).map(x => ({ p: q1('SELECT * FROM products WHERE id = ? AND active = 1', +x.id), qty: Math.max(1, Math.round(+x.qty || 1)) })).filter(x => x.p);
   if (!items.length) fail(400, 'empty');
   const need = new Map();
