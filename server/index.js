@@ -536,7 +536,7 @@ function cashOf(from, to) {
 }
 db.exec('CREATE TABLE IF NOT EXISTS cash_shifts (id INTEGER PRIMARY KEY, opened_at TEXT NOT NULL, opened_by INTEGER, closed_at TEXT, closed_by INTEGER)');
 const dayStart = (td) => addDays(td, -1) + ' 99';
-if (!process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shifts WHERE closed_at < ?', today())) {
+if (process.env.RENDER && !process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shifts WHERE closed_at < ?', today())) {
   const ads = qa('SELECT id FROM admins WHERE deleted = 0 ORDER BY id LIMIT 2').map(a => a.id);
   const a1 = ads[0] || null, a2 = ads[1] || a1;
   for (let k = 4; k >= 1; k--) {
