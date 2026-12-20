@@ -310,6 +310,7 @@ function connectEvents() {
   });
   es.addEventListener('home', (e) => { const d = JSON.parse(e.data); S.home = { order: d.order, hidden: d.hidden }; if (d.by !== S.me?.id || !S.homeEdit) S.homeLive?.(); });
   es.addEventListener('lockers', () => { if (location.hash.startsWith('#/visits')) S.lkReload && S.lkReload(); });
+  es.addEventListener('cash', () => { const b = $('#dayc'); if (b) dayCash(b); });
   es.addEventListener('home_blocks', (e) => { S.homeBlk = JSON.parse(e.data); if (location.hash === '#/' || location.hash === '' ) render(); });
   es.addEventListener('stats_layout', (e) => { S.statsLay = JSON.parse(e.data); if (location.hash.startsWith('#/stats')) render(); });
   es.addEventListener('currency', (e) => { const d = JSON.parse(e.data), ch = d.cur !== S.cur?.cur || d.rate !== S.cur?.rate; S.cur = d; if (ch) render(); });
@@ -395,15 +396,14 @@ async function dayCash(box) {
   if (!d || !box.isConnected) return;
   const n = (v) => `${din(v)} <small>${cu()}</small>`;
   const split = (x) => `<span class="dcm">${L('нал.', 'got.', 'cash')} ${din(x.cash)} · ${L('карта', 'kartica', 'card')} ${din(x.card)}</span>`;
-  const g = d.gym, b = d.bar;
-  const gRows = [
-    [L('Посещений зала', 'Dolazaka u teretanu', 'Gym visits'), g.visits, null],
-    [L('Гости · разовая оплата', 'Gosti · jednokratno', 'Guests · single visit'), g.guests.n, g.guests.sum],
-    [L('Продления абонементов', 'Produženja članarina', 'Membership renewals'), g.renew.n, g.renew.sum],
-    [L('Членские взносы новых клиентов', 'Članarine novih članova', 'New members’ fees'), g.newm.n, g.newm.sum],
-  ];
-  box.innerHTML = `<div class="dch"><h3>${ic('cash')}${L('Касса за сегодня', 'Kasa za danas', 'Today’s takings')}</h3><b class="dct">${n(g.total + b.total)}</b></div>
-    <div class="dcg">
+  const block = (g, b) => {
+    const gRows = [
+      [L('Посещений зала', 'Dolazaka u teretanu', 'Gym visits'), g.visits, null],
+      [L('Гости · разовая оплата', 'Gosti · jednokratno', 'Guests · single visit'), g.guests.n, g.guests.sum],
+      [L('Продления абонементов', 'Produženja članarina', 'Membership renewals'), g.renew.n, g.renew.sum],
+      [L('Членские взносы новых клиентов', 'Članarine novih članova', 'New members’ fees'), g.newm.n, g.newm.sum],
+    ];
+    return `<div class="dcg">
       <div class="dcb"><div class="dcbh"><b>${L('Зал', 'Teretana', 'Gym')}</b>${split(g)}</div>
         <div class="dctr dcth"><span></span><span>${L('Кол-во', 'Broj', 'Qty')}</span><span>${L('Сумма', 'Iznos', 'Amount')}</span></div>
         ${gRows.map(([k, q, v]) => `<div class="dctr"><span>${k}</span><span class="mono">${q}</span><span class="mono">${v == null ? '—' : n(v)}</span></div>`).join('')}
@@ -411,10 +411,29 @@ async function dayCash(box) {
         ${g.list.length ? `<div class="dcl"><div class="dclh">${L('Кто оплатил', 'Ko je platio', 'Who paid')}</div>${g.list.map(p => `<div class="dcp"><span class="mono muted">${hm(p.at)}</span><span class="dcpn">${p.client_id ? `<a href="#/client/${p.client_id}">${esc(p.name)}</a>` : esc(p.name)}<small>${p.type === 'guest' ? L('Гость', 'Gost', 'Guest') : p.type === 'new' ? L('Новый клиент', 'Novi član', 'New member') : L('Продление', 'Produženje', 'Renewal')}${p.plan ? ' · ' + esc(p.plan) : ''} · ${p.method === 'card' ? L('карта', 'kartica', 'card') : L('нал.', 'got.', 'cash')}${p.by ? ' · ' + esc(p.by) : ''}</small></span><span class="mono">${n(p.amount)}</span></div>`).join('')}</div>` : ''}</div>
       <div class="dcb"><div class="dcbh"><b>${L('Мини-бар', 'Mini-bar', 'Mini-bar')}</b>${split(b)}</div>
         <div class="dctr dcth"><span>${L('Товар', 'Artikal', 'Product')}</span><span>${L('Шт.', 'Kom.', 'Pcs')}</span><span>${L('Сумма', 'Iznos', 'Amount')}</span></div>
-        ${b.items.length ? b.items.map(x => `<div class="dctr"><span>${esc(x.name)}</span><span class="mono">${x.qty}</span><span class="mono">${n(x.sum)}</span></div>`).join('') : `<div class="dctr dce"><span>${L('Сегодня продаж ещё не было', 'Danas još nema prodaje', 'No sales yet today')}</span></div>`}
+        ${b.items.length ? b.items.map(x => `<div class="dctr"><span>${esc(x.name)}</span><span class="mono">${x.qty}</span><span class="mono">${n(x.sum)}</span></div>`).join('') : `<div class="dctr dce"><span>${L('Продаж ещё не было', 'Još nema prodaje', 'No sales yet')}</span></div>`}
         ${b.free_qty ? `<div class="dctr dcfr"><span>${ic('gift', 'ic tiny')}${L('Бесплатно', 'Besplatno', 'Free')}</span><span class="mono">${b.free_qty}</span><span class="mono">0</span></div>` : ''}
         <div class="dctr dctot"><span>${L('Итого мини-бар', 'Ukupno mini-bar', 'Mini-bar total')}</span><span class="mono">${b.qty}</span><span class="mono">${n(b.total)}</span></div></div>
     </div>`;
+  };
+  const c = d.cur, empty = !c.gym.list.length && !c.bar.items.length && !c.bar.free_qty && !c.gym.visits;
+  const tm = (x) => x ? hm(x) : '00:00';
+  box.innerHTML = `<div class="dch"><h3>${ic('cash')}${L('Касса за сегодня', 'Kasa za danas', 'Today’s takings')}</h3>
+      ${c.open ? `<button class="b k sm dcbtn" id="dcsc">${ic('lock')}${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</button>` : `<button class="b g sm dcbtn" id="dcso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button>`}
+      <span class="dcdt"><small>${L('за день', 'za dan', 'today')}</small><b class="dct">${n(d.day_total)}</b></span></div>
+    <div class="dcsh ${c.open ? 'on' : 'off'}"><i></i><span><b>${c.open ? L('Смена открыта', 'Smena je otvorena', 'Shift is open') + (c.opened_at ? ` ${L('с', 'od', 'since')} ${hm(c.opened_at)}` : '') : L('Смена закрыта', 'Smena je zatvorena', 'Shift is closed')}</b><small>${c.open ? (c.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(c.opened_by) : '') : L('Нажмите «Открыть смену», чтобы начать новую', 'Kliknite „Otvori smenu“ da započnete novu', 'Press “Open shift” to start a new one')}</small></span><span class="dcss">${L('Итого смены', 'Ukupno smene', 'Shift total')}<b>${n(c.gym.total + c.bar.total)}</b></span></div>
+    ${c.open || !empty ? (!c.open ? `<div class="dcnote">${L('Оплаты после закрытия смены — они войдут в следующую смену', 'Uplate posle zatvaranja smene — ulaze u sledeću smenu', 'Payments after the shift was closed — they go to the next shift')}</div>` : '') + block(c.gym, c.bar) : ''}
+    ${d.closed.length ? `<div class="dcold"><div class="dcoh">${L('Закрытые смены за сегодня', 'Zatvorene smene danas', 'Shifts closed today')}</div>${d.closed.map((x, i) => `<details class="dcs" ${i === 0 ? 'open' : ''}><summary><span class="dcsn">${L('Смена', 'Smena', 'Shift')} ${d.closed.length - i}</span><span class="mono">${tm(x.opened_at)} – ${hm(x.closed_at)}</span><small>${[x.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(x.opened_by) : '', x.closed_by ? L('закрыл(а)', 'zatvorio/la', 'closed by') + ' ' + esc(x.closed_by) : ''].filter(Boolean).join(' · ')}</small><b class="mono">${n(x.gym.total + x.bar.total)}</b>${CARET}</summary>${block(x.gym, x.bar)}</details>`).join('')}</div>` : ''}`;
+  $('#dcsc', box) && ($('#dcsc', box).onclick = () => {
+    const tot = c.gym.total + c.bar.total;
+    const dlg = modal(`<div class="mh"><div><h2>${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</h2><small>${esc(S.me.name)} · ${c.opened_at ? hm(c.opened_at) : '00:00'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb"><div class="xsum"><div><small>${L('Зал', 'Teretana', 'Gym')}</small><b>${din(c.gym.total)} ${cu()}</b></div><div><small>${L('Мини-бар', 'Mini-bar', 'Mini-bar')}</small><b>${din(c.bar.total)} ${cu()}</b></div><div><small>${L('Итого', 'Ukupno', 'Total')}</small><b>${din(tot)} ${cu()}</b></div></div>
+        <p class="muted" style="font-size:13px;margin:12px 0 0">${L('Наличные', 'Gotovina', 'Cash')}: <b>${din(c.gym.cash + c.bar.cash)} ${cu()}</b> · ${L('Карта', 'Kartica', 'Card')}: <b>${din(c.gym.card + c.bar.card)} ${cu()}</b></p>
+        <p class="muted" style="font-size:13px;margin-top:8px">${L('Таблица этой смены уйдёт вниз, в «Закрытые смены». Новая смена начнётся с нуля, когда её откроют.', 'Tabela ove smene ide dole, u „Zatvorene smene“. Nova smena počinje od nule kada se otvori.', 'This shift’s table moves down to “Shifts closed today”. A new shift starts from zero when it is opened.')}</p>
+        <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="dcok">${ic('check')}${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</button></div></div>`, { cls: 'sm' });
+    $('#dcok', dlg).onclick = async () => { try { await api('/api/admin/cash-shift/close', { method: 'POST' }); dlg.close(); toast(L(`Смена закрыта · ${din(tot)} ${cu()}`, `Smena zatvorena · ${din(tot)} ${cu()}`, `Shift closed · ${din(tot)} ${cu()}`), 'ok'); dayCash(box); loadNotif?.(); } catch (e) { toast(errMsg(e), 'bad'); } };
+  });
+  $('#dcso', box) && ($('#dcso', box).onclick = async () => { try { await api('/api/admin/cash-shift/open', { method: 'POST' }); toast(L('Смена открыта', 'Smena je otvorena', 'Shift opened'), 'ok'); dayCash(box); } catch (e) { toast(errMsg(e), 'bad'); } });
 }
 const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9.5 7-.3.9-1.2 2.4-2.7 3.8M6.6 6.6C4.4 8 3 10.3 2.5 12c.6 1.8 4 7 9.5 7 1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
@@ -570,12 +589,14 @@ async function pageVisits(main, alive) {
           <div class="tbl" id="mr"></div></div>
         <div class="cardw tbl"><div class="ch ingh"><div><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><button type="button" class="b w sm colb" id="vcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div><div id="ing"></div></div>
         <div class="cardw lkc"><div class="ch"><div><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><button type="button" class="b w sm lkmode" id="lkmode" data-tt="${esc(L('Нажмите, затем выберите номер шкафчика, у которого сломан замок или потерян ключ', 'Pritisnite, pa izaberite broj ormarića sa pokvarenom bravom ili izgubljenim ključem', 'Press, then pick the locker whose lock is broken or key is lost'))}"><img src="/shared/img/lock-broken.png" alt="">${L('Сломан / потерян', 'Pokvaren / izgubljen', 'Broken / lost')}</button></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
+        <div class="cardw tbl feedc"><div class="ch ingh"><div><h3>${t.vis.feed}</h3><small>${L('Все входы и выходы за день · хранится 3 месяца', 'Svi ulasci i izlasci za dan · čuva se 3 meseca', 'All check-ins and check-outs of the day · kept for 3 months')}</small></div>
+          <div class="fdt"><button type="button" class="b w sm" id="fdp" aria-label="prev">‹</button><input type="date" class="inp" id="fdd"><button type="button" class="b w sm" id="fdn" aria-label="next">›</button><button type="button" class="b w sm colb" id="fcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div></div>
+          <div class="fsum" id="fsum"></div><div id="feed"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
         ${can('payments') ? `<div class="cardw" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.vis.guest}</h3>
           <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
-        <div class="cardw"><div class="ch"><h3>${t.vis.feed}</h3></div><div id="feed"></div></div>
       </div></div>`;
   bindQuick(main);
   let fresh = new Set();
@@ -589,6 +610,55 @@ async function pageVisits(main, alive) {
     try { localStorage.xg_vis_hide = JSON.stringify([...vhid]); } catch {}
     load().then(() => { const b = $('#vcolb'); if (b) vColsMenu(b); });
   }, 'cols');
+  const FCW = { in: '50px', name: 'minmax(116px,1fr)', out: '60px', dur: '66px', keys: 'minmax(56px,auto)', kret: 'minmax(96px,auto)', ev: 'minmax(90px,auto)', src: '58px' };
+  const FCK = ['in', 'name', 'out', 'dur', 'keys', 'kret', 'ev', 'src'];
+  const fhid = new Set((() => { try { return JSON.parse(localStorage.xg_feed_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && FCW[k]));
+  const fName = (k) => ({ in: L('Вход', 'Ulaz', 'In'), name: t.cl.name, out: L('Выход', 'Izlaz', 'Out'), dur: L('В зале', 'U teretani', 'Time'), keys: L('Ключи', 'Ključevi', 'Keys'), kret: L('Возврат ключа', 'Povrat ključa', 'Key return'), ev: L('Статус', 'Status', 'Status'), src: L('Как', 'Kako', 'How') })[k];
+  const fs = S.fsort || (S.fsort = (() => { try { return JSON.parse(localStorage.xg_fsort || 'null'); } catch { return null; } })() || { k: 'in', dir: 'desc' });
+  if (!S.fday || S.fday > localToday()) S.fday = localToday();
+  let fseq = 0;
+  const kState = (v) => !v.keys.length ? 'none' : !v.checkout_at ? 'hold' : v.auto_closed && !v.key_ok ? 'miss' : 'back';
+  const evState = (v) => v.status === 'denied' ? 'denied' : !v.checkout_at ? 'in' : v.auto_closed ? 'auto' : 'out';
+  const loadFeed = async () => {
+    const my = ++fseq;
+    const r = await api(`/api/admin/visits/feed?date=${S.fday}`).catch(() => null);
+    if (!r || my !== fseq || !alive() || !$('#feed')) return;
+    const fd = $('#fdd'); fd.min = r.min; fd.max = r.today; fd.value = r.day; S.fday = r.day;
+    $('#fdp').disabled = r.day <= r.min; $('#fdn').disabled = r.day >= r.today;
+    const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
+    const KR = { miss: 0, hold: 1, back: 2, none: 3 }, ER = { denied: 0, in: 1, auto: 2, out: 3 };
+    const kv = { in: (v) => v.checkin_at, name: (v) => v.name || '', out: (v) => v.checkout_at || '~', dur: (v) => v.minutes ?? -1, keys: (v) => v.keys.length ? (keySide(v.keys[0]) === 'F' ? 1000 : 0) + +String(v.keys[0]).slice(1) : 1e6, kret: (v) => KR[kState(v)], ev: (v) => ER[evState(v)], src: (v) => v.source || '' };
+    const rows = [...r.rows].sort((a, b) => { const x = kv[fs.k](a), y = kv[fs.k](b); return (typeof x === 'string' ? coll.compare(x, y) : x - y) * (fs.dir === 'desc' ? -1 : 1); });
+    const vis = FCK.filter(k => !fhid.has(k)), gc = `grid-template-columns:${vis.map(k => FCW[k]).join(' ')}`;
+    const fh = (k) => `<button class="sth ${fs.k === k ? 'on' : ''}" data-fs="${k}">${esc(fName(k))}${SORT_IC[fs.k === k ? fs.dir : '']}</button>`;
+    const reasonTxt = (v) => t.vis['reason' + (v.reason === 'none' ? 'None' : v.reason === 'future' ? 'Future' : 'Expired')];
+    const cell = {
+      in: (v) => `<span class="mono">${hm(v.checkin_at)}</span>`,
+      name: (v) => `<a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b><small>${v.client_id ? '№ ' + v.client_id : L('гость', 'gost', 'guest')}${v.reason === 'expired' && v.status === 'in' ? ' · ' + L('просрочен', 'istekla', 'expired') : v.reason === 'unpaid' ? ' · ' + L('без оплаты', 'bez uplate', 'unpaid') : ''}</small></span></a>`,
+      out: (v) => `<span class="mono">${v.status === 'denied' ? '—' : v.checkout_at ? hm(v.checkout_at) + (v.auto_closed ? `<small class="muted" style="display:block;font-size:10.5px">${L('авто', 'auto', 'auto')}</small>` : '') : '—'}</span>`,
+      dur: (v) => `<span class="mono">${v.minutes == null ? '—' : dur(v.minutes)}</span>`,
+      keys: (v) => `<span>${v.keys.length ? v.keys.map(keyChip).join('') : '<span class="muted">—</span>'}</span>`,
+      kret: (v) => { const k = kState(v); return `<span class="fkr">${k === 'none' ? '<span class="muted">—</span>' : k === 'hold' ? `<span class="pill warn">${L('У клиента', 'Kod člana', 'With member')}</span>` : k === 'miss' ? `<span class="pill bad">${L('Не вернул', 'Nije vratio', 'Not returned')}</span> <button class="b w sm fkb" data-fkb="${v.id}" title="${esc(L('Отметить, что ключ вернули', 'Označi da je ključ vraćen', 'Mark the key as returned'))}">${ic('check', 'ic tiny')}</button>` : `<span class="pill ok">${L('Вернул', 'Vratio', 'Returned')}</span>`}</span>`; },
+      ev: (v) => { const e = evState(v); return `<span>${e === 'denied' ? `<span class="pill bad">${t.vis.denied} · ${esc(reasonTxt(v))}</span>` : e === 'in' ? `<span class="pill ok">${L('В зале', 'U teretani', 'In the gym')}</span>` : e === 'auto' ? `<span class="pill" style="background:var(--pill0)">${L('Закрыт авто', 'Zatvoreno auto', 'Auto-closed')}</span>` : `<span class="pill" style="background:var(--pill0)">${t.vis.out}</span>`}</span>`; },
+      src: (v) => `<span class="muted">${v.source === 'door' ? 'QR' : L('вручную', 'ručno', 'manual')}</span>`,
+    };
+    const nIn = r.rows.filter(v => v.status === 'in').length, nMiss = r.rows.filter(v => kState(v) === 'miss').length, nHold = r.rows.filter(v => kState(v) === 'hold').length;
+    $('#fsum').innerHTML = `<span>${L('Входов', 'Ulazaka', 'Check-ins')}: <b>${nIn}</b></span><span>${L('С ключом', 'Sa ključem', 'With a key')}: <b>${r.rows.filter(v => v.keys.length).length}</b></span>${nHold ? `<span>${L('Ключ у клиента', 'Ključ kod člana', 'Key with member')}: <b>${nHold}</b></span>` : ''}${nMiss ? `<span class="bad">${L('Не вернули ключ', 'Nisu vratili ključ', 'Keys not returned')}: <b>${nMiss}</b></span>` : ''}${r.rows.length - nIn ? `<span>${L('Отказов', 'Odbijeno', 'Denied')}: <b>${r.rows.length - nIn}</b></span>` : ''}`;
+    $('#feed').innerHTML = r.rows.length ? `<div class="tr th" style="${gc}">${vis.map(fh).join('')}</div>` + rows.map(v => `<div class="tr hv fev ${evState(v)} ${fresh.has(v.id) ? 'new' : ''}" style="${gc}">${vis.map(k => cell[k](v)).join('')}</div>`).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
+    fresh = new Set();
+    const fb = $('#fcolb'); if (fb) { fb.classList.toggle('on', fhid.size > 0); fb.querySelector('em').textContent = fhid.size ? `${FCK.length - fhid.size}/${FCK.length}` : ''; }
+    $$('[data-fs]').forEach(b => b.onclick = () => { const k = b.dataset.fs, d0 = ['in', 'out', 'dur'].includes(k) ? 'desc' : 'asc'; S.fsort = fs.k !== k ? { k, dir: d0 } : { k, dir: fs.dir === 'asc' ? 'desc' : 'asc' }; Object.assign(fs, S.fsort); try { localStorage.xg_fsort = JSON.stringify(S.fsort); } catch {} loadFeed(); });
+    $$('[data-fkb]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.fkb}/locker`, { method: 'POST', body: { key_ok: 1 } }).catch(e => toast(errMsg(e), 'bad')); toast(t.lk.backDone, 'ok'); load(); loadNotif(); });
+  };
+  const fColsMenu = (anchor) => ddMenu(anchor, `<div class="ddt">${L('Что показывать в таблице', 'Šta prikazati u tabeli', 'Show in table')}</div>` + FCK.map(k => `<button data-v="${k}" class="colo" ${k === 'name' ? 'disabled' : ''}><span class="ckb ${fhid.has(k) ? '' : 'on'}">${ic('check')}</span>${esc(fName(k))}${k === 'name' ? `<small>${L('всегда', 'uvek', 'always')}</small>` : ''}</button>`).join('') + (fhid.size ? `<button data-v="all" class="colr">${L('Показать все столбцы', 'Prikaži sve kolone', 'Show all columns')}</button>` : ''), (k) => {
+    if (k === 'all') fhid.clear(); else if (k !== 'name') { if (fhid.has(k)) fhid.delete(k); else fhid.add(k); }
+    try { localStorage.xg_feed_hide = JSON.stringify([...fhid]); } catch {}
+    loadFeed().then(() => { const b = $('#fcolb'); if (b) fColsMenu(b); });
+  }, 'cols');
+  $('#fcolb').onclick = (e) => { e.preventDefault(); if (document.querySelector('.ddm.cols')) { document.querySelector('.ddm.cols').remove(); return; } fColsMenu($('#fcolb')); };
+  $('#fdd').onchange = () => { if ($('#fdd').value) { S.fday = $('#fdd').value; loadFeed(); } };
+  $('#fdp').onclick = () => { S.fday = addDaysLocal(S.fday, -1); loadFeed(); };
+  $('#fdn').onclick = () => { S.fday = addDaysLocal(S.fday, 1); loadFeed(); };
   $('#vcolb').onclick = (e) => { e.preventDefault(); if (document.querySelector('.ddm.cols')) { document.querySelector('.ddm.cols').remove(); return; } vColsMenu($('#vcolb')); };
   const load = async () => {
     const d = await api('/api/admin/visits/live');
@@ -614,15 +684,7 @@ async function pageVisits(main, alive) {
       <div class="tr hv" style="${cols}">${vis.map(k => cell[k](v)).join('')}
         <span style="text-align:right"><button class="b w sm" data-out="${v.id}" title="${esc(t.vis.checkout)}" aria-label="${esc(t.vis.checkout)}">${ic('logout')}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
     const vb = $('#vcolb'); if (vb) { vb.classList.toggle('on', vhid.size > 0); vb.querySelector('em').textContent = vhid.size ? `${VCK.length - vhid.size}/${VCK.length}` : ''; }
-    $('#feed').innerHTML = d.events.length ? d.events.slice(0, 30).map(v => {
-      const type = v.status === 'denied' ? 'denied' : (v.checkout_at && v.checkout_at.slice(0, 10) === localToday() ? 'out' : 'in');
-      const time = type === 'out' ? v.checkout_at : v.checkin_at;
-      const tag = type === 'denied' ? `<span class="pill bad">${t.vis.denied} · ${t.vis['reason' + (v.reason === 'none' ? 'None' : v.reason === 'future' ? 'Future' : 'Expired')]}</span>`
-        : type === 'out' ? `<span class="pill" style="background:var(--pill0)">${t.vis.out}${v.auto_closed ? ' · ' + t.vis.auto : ''} · ${dur(v.minutes)}</span>` : `<span class="pill ok">${t.vis.in}${v.source === 'admin' ? ' · ' + t.vis.manual : ' · QR'}</span>`;
-      return `<div class="ev ${type} ${fresh.has(v.id) ? 'new' : ''}"><span class="t">${hm(time)}</span>${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}
-        <a href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}"><b>${esc(v.name)}</b></a><span class="tag">${tag}</span></div>`;
-    }).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
-    fresh = new Set();
+    loadFeed();
     $$('[data-vs]').forEach(b => b.onclick = () => { const k = b.dataset.vs, d0 = k === 'time' || k === 'end' ? 'desc' : 'asc'; S.vsort = vs.k !== k ? { k, dir: d0 } : vs.dir === d0 ? { k, dir: d0 === 'asc' ? 'desc' : 'asc' } : { k: '', dir: 'asc' }; try { localStorage.xg_vsort = JSON.stringify(S.vsort); } catch {} load(); });
     $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
     $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, JSON.parse(b.dataset.k || '[]'), b.dataset.g, load));
@@ -1294,11 +1356,11 @@ function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate
 
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную', 'client.staff': 'Назначен сотрудником', 'client.unstaff': 'Снят тариф «Сотрудник»',
-    login: 'Вход в программу', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
+    login: 'Вход в программу', 'payment.edit': 'Исправлена оплата', 'cash.open': 'Открыта смена', 'cash.close': 'Закрыта смена', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz', 'client.staff': 'Postavljen kao zaposleni', 'client.unstaff': 'Uklonjen tarif „Zaposleni“',
-    login: 'Prijava', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
+    login: 'Prijava', 'payment.edit': 'Ispravljena uplata', 'cash.open': 'Otvorena smena', 'cash.close': 'Zatvorena smena', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
   en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out', 'client.staff': 'Set as staff', 'client.unstaff': 'Staff rate removed',
-    login: 'Sign in', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
+    login: 'Sign in', 'payment.edit': 'Payment corrected', 'cash.open': 'Shift opened', 'cash.close': 'Shift closed', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
 };
 function openStaff(c, done) {
   const sf = c.status === 'staff';
@@ -1392,13 +1454,37 @@ async function pageClient(id, main = $('#main')) {
           ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3></div>${vSum}<div class="vcal">${cal}</div></div>
-        ${d.payments ? `<div class="cardw tbl pays"><div class="ch"><h3>${t.cc.pays}</h3></div>
-          ${d.payments.length ? `<div class="tr th" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span>${t.cc.date}</span><span>${t.cc.plan}</span><span>${t.cc.period}</span><span>${t.cc.sum}</span><span>${t.cc.who}</span><span></span></div>` +
-            d.payments.map(p => `<div class="tr" style="grid-template-columns:100px minmax(0,1fr) 190px 150px 100px 40px"><span class="mono">${dmy(p.created_at.slice(0, 10))}</span><b>${esc(p['name_' + lang] || p.name_sr)}</b><span class="mono muted">${dmy(p.start_date)} → ${dmy(p.end_date)}</span><span class="mono"><b>${din(p.amount)}</b> ${cu()}</span><span class="muted">${esc(p.admin_name || '')}</span>
-              <span>${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`}</div>` : ''}
-        ${d.log.length ? `<div class="cardw tbl"><div class="ch"><h3>${t.cc.log}</h3></div>${d.log.map(l => `<div class="tr" style="grid-template-columns:130px 160px minmax(0,1fr);min-height:42px;font-size:13px"><span class="mono muted">${dmy(l.created_at.slice(0, 10))} ${hm(l.created_at)}</span><b>${esc(AUD[lang][l.action] || l.action)}</b><span>${esc(l.details.replace(/^.*?#\d+ · ?/, ''))} · <span class="muted">${esc(l.admin_name || '')}</span></span></div>`).join('')}</div>` : ''}
+        ${d.payments ? `<div class="cardw tbl pays" id="pays"></div>` : ''}
       </div></div>`;
   const reload = () => pageClient(id, main);
+  const canFix = can('payments_fix') || can('payments_edit');
+  const drawPays = () => {
+    const box = $('#pays'); if (!box) return;
+    const ps = S.psort || (S.psort = { k: 'date', dir: 'desc' });
+    const pk = { date: (p) => p.created_at, plan: (p) => p['name_' + lang] || p.name_sr || '', period: (p) => p.start_date || '', sum: (p) => p.amount, who: (p) => p.admin_name || '' };
+    const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
+    const rows = [...d.payments].sort((a, b) => { const x = pk[ps.k](a), y = pk[ps.k](b); return (typeof x === 'string' ? coll.compare(x, y) : x - y) * (ps.dir === 'desc' ? -1 : 1); });
+    const gc = 'grid-template-columns:104px minmax(0,1fr) 180px 140px 100px 76px';
+    const ph = (k, label) => `<button class="sth ${ps.k === k ? 'on' : ''}" data-ps="${k}">${esc(label)}${SORT_IC[ps.k === k ? ps.dir : '']}</button>`;
+    box.innerHTML = `<div class="ch"><h3>${t.cc.pays}</h3></div>` + (d.payments.length ? `<div class="tr th" style="${gc}">${ph('date', t.cc.date)}${ph('plan', t.cc.plan)}${ph('period', t.cc.period)}${ph('sum', t.cc.sum)}${ph('who', t.cc.who)}<span></span></div>` +
+      rows.map(p => `<div class="tr" style="${gc}"><span class="mono">${dmy(p.created_at.slice(0, 10))}<small class="muted" style="display:block;font-size:11px">${hm(p.created_at)}</small></span><b>${esc(p['name_' + lang] || p.name_sr || '—')}</b><span class="mono muted">${p.start_date ? `${dmy(p.start_date)} → ${dmy(p.end_date)}` : '—'}</span><span class="mono"><b>${din(p.amount)}</b> ${cu()}<small class="muted" style="display:block;font-size:11px">${p.method === 'card' ? L('карта', 'kartica', 'card') : L('наличные', 'gotovina', 'cash')}</small></span><span class="muted">${esc(p.admin_name || '')}</span>
+        <span class="pact">${canFix ? `<button class="b w sm" style="width:32px;padding:0" data-pe="${p.id}" title="${esc(L('Исправить сумму', 'Ispravi iznos', 'Correct the amount'))}">${ic('edit', 'ic tiny')}</button>` : ''}${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`);
+    $$('[data-ps]', box).forEach(b => b.onclick = () => { const k = b.dataset.ps, d0 = k === 'date' || k === 'sum' ? 'desc' : 'asc'; S.psort = ps.k !== k ? { k, dir: d0 } : { k, dir: ps.dir === 'asc' ? 'desc' : 'asc' }; drawPays(); });
+    $$('[data-pe]', box).forEach(b => b.onclick = () => {
+      const p = d.payments.find(x => x.id === +b.dataset.pe); if (!p) return;
+      let mt = p.method === 'card' ? 'card' : 'cash';
+      const dlg = modal(`<div class="mh"><div><h2>${L('Исправить оплату', 'Ispravi uplatu', 'Correct payment')}</h2><small>${esc(c.name)} · ${dmy(p.created_at.slice(0, 10))} ${hm(p.created_at)} · ${esc(p['name_' + lang] || p.name_sr || '')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+        <div class="mb"><label class="fld">${L('Сумма', 'Iznos', 'Amount')}, ${cu()}<input class="inp" id="pe_a" type="number" min="0" step="50" inputmode="numeric" value="${p.amount}"></label>
+          <div class="segl" id="pe_m" style="margin-top:12px"><button type="button" data-m="cash" class="${mt === 'cash' ? 'on' : ''}">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card" class="${mt === 'card' ? 'on' : ''}">${L('Карта', 'Kartica', 'Card')}</button></div>
+          <p class="muted" style="font-size:12.5px;margin-top:12px">${L('Было', 'Bilo je', 'Was')}: <b>${din(p.amount)} ${cu()}</b> · ${L('Срок абонемента не меняется. Изменение записывается в журнал.', 'Rok članarine se ne menja. Izmena se upisuje u dnevnik.', 'The membership dates stay the same. The change is logged.')}</p>
+          <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="pe_ok">${ic('check')}${L('Сохранить', 'Sačuvaj', 'Save')}</button></div></div>`, { cls: 'sm' });
+      $$('#pe_m button', dlg).forEach(x => x.onclick = () => { mt = x.dataset.m; $$('#pe_m button', dlg).forEach(y => y.classList.toggle('on', y === x)); });
+      setTimeout(() => { const a = $('#pe_a', dlg); a.focus(); a.select(); }, 30);
+      $('#pe_ok', dlg).onclick = async () => { try { await api(`/api/admin/payments/${p.id}`, { method: 'PUT', body: { amount: +$('#pe_a', dlg).value, method: mt } }); dlg.close(); toast(L('Оплата исправлена', 'Uplata je ispravljena', 'Payment corrected'), 'ok'); reload(); } catch (e) { toast(errMsg(e), 'bad'); } };
+    });
+    $$('[data-del]', box).forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
+  };
+  drawPays();
   $('#acc') && ($('#acc').onclick = () => openAccess(c));
   $('#tg') && ($('#tg').onclick = async () => { const r = await api('/api/admin/visits/toggle', { method: 'POST', body: { client_id: c.id } }).catch(e => (toast(errMsg(e), 'bad'), null)); if (r?.result === 'denied') toast(`${t.vis.denied}: ${t.vis.reasonExpired}`, 'bad'); reload(); });
   [$('#rn'), $('#rn2')].forEach(b => b && (b.onclick = () => openRenew(c, reload)));
@@ -1406,7 +1492,6 @@ async function pageClient(id, main = $('#main')) {
   $('#stf') && ($('#stf').onclick = () => openStaff(c, reload));
   $('#fzb') && ($('#fzb').onclick = () => openFreeze(c, reload));
   $('#ufz') && ($('#ufz').onclick = async () => { if (!confirm(t.cc.unfrzQ)) return; try { await api(`/api/admin/clients/${c.id}/unfreeze`, { method: 'POST' }); toast(t.cc.unfrzDone); reload(); } catch (e) { toast(errMsg(e), 'bad'); } });
-  $$('[data-del]').forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
 }
 
 const cPrice = (c, p) => c?.custom_price && p && p.days <= 31 ? c.custom_price : p?.price;
@@ -1632,7 +1717,7 @@ async function pageBar(main, alive) {
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
-      <div class="acts">${can('export') ? `<button class="b xsel" id="bxl" title="${esc(t.bar.repT)}">${PDF_IC}<span class="xl">${t.bar.rep}</span><span class="xcr">${CARET}</span></button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${true ? `<button class="b k" id="bsh" title="${esc(t.sh.hint)}">${ic('check')}${t.sh.btn}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      <div class="acts">${can('export') ? `<button class="b xsel" id="bxl" title="${esc(t.bar.repT)}">${PDF_IC}<span class="xl">${t.bar.rep}</span><span class="xcr">${CARET}</span></button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
@@ -2048,7 +2133,7 @@ async function pageAdmins(selId, main = $('#main')) {
     const m = modal(`<div class="mh"><div><h2>${t.adm.add}</h2><small>${t.adm.permsS}</small></div><button class="x" data-close>${ic('x')}</button></div>
       <div class="mb"><div class="grid-f"><label class="fld">${t.adm.name}<input class="inp" id="an"></label><label class="fld">${t.adm.role}<input class="inp" id="ar"></label>
         <label class="fld">${t.adm.user}<input class="inp" id="au" autocomplete="off"></label><label class="fld">${t.adm.pass}<input class="inp" id="ap" type="password" autocomplete="new-password"></label></div>
-        <div class="cardw" style="border-radius:14px">${d.perms.filter(p => p !== 'admins').map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${['checkin', 'clients', 'payments', 'bar_sell'].includes(p) ? 'on' : ''}" data-np="${p}"></button></div>`).join('')}</div>
+        <div class="cardw" style="border-radius:14px">${d.perms.filter(p => p !== 'admins').map(p => `<div class="perm"><span>${t.adm.P[p]}</span><button class="tgl ${['checkin', 'clients', 'payments', 'payments_fix', 'bar_sell'].includes(p) ? 'on' : ''}" data-np="${p}"></button></div>`).join('')}</div>
         <button class="b k big" id="aok">${ic('check')}${t.adm.create}</button></div>`);
     $$('[data-np]', m).forEach(b => b.onclick = () => b.classList.toggle('on'));
     $('#aok', m).onclick = async () => {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { nowLocal, today, addDays, hashPassword } from './util.js';
 
-export const ALL_PERMS = ['checkin', 'clients', 'clients_delete', 'payments', 'term', 'payments_edit', 'bar_sell', 'bar_manage', 'stats', 'export', 'settings', 'admins'];
+export const ALL_PERMS = ['checkin', 'clients', 'clients_delete', 'payments', 'term', 'payments_fix', 'payments_edit', 'bar_sell', 'bar_manage', 'stats', 'export', 'settings', 'admins'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
