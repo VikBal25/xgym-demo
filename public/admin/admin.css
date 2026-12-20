@@ -1636,3 +1636,17 @@ html.ph .lkgrid{grid-template-columns:repeat(6,1fr)}
 #feed .fkr{display:flex;align-items:center;gap:4px;white-space:nowrap}
 #feed .fkb{margin-left:0}
 #feed .tr.th .sth{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.feedc{margin-top:16px}
+#feed .tr>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#feed .tr>.who{overflow:hidden}
+#feed .tr.th .sth{justify-content:flex-start}
+#feed .kc{height:26px;padding:0 8px;border-radius:8px;color:#fff;background:linear-gradient(135deg,#ff8a2a,#ff5a1a);margin-right:4px}
+#feed .kc.f{background:linear-gradient(135deg,#ff7bb5,#e0457b)}
+#feed .kc .pic{opacity:1}
+.lkdlg .mb{gap:12px;padding-bottom:0}
+.lkdlg .lkslots[hidden]{display:none}
+.lkdlg .lkslot{padding:6px 10px}
+.lkdlg .lkslot b{font-size:17px}
+.lkdlg .lkgrid button{height:38px}
+.lkdlg .lkbt{position:sticky;bottom:0;background:#fff;padding:10px 0 18px;margin-top:-2px;display:flex;justify-content:flex-end;gap:8px;z-index:2}
+:root[data-theme=dark] .lkdlg .lkbt{background:#161618}

@@ -589,15 +589,15 @@ async function pageVisits(main, alive) {
           <div class="tbl" id="mr"></div></div>
         <div class="cardw tbl"><div class="ch ingh"><div><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><button type="button" class="b w sm colb" id="vcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div><div id="ing"></div></div>
         <div class="cardw lkc"><div class="ch"><div><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><button type="button" class="b w sm lkmode" id="lkmode" data-tt="${esc(L('Нажмите, затем выберите номер шкафчика, у которого сломан замок или потерян ключ', 'Pritisnite, pa izaberite broj ormarića sa pokvarenom bravom ili izgubljenim ključem', 'Press, then pick the locker whose lock is broken or key is lost'))}"><img src="/shared/img/lock-broken.png" alt="">${L('Сломан / потерян', 'Pokvaren / izgubljen', 'Broken / lost')}</button></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
-        <div class="cardw tbl feedc"><div class="ch ingh"><div><h3>${t.vis.feed}</h3><small>${L('Все входы и выходы за день · хранится 3 месяца', 'Svi ulasci i izlasci za dan · čuva se 3 meseca', 'All check-ins and check-outs of the day · kept for 3 months')}</small></div>
-          <div class="fdt"><button type="button" class="b w sm" id="fdp" aria-label="prev">‹</button><input type="date" class="inp" id="fdd"><button type="button" class="b w sm" id="fdn" aria-label="next">›</button><button type="button" class="b w sm colb" id="fcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div></div>
-          <div class="fsum" id="fsum"></div><div id="feed"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
         ${can('payments') ? `<div class="cardw" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.vis.guest}</h3>
           <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
-      </div></div>`;
+      </div></div>
+    <div class="cardw tbl feedc"><div class="ch ingh"><div><h3>${t.vis.feed}</h3><small>${L('Все входы и выходы за день · хранится 3 месяца', 'Svi ulasci i izlasci za dan · čuva se 3 meseca', 'All check-ins and check-outs of the day · kept for 3 months')}</small></div>
+          <div class="fdt"><button type="button" class="b w sm" id="fdp" aria-label="prev">‹</button><input type="date" class="inp" id="fdd"><button type="button" class="b w sm" id="fdn" aria-label="next">›</button><button type="button" class="b w sm colb" id="fcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div></div>
+          <div class="fsum" id="fsum"></div><div id="feed"></div></div>`;
   bindQuick(main);
   let fresh = new Set();
   const VCW = { name: 'minmax(120px,1fr)', key: '90px', in: '48px', time: '70px', plan: 'minmax(80px,120px)', end: '84px', status: 'minmax(96px,auto)' };
@@ -610,7 +610,7 @@ async function pageVisits(main, alive) {
     try { localStorage.xg_vis_hide = JSON.stringify([...vhid]); } catch {}
     load().then(() => { const b = $('#vcolb'); if (b) vColsMenu(b); });
   }, 'cols');
-  const FCW = { in: '50px', name: 'minmax(116px,1fr)', out: '60px', dur: '66px', keys: 'minmax(56px,auto)', kret: 'minmax(96px,auto)', ev: 'minmax(90px,auto)', src: '58px' };
+  const FCW = { in: '64px', name: 'minmax(200px,1fr)', out: '76px', dur: '90px', keys: '130px', kret: '170px', ev: '170px', src: '96px' };
   const FCK = ['in', 'name', 'out', 'dur', 'keys', 'kret', 'ev', 'src'];
   const fhid = new Set((() => { try { return JSON.parse(localStorage.xg_feed_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && FCW[k]));
   const fName = (k) => ({ in: L('Вход', 'Ulaz', 'In'), name: t.cl.name, out: L('Выход', 'Izlaz', 'Out'), dur: L('В зале', 'U teretani', 'Time'), keys: L('Ключи', 'Ključevi', 'Keys'), kret: L('Возврат ключа', 'Povrat ključa', 'Key return'), ev: L('Статус', 'Status', 'Status'), src: L('Как', 'Kako', 'How') })[k];
@@ -817,7 +817,8 @@ function lockerDialog(id, cur, gender, done) {
     for (let i = 0; i < cnt; i++) sides[i] = sideOf(i);
     sides = sides.slice(0, cnt);
     if (act >= cnt) act = cnt - 1;
-    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<button type="button" data-i="${i}" class="lkslot ${sides[i] === 'F' ? 'f' : 'm'} ${i === act ? 'act' : ''} ${nums[i] ? 'has' : ''}">${PERSON[sides[i]]}<span><small>${cnt > 1 ? `${L('Ключ', 'Ključ', 'Key')} ${i + 1}` : L('Ключ', 'Ključ', 'Key')}</small><b>${nums[i] ? (sides[i] === 'F' ? t.lk.fL : t.lk.mL) + nums[i] : '—'}</b></span></button>`).join('');
+    $('#lkin', dlg).hidden = cnt < 2;
+    $('#lkin', dlg).innerHTML = cnt < 2 ? '' : Array.from({ length: cnt }, (_, i) => `<button type="button" data-i="${i}" class="lkslot ${sides[i] === 'F' ? 'f' : 'm'} ${i === act ? 'act' : ''} ${nums[i] ? 'has' : ''}">${PERSON[sides[i]]}<span><small>${cnt > 1 ? `${L('Ключ', 'Ključ', 'Key')} ${i + 1}` : L('Ключ', 'Ključ', 'Key')}</small><b>${nums[i] ? (sides[i] === 'F' ? t.lk.fL : t.lk.mL) + nums[i] : '—'}</b></span></button>`).join('');
     $$('#lkin [data-i]', dlg).forEach(b => b.onclick = () => { act = +b.dataset.i; draw(); });
     $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === sideOf(act)));
     grid();
