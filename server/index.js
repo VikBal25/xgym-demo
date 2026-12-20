@@ -197,6 +197,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY, client_id
 for (const col of ['push_expiry', 'push_bday', 'push_close', 'push_sched']) { try { db.exec(`ALTER TABLE clients ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`); } catch {} }
 try { db.exec('ALTER TABLE clients ADD COLUMN staff INTEGER NOT NULL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE clients ADD COLUMN staff_role TEXT'); } catch {}
+try { db.exec('ALTER TABLE clients ADD COLUMN custom_price INTEGER'); } catch {}
 const VAPID = makeVapid(derive('vapid'));
 const PUSH_HOUR = '10:00';
 const PUSH_TXT = {
@@ -352,7 +353,7 @@ function clientDto(c, lang = 'sr') {
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
   return {
     id: c.id, first_name: c.first_name, last_name: c.last_name, name: clientName(c), phone: c.phone, birthday: c.birthday,
-    address: c.address, note: c.note, gender: c.gender, has_photo: !!c.has_photo, card_no: c.card_no, lang: c.lang, staff: !!c.staff, staff_role: c.staff_role || null,
+    address: c.address, note: c.note, gender: c.gender, has_photo: !!c.has_photo, card_no: c.card_no, lang: c.lang, staff: !!c.staff, staff_role: c.staff_role || null, custom_price: c.custom_price || null,
     consent_data: !!c.consent_data, consent_bday: !!c.consent_bday,
     plan_id: c.plan_id, plan: plan ? { id: plan.id, code: plan.code, name: planName(plan, lang), days: plan.days, price: plan.price } : null,
     start_date: c.start_date, end_date: c.end_date, created_at: c.created_at, ...membership(c),
@@ -375,17 +376,18 @@ function toggleVisit(client, source, adminId, keys) {
   const fz = freezeOf(client.id);
   if (fz && fz.from_date <= today()) { endFreeze(client, adminId, 'visit'); client = q1('SELECT * FROM clients WHERE id = ?', client.id); }
   const m = membership(client);
-  if (m.status === 'expired' || m.status === 'none' || m.status === 'future') {
+  if (m.status === 'none' || m.status === 'future') {
     const id = run("INSERT INTO visits(client_id, status, checkin_at, checkout_at, source, reason) VALUES(?, 'denied', ?, ?, ?, ?)", client.id, now, now, source, m.status).lastInsertRowid;
     broadcast('visit', { id, type: 'denied', client_id: client.id, name: shortName(client), at: now, reason: m.status, source });
     return { result: 'denied', reason: m.status, end_date: client.end_date };
   }
   if (keys === undefined && source === 'door' && !client.staff) return { result: 'need_locker', max: LOCKERS(), taken: keysTaken(), broken: [...brokenSet()], lt: lockTok(client.id), days_left: m.days_left, gender: client.gender || null };
   const ks = normKeys(keys);
-  const id = run("INSERT INTO visits(client_id, status, checkin_at, source, keys) VALUES(?, 'in', ?, ?, ?)", client.id, now, source, ks.length ? JSON.stringify(ks) : null).lastInsertRowid;
-  broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left, keys: ks });
+  const exp = m.status === 'expired';
+  const id = run("INSERT INTO visits(client_id, status, checkin_at, source, keys, reason) VALUES(?, 'in', ?, ?, ?, ?)", client.id, now, source, ks.length ? JSON.stringify(ks) : null, exp ? 'expired' : null).lastInsertRowid;
+  broadcast('visit', { id, type: 'in', client_id: client.id, name: shortName(client), at: now, source, days_left: m.days_left, keys: ks, expired: exp });
   if (adminId) audit(adminId, 'visit.manual', clientName(client));
-  return { result: 'in', visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left, keys: ks };
+  return { result: 'in', visit: q1('SELECT * FROM visits WHERE id = ?', id), days_left: m.days_left, keys: ks, expired: exp, end_date: exp ? client.end_date : undefined };
 }
 
 const routes = [];
@@ -674,7 +676,7 @@ function reportData(day) {
   for (const r of items) { const x = prods[r.id] ||= { name: r.name, stock: r.stock, q: 0, s: 0, free: 0 }; if (r.method === 'free') x.free += r.q; else { x.q += r.q; x.s += r.s; } }
   const sales = q1(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method = 'card' THEN total END), 0) card, COALESCE(SUM(CASE WHEN method = 'cash' THEN total END), 0) cash, COALESCE(SUM(total), 0) t FROM sales WHERE substr(created_at, 1, 10) = ? AND method != 'free'`, day);
   const low = qa('SELECT name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock');
-  const visits = qa(`SELECT v.*, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ?`, day);
+  const visits = qa(`SELECT v.*, c.first_name, c.last_name, c.end_date c_end FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ?`, day);
   const inn = visits.filter(v => v.status === 'in');
   const keyMiss = inn.filter(v => v.keys && v.keys !== '[]' && (v.checkout_at == null || (v.auto_closed && !v.key_ok)));
   const hours = {}; for (const v of inn) { const h = v.checkin_at.slice(11, 13); hours[h] = (hours[h] || 0) + 1; }
@@ -686,6 +688,7 @@ function reportData(day) {
     prods: Object.values(prods).sort((a, b) => b.s - a.s), sales, low,
     visits: inn.length, members: new Set(inn.filter(v => v.client_id).map(v => v.client_id)).size, guests: inn.filter(v => !v.client_id).length, denied: visits.filter(v => v.status === 'denied').length,
     keysTaken: inn.filter(v => v.keys && v.keys !== '[]').length, keyMiss: keyMiss.map(v => ({ keys: keysOf(v), name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), at: v.checkin_at, open: v.checkout_at == null })),
+    expired: inn.filter(v => v.reason === 'expired' || v.reason === 'unpaid').map(v => ({ id: v.client_id, name: clientName(v), at: v.checkin_at, end: v.c_end, unpaid: v.reason === 'unpaid' })),
     broken: brokenKeys(), peak: peak ? { h: peak[0], n: peak[1] } : null, avg: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0,
   };
 }
@@ -744,6 +747,11 @@ function reportPdf(day) {
     d.keyMiss.map(k => Object.assign([k.keys.map(x => (x[0] === 'F' ? 'Ž' : 'M') + x.slice(1)).join(', '), k.name, k.at.slice(11, 16), k.open ? 'još u teretani' : 'nije vraćen'], { color: [OR, null, null, '#b3261e'] })));
   else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Svi ključevi su vraćeni.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
   if (d.broken.length) { brk(26); pdf.text(L0, y + 10, 'Ne rade (pokvarena brava / izgubljen ključ): ' + d.broken.map(b => (b.key[0] === 'F' ? 'Ž' : 'M') + b.key.slice(1)).join(', '), { size: 9, color: MUT, maxW: CW }); y += 24; }
+
+  brk(80); head('Dolasci bez važeće članarine', `${d.expired.length} ${d.expired.length === 1 ? 'dolazak' : 'dolazaka'}`);
+  if (d.expired.length) table([{ x: L0, t: 'Član', w: 230 }, { x: L0 + 250, t: 'Br.' }, { x: L0 + 310, t: 'Ulaz' }, { x: R0, t: 'Članarina', a: 'r' }],
+    d.expired.map(e => Object.assign([e.name, String(e.id || ''), e.at.slice(11, 16), e.end ? 'istekla ' + dmyS(e.end) : 'nema članarine'], { color: [null, MUT, null, '#b3261e'] })));
+  else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Svi današnji posetioci su imali važeću članarinu.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
 
   brk(110); head('Posećenost');
   const st = [['Ulazaka', d.visits], ['Članova', d.members], ['Gostiju', d.guests], ['Odbijeno', d.denied], ['Najviše ljudi', d.peak ? `${d.peak.h}:00 (${d.peak.n})` : '—'], ['Prosečno u teretani', d.avg ? `${Math.floor(d.avg / 60)} h ${d.avg % 60} min` : '—']];
@@ -1005,6 +1013,11 @@ A('PUT', '/api/admin/clients/:id', 'clients', ({ params, body, admin }) => {
   const v = validateClient({ ...c, ...body });
   run('UPDATE clients SET first_name = ?, last_name = ?, phone = ?, birthday = ?, address = ?, note = ?, consent_bday = ?, lang = ? WHERE id = ?',
     v.first, v.last, v.phone, v.bday, v.address, v.note, body.consent_bday === undefined ? c.consent_bday : (body.consent_bday ? 1 : 0), body.lang || c.lang, c.id);
+  if (body.custom_price !== undefined && can(admin, 'payments_edit')) {
+    const cp = body.custom_price === null || body.custom_price === '' ? null : Math.round(+body.custom_price);
+    if (cp !== null && !(cp > 0 && cp < 1e7)) fail(400, 'bad_price');
+    if (cp !== (c.custom_price || null)) { run('UPDATE clients SET custom_price = ? WHERE id = ?', cp, c.id); audit(admin.id, 'client.price', `${clientName(c)} #${c.id} · ${cp === null ? 'standard' : fmtDin(cp)}`); }
+  }
   if (body.photo) savePhoto(c.id, body.photo);
   audit(admin.id, 'client.update', `${v.first}${v.last ? ' ' + v.last : ''} #${c.id}`);
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };

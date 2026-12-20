@@ -19,7 +19,7 @@ const L = {
     scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
     camOn: 'Uključi kameru', camDen: 'Pristup kameri je zabranjen. U Chrome-u pritisnite ikonicu levo od adrese → Dozvole → Kamera → Dozvoli, pa pritisnite „Uključi kameru“.', camBusy: 'Kamera je zauzeta drugom aplikacijom ili karticom. Zatvorite je i pritisnite „Uključi kameru“.', photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
     camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
-    inT: 'Ulaz upisan', inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
+    inT: 'Ulaz upisan', inExp: (d) => `Članarina je istekla${d ? ' ' + d : ''}. Produžite je na recepciji.`, inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
     kbT: (n) => n > 1 ? 'Vaši ključevi' : 'Vaš ključ', kbS: 'Uzeto na ovaj trening · vratite na recepciju pri izlasku', kbM: 'Muška svlačionica', kbF: 'Ženska svlačionica',
@@ -50,7 +50,7 @@ const L = {
     scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
     camOn: 'Включить камеру', camDen: 'Доступ к камере запрещён. В Chrome нажмите значок слева от адреса → Разрешения → Камера → Разрешить, затем «Включить камеру».', camBusy: 'Камера занята другим приложением или вкладкой. Закройте её и нажмите «Включить камеру».', photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
     camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
-    inT: 'Вход отмечен', inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
+    inT: 'Вход отмечен', inExp: (d) => `Абонемент закончился${d ? ' ' + d : ''}. Продлите его на ресепшене.`, inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
     kbT: (n) => n > 1 ? 'Ваши ключи' : 'Ваш ключ', kbS: 'Взяты на эту тренировку · верните на ресепшен при выходе', kbM: 'Мужская раздевалка', kbF: 'Женская раздевалка',
@@ -81,7 +81,7 @@ const L = {
     scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
     camOn: 'Turn on camera', camDen: 'Camera access is blocked. In Chrome tap the icon left of the address → Permissions → Camera → Allow, then tap “Turn on camera”.', camBusy: 'The camera is busy in another app or tab. Close it and tap “Turn on camera”.', photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
     camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
-    inT: 'Checked in', inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
+    inT: 'Checked in', inExp: (d) => `Your membership ended${d ? ' on ' + d : ''}. Please renew it at reception.`, inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
     kbT: (n) => n > 1 ? 'Your keys' : 'Your key', kbS: 'Taken for this workout · return them to reception when you leave', kbM: "Men's locker room", kbF: "Women's locker room",
@@ -544,7 +544,7 @@ async function doorScan(k, extra) {
     if (r.result === 'need_locker') return lockerPick(r);
     $('.lkp')?.remove();
     await refresh();
-    if (r.result === 'in') result('ok', ic('check'), t.inT, t.inS(r.days_left), r.keys?.length ? `<span class="kchip">${KEY_IC}${esc(t.keyIn(r.keys.map(keyLbl)))}</span>` : '');
+    if (r.result === 'in') result('ok', ic('check'), t.inT, r.expired ? t.inExp(r.end_date ? dmy(r.end_date) : '') : t.inS(r.days_left), r.keys?.length ? `<span class="kchip">${KEY_IC}${esc(t.keyIn(r.keys.map(keyLbl)))}</span>` : '');
     else if (r.result === 'out') bye(r);
     else if (r.result === 'already_in') result('ok', ic('check'), t.already, t.alreadyS);
     else result('bad', ic('lock'), t.deniedT, r.reason === 'expired' ? t.deniedS(dmy(r.end_date)) : t.noneS);
