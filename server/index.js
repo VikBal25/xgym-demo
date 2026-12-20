@@ -600,6 +600,11 @@ A('POST', '/api/admin/cash-shift/open', null, ({ admin }) => {
   broadcast('cash', { opened: now });
   return { ok: true, opened_at: now };
 });
+if (process.env.XGYM_PROD && !getSetting(db, 'mig_del8824')) {
+  const dv = qa("SELECT id, checkin_at FROM visits WHERE client_id = 8824 AND checkin_at LIKE '2026-12-21 00:17%' AND checkout_at LIKE '2026-12-21 00:18%'");
+  if (dv.length === 1) { run('DELETE FROM visits WHERE id = ?', dv[0].id); audit(null, 'visit.delete', 'Viktor Balanev ' + dv[0].checkin_at.slice(0, 16)); }
+  setSetting(db, 'mig_del8824', 1);
+}
 setTimeout(cashAuto, 5000).unref?.();
 setInterval(cashAuto, 60000).unref?.();
 A('DELETE', '/api/admin/visits/:id', 'payments_edit', ({ params, admin }) => {
