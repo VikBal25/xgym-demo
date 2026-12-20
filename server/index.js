@@ -546,6 +546,8 @@ if (process.env.RENDER && !process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shif
   }
 }
 const cashOpenRow = () => q1('SELECT s.*, a.name ob FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by WHERE s.closed_at IS NULL ORDER BY s.id DESC LIMIT 1');
+const closeAt = (d) => { const h = hoursFor(d); return d + ' ' + (h ? h[1] : '23:59') + ':00'; };
+const implicitOpen = (td, rows) => { if (rows.length) return false; const h = hoursFor(td), n = nowLocal().slice(11, 16); return !!h && n >= h[0] && n < h[1]; };
 const cashClosedToday = (td) => qa('SELECT s.*, a.name ob, b.name cb FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by LEFT JOIN admins b ON b.id = s.closed_by WHERE s.closed_at IS NOT NULL AND substr(s.closed_at, 1, 10) = ? ORDER BY s.closed_at', td);
 A('GET', '/api/admin/day-cash', null, ({ query }) => {
   const now = today(), min = addDays(now, -92);
@@ -557,14 +559,14 @@ A('GET', '/api/admin/day-cash', null, ({ query }) => {
   let prev = dayStart(td);
   const closed = rows.map(r => { const x = { id: r.id, opened_at: r.opened_at.slice(0, 10) === td ? r.opened_at : null, closed_at: r.closed_at, opened_by: r.ob || null, closed_by: r.cb || null, ...cashOf(prev, r.closed_at) }; prev = r.closed_at; return x; }).reverse();
   const op = isToday ? cashOpenRow() : null;
-  const cur = { open: isToday && (!!op || !rows.length), opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, since_close: !op && rows.length ? prev : null, ...cashOf(prev, END) };
+  const cur = { open: isToday && (!!op || implicitOpen(td, rows)), opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, since_close: !op && rows.length ? prev : null, ...cashOf(prev, END) };
   const day = cashOf(dayStart(td), END);
   return { date: td, today: now, min, is_today: isToday, gym: cur.gym, bar: cur.bar, cur, closed, day_total: day.gym.total + day.bar.total };
 });
 A('POST', '/api/admin/cash-shift/close', null, ({ admin }) => {
   const td = today(), now = nowLocal();
   const op = cashOpenRow(), rows = cashClosedToday(td);
-  if (!op && rows.length) fail(400, 'shift_closed');
+  if (!op && !implicitOpen(td, rows)) fail(400, 'shift_closed');
   const c = cashOf(rows.length ? rows[rows.length - 1].closed_at : dayStart(td), now);
   const bs = shiftNow();
   tx(() => {
@@ -576,14 +578,38 @@ A('POST', '/api/admin/cash-shift/close', null, ({ admin }) => {
   broadcast('cash', { closed: now });
   return { ok: true, closed_at: now, ...c };
 });
+function cashAuto() {
+  const now = nowLocal(), td = today();
+  const op = cashOpenRow();
+  if (op) { const ca = closeAt(op.opened_at.slice(0, 10)); if (now >= ca && ca > op.opened_at) { run('UPDATE cash_shifts SET closed_at = ? WHERE id = ?', ca, op.id); broadcast('cash', { closed: ca }); } }
+  for (const d of [addDays(td, -1), td]) {
+    const ca = closeAt(d);
+    if (now < ca || cashOpenRow() || cashClosedToday(d).length) continue;
+    const c = cashOf(dayStart(d), d + ' 99');
+    if (!c.gym.list.length && !c.bar.qty) continue;
+    run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?, NULL, ?, NULL)', d + ' 00:00:00', ca);
+    broadcast('cash', { closed: ca });
+  }
+}
 A('POST', '/api/admin/cash-shift/open', null, ({ admin }) => {
   const td = today();
-  if (cashOpenRow() || !cashClosedToday(td).length) fail(400, 'shift_open');
+  if (cashOpenRow() || implicitOpen(td, cashClosedToday(td))) fail(400, 'shift_open');
   const now = nowLocal();
   run('INSERT INTO cash_shifts(opened_at, opened_by) VALUES(?, ?)', now, admin.id);
   audit(admin.id, 'cash.open', now.slice(11, 16));
   broadcast('cash', { opened: now });
   return { ok: true, opened_at: now };
+});
+setTimeout(cashAuto, 5000).unref?.();
+setInterval(cashAuto, 60000).unref?.();
+A('DELETE', '/api/admin/visits/:id', 'payments_edit', ({ params, admin }) => {
+  const vv = q1('SELECT * FROM visits WHERE id = ?', +params.id);
+  if (!vv) fail(404, 'not_found');
+  vv.nm = vv.client_id ? clientName(q1('SELECT * FROM clients WHERE id = ?', vv.client_id) || {}) : vv.guest_name;
+  run('DELETE FROM visits WHERE id = ?', vv.id);
+  audit(admin.id, 'visit.delete', `${vv.nm || ''} ${vv.checkin_at.slice(0, 16)}`);
+  broadcast('visit', { id: vv.id, type: 'delete' });
+  return { ok: true };
 });
 A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const td = today();

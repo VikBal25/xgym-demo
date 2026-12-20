@@ -1655,3 +1655,10 @@ html.ph .lkgrid{grid-template-columns:repeat(6,1fr)}
 .dcnav #dcp,.dcnav #dcn{width:34px;padding:0;justify-content:center;font-size:18px}
 .dch .dcnav+.dcbtn{margin-left:0}
 .dch .dcdt.pst{margin-left:0}
+.dch .dcbtns{display:flex;gap:6px}
+.dch .dcbtns .dcbtn{margin-left:0}
+.dch .dcbtns .dcbtn:disabled{opacity:.35;cursor:default;box-shadow:none}
+#feed .fdel{width:30px;height:30px;padding:0;justify-content:center;opacity:.45}
+#feed .tr:hover .fdel{opacity:1}
+#feed .fdel:hover{color:#e0453a;border-color:#e0453a}
+#feed .fdel .ic{margin:0}
