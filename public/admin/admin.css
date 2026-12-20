@@ -1559,3 +1559,32 @@ html.ph .tbl .tr.th{top:-16px}
 #ing .tr{column-gap:10px}
 #ing [data-out]{width:38px;padding:0;justify-content:center}
 #ing [data-out] .ic{margin:0}
+.lkslots{display:flex;gap:8px}
+.lkslot{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;border:1.5px dashed var(--ll);background:#fff;color:#111;text-align:left;min-width:0}
+.lkslot .pic{width:22px;height:22px;flex:none;color:#ff6a1a}
+.lkslot.f .pic{color:#e0457b}
+.lkslot small{display:block;font-size:11px;color:var(--lm);font-weight:600}
+.lkslot b{display:block;font:700 20px var(--head);line-height:1.1}
+.lkslot.has{border-style:solid}
+.lkslot.act.m{border:2px solid #ff6a1a;background:#fff4ec}
+.lkslot.act.f{border:2px solid #e0457b;background:#fff0f5}
+.lkgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.lkgrid button{height:42px;border-radius:10px;border:1.5px solid var(--ll);background:#fff;font:700 16px var(--head);color:#111}
+.lkgrid.m button:not(:disabled):hover{border-color:#ff6a1a}
+.lkgrid.f button:not(:disabled):hover{border-color:#e0457b}
+.lkgrid.m button.on{background:#ff6a1a;border-color:#ff6a1a;color:#fff}
+.lkgrid.f button.on{background:#e0457b;border-color:#e0457b;color:#fff}
+.lkgrid button.bz{background:#ececE6;color:#b0b0a8;border-color:#ececE6;cursor:not-allowed}
+.lkgrid button.bk{background:#fff;color:#c9c9c2;border-style:dashed;text-decoration:line-through;cursor:not-allowed}
+.lklg{display:flex;gap:14px;font-size:12px;color:var(--lm)}
+.lklg span{display:flex;align-items:center;gap:5px}
+.lklg i{width:12px;height:12px;border-radius:4px;border:1.5px solid var(--ll);background:#fff}
+.lklg i.bz{background:#ececE6;border-color:#ececE6}
+.lklg i.bk{border-style:dashed}
+:root[data-theme=dark] .lkslot,:root[data-theme=dark] .lkgrid button{background:#151517;border-color:#2a2a2e;color:#f4f4f5}
+:root[data-theme=dark] .lkslot.act.m{background:#2a1a10;border-color:#ff6a1a}
+:root[data-theme=dark] .lkslot.act.f{background:#2a1220;border-color:#e0457b}
+:root[data-theme=dark] .lkgrid button.bz{background:#232326;color:#5a5a60;border-color:#232326}
+:root[data-theme=dark] .lkgrid.m button.on{background:#ff6a1a;color:#fff}
+:root[data-theme=dark] .lkgrid.f button.on{background:#e0457b;color:#fff}
+html.ph .lkgrid{grid-template-columns:repeat(6,1fr)}

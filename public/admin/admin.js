@@ -720,16 +720,34 @@ function lockerDialog(id, cur, gender, done) {
   let sides = cur.map(keySide);
   let nums = cur.map(k => String(k).slice(1));
   let cnt = Math.max(1, nums.length), act = 0;
-  const dlg = modal(`<div class="mh"><div><h2>${t.lk.set}</h2><small>${t.lk.setS}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb lkd"><div class="lks2" id="lkside">${['M', 'F'].map(sd => `<button type="button" data-sd="${sd}" class="${sd === 'F' ? 'f' : 'm'}">${PERSON[sd]}<span><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small>1 – ${S.lkMax?.[sd.toLowerCase()] || (sd === 'F' ? 16 : 32)}</small></span></button>`).join('')}</div>
+  let info = { max: S.lkMax || { m: 32, f: 16 }, used: new Set(), broken: new Set() };
+  const own = new Set(cur.map(String));
+  const dlg = modal(`<div class="mh"><div><h2>${t.lk.set}</h2><small>${L('Выберите раздевалку и нажмите на свободный номер', 'Izaberite svlačionicu i kliknite na slobodan broj', 'Pick the locker room and tap a free number')}</small></div><button class="x" data-close>${ic('x')}</button></div>
+    <div class="mb lkd"><div class="lks2" id="lkside">${['M', 'F'].map(sd => `<button type="button" data-sd="${sd}" class="${sd === 'F' ? 'f' : 'm'}">${PERSON[sd]}<span><b>${sd === 'F' ? t.lk.women : t.lk.men}</b><small id="lkf${sd}">1 – ${(S.lkMax || {})[sd.toLowerCase()] || (sd === 'F' ? 16 : 32)}</small></span></button>`).join('')}</div>
     <div class="lkcnt"><span>${t.lk.count}</span><div class="segl" id="lkc">${[1, 2, 3].map(n => `<button type="button" data-c="${n}">${n}</button>`).join('')}</div></div>
-    <div class="lkin" id="lkin"></div><div class="lkhint" id="lkh">${t.lk.mix}</div><div class="lkerr" id="lke"></div>
-    <div class="lkbt">${cur.length ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm' });
+    <div class="lkslots" id="lkin"></div>
+    <div class="lkgrid" id="lkg2"></div>
+    <div class="lklg"><span><i class="fr"></i>${L('свободен', 'slobodan', 'free')}</span><span><i class="bz"></i>${L('занят', 'zauzet', 'taken')}</span><span><i class="bk"></i>${L('не работает', 'ne radi', 'out of order')}</span></div>
+    <div class="lkerr" id="lke"></div>
+    <div class="lkbt">${cur.length ? `<button class="b w" id="lkx">${t.lk.clear}</button>` : ''}<button class="b o" id="lkok">${ic('check')}${t.lk.save}</button></div></div>`, { cls: 'sm lkdlg' });
   const sideOf = (i) => sides[i] || sides[i - 1] || sides[0] || def;
-  const mark = () => {
-    $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === sideOf(act)));
-    $$('#lkin label', dlg).forEach((l, i) => l.classList.toggle('act', cnt > 1 && i === act));
-    $('#lkh', dlg).hidden = cnt < 2;
+  const keyOf = (i) => nums[i] ? sideOf(i) + (+nums[i]) : '';
+  const grid = () => {
+    const sd = sideOf(act), max = info.max[sd.toLowerCase()] || (sd === 'F' ? 16 : 32);
+    const mine = new Map(); for (let i = 0; i < cnt; i++) if (nums[i]) mine.set(keyOf(i), i);
+    $('#lkg2', dlg).className = 'lkgrid ' + (sd === 'F' ? 'f' : 'm');
+    $('#lkg2', dlg).innerHTML = Array.from({ length: max }, (_, k) => k + 1).map(n => {
+      const key = sd + n, sel = mine.has(key), bk = info.broken.has(key), bz = info.used.has(key) && !own.has(key);
+      return `<button type="button" data-n="${n}" class="${sel ? 'on' : bk ? 'bk' : bz ? 'bz' : ''}" ${!sel && (bk || bz) ? 'disabled' : ''}>${n}</button>`;
+    }).join('');
+    $$('#lkg2 [data-n]', dlg).forEach(b => b.onclick = () => {
+      const n = b.dataset.n, key = sd + n;
+      if (mine.has(key)) { nums[mine.get(key)] = ''; act = mine.get(key); }
+      else { sides[act] = sd; nums[act] = n; const nx = Array.from({ length: cnt }, (_, i) => i).find(i => !nums[i]); if (nx !== undefined) act = nx; }
+      $('#lke', dlg).textContent = '';
+      draw();
+    });
+    ['M', 'F'].forEach(x => { const el = $('#lkf' + x, dlg); if (!el) return; const mx = info.max[x.toLowerCase()] || 0; let fr = 0; for (let n = 1; n <= mx; n++) { const k = x + n; if (!info.broken.has(k) && (!info.used.has(k) || own.has(k))) fr++; } el.textContent = `${L('свободно', 'slobodno', 'free')}: ${fr} ${L('из', 'od', 'of')} ${mx}`; });
   };
   const draw = () => {
     $$('#lkc button', dlg).forEach(b => b.classList.toggle('on', +b.dataset.c === cnt));
@@ -737,24 +755,20 @@ function lockerDialog(id, cur, gender, done) {
     for (let i = 0; i < cnt; i++) sides[i] = sideOf(i);
     sides = sides.slice(0, cnt);
     if (act >= cnt) act = cnt - 1;
-    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<label class="${sides[i] === 'F' ? 'f' : 'm'}"><button type="button" class="lksw" data-i="${i}" title="${esc(sides[i] === 'F' ? t.lk.women : t.lk.men)}">${PERSON[sides[i]]}<small>${sides[i] === 'F' ? t.lk.fL : t.lk.mL}</small></button><input class="inp" type="number" min="1" inputmode="numeric" data-i="${i}" value="${esc(nums[i] || '')}" placeholder="№"></label>`).join('');
-    $$('#lkin input', dlg).forEach(inp => {
-      inp.oninput = () => { nums[+inp.dataset.i] = inp.value.replace(/\D/g, '').slice(0, 3); $('#lke', dlg).textContent = ''; };
-      inp.onfocus = () => { act = +inp.dataset.i; mark(); };
-      inp.onkeydown = (e) => { if (e.key === 'Enter') save(); };
-    });
-    $$('#lkin .lksw', dlg).forEach(b => b.onclick = () => { const i = +b.dataset.i; act = i; sides[i] = sides[i] === 'F' ? 'M' : 'F'; $('#lke', dlg).textContent = ''; draw(); $$('#lkin input', dlg)[i]?.focus(); });
-    mark();
+    $('#lkin', dlg).innerHTML = Array.from({ length: cnt }, (_, i) => `<button type="button" data-i="${i}" class="lkslot ${sides[i] === 'F' ? 'f' : 'm'} ${i === act ? 'act' : ''} ${nums[i] ? 'has' : ''}">${PERSON[sides[i]]}<span><small>${cnt > 1 ? `${L('Ключ', 'Ključ', 'Key')} ${i + 1}` : L('Ключ', 'Ključ', 'Key')}</small><b>${nums[i] ? (sides[i] === 'F' ? t.lk.fL : t.lk.mL) + nums[i] : '—'}</b></span></button>`).join('');
+    $$('#lkin [data-i]', dlg).forEach(b => b.onclick = () => { act = +b.dataset.i; draw(); });
+    $$('#lkside button', dlg).forEach(b => b.classList.toggle('on', b.dataset.sd === sideOf(act)));
+    grid();
   };
   const save = async (clear) => {
     const keys = clear ? [] : nums.slice(0, cnt).map((n, i) => n ? sides[i] + (+n) : '').filter(Boolean);
     try { await api(`/api/admin/visits/${id}/locker`, { method: 'POST', body: { keys } }); dlg.close(); done(); }
     catch (e) { $('#lke', dlg).textContent = keyErr(e); }
   };
-  $$('#lkside button', dlg).forEach(b => b.onclick = () => { sides[act] = b.dataset.sd; if (cnt === 1) sides = [b.dataset.sd]; $('#lke', dlg).textContent = ''; draw(); $$('#lkin input', dlg)[act]?.focus(); });
-  $$('#lkc button', dlg).forEach(b => b.onclick = () => { const was = cnt; cnt = +b.dataset.c; draw(); if (cnt > was) { act = cnt - 1; mark(); } $$('#lkin input', dlg)[act]?.focus(); });
+  $$('#lkside button', dlg).forEach(b => b.onclick = () => { if (sides[act] !== b.dataset.sd) { sides[act] = b.dataset.sd; nums[act] = ''; } if (cnt === 1) sides = [b.dataset.sd]; $('#lke', dlg).textContent = ''; draw(); });
+  $$('#lkc button', dlg).forEach(b => b.onclick = () => { const was = cnt; cnt = +b.dataset.c; if (cnt > was) act = cnt - 1; draw(); });
   draw();
-  setTimeout(() => $('#lkin input', dlg)?.focus(), 50);
+  api('/api/admin/lockers').then(lk => { if (!lk || !dlg.isConnected) return; S.lkMax = lk.max; info = { max: lk.max, used: new Set(lk.used.map(u => u.key)), broken: new Set((lk.broken || []).map(b => b.key)) }; draw(); }).catch(() => {});
   $('#lkok', dlg).onclick = () => save();
   $('#lkx', dlg) && ($('#lkx', dlg).onclick = () => save(true));
 }
