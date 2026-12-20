@@ -392,8 +392,11 @@ async function pageHome(main, alive) {
 }
 async function dayCash(box) {
   if (!box) return;
-  const d = await api('/api/admin/day-cash').catch(() => null);
+  if (!S.cashDay || S.cashDay > localToday()) S.cashDay = localToday();
+  const d = await api(`/api/admin/day-cash?date=${S.cashDay}`).catch(() => null);
   if (!d || !box.isConnected) return;
+  S.cashDay = d.date;
+  const shOpen = S.cashOpen || (S.cashOpen = new Set());
   const n = (v) => `${din(v)} <small>${cu()}</small>`;
   const split = (x) => `<span class="dcm">${L('нал.', 'got.', 'cash')} ${din(x.cash)} · ${L('карта', 'kartica', 'card')} ${din(x.card)}</span>`;
   const block = (g, b) => {
@@ -418,12 +421,21 @@ async function dayCash(box) {
   };
   const c = d.cur, empty = !c.gym.list.length && !c.bar.items.length && !c.bar.free_qty && !c.gym.visits;
   const tm = (x) => x ? hm(x) : '00:00';
-  box.innerHTML = `<div class="dch"><h3>${ic('cash')}${L('Касса за сегодня', 'Kasa za danas', 'Today’s takings')}</h3>
-      ${c.open ? `<button class="b k sm dcbtn" id="dcsc">${ic('lock')}${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</button>` : `<button class="b g sm dcbtn" id="dcso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button>`}
-      <span class="dcdt"><small>${L('за день', 'za dan', 'today')}</small><b class="dct">${n(d.day_total)}</b></span></div>
-    <div class="dcsh ${c.open ? 'on' : 'off'}"><i></i><span><b>${c.open ? L('Смена открыта', 'Smena je otvorena', 'Shift is open') + (c.opened_at ? ` ${L('с', 'od', 'since')} ${hm(c.opened_at)}` : '') : L('Смена закрыта', 'Smena je zatvorena', 'Shift is closed')}</b><small>${c.open ? (c.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(c.opened_by) : '') : L('Нажмите «Открыть смену», чтобы начать новую', 'Kliknite „Otvori smenu“ da započnete novu', 'Press “Open shift” to start a new one')}</small></span><span class="dcss">${L('Итого смены', 'Ukupno smene', 'Shift total')}<b>${n(c.gym.total + c.bar.total)}</b></span></div>
-    ${c.open || !empty ? (!c.open ? `<div class="dcnote">${L('Оплаты после закрытия смены — они войдут в следующую смену', 'Uplate posle zatvaranja smene — ulaze u sledeću smenu', 'Payments after the shift was closed — they go to the next shift')}</div>` : '') + block(c.gym, c.bar) : ''}
-    ${d.closed.length ? `<div class="dcold"><div class="dcoh">${L('Закрытые смены за сегодня', 'Zatvorene smene danas', 'Shifts closed today')}</div>${d.closed.map((x, i) => `<details class="dcs" ${i === 0 ? 'open' : ''}><summary><span class="dcsn">${L('Смена', 'Smena', 'Shift')} ${d.closed.length - i}</span><span class="mono">${tm(x.opened_at)} – ${hm(x.closed_at)}</span><small>${[x.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(x.opened_by) : '', x.closed_by ? L('закрыл(а)', 'zatvorio/la', 'closed by') + ' ' + esc(x.closed_by) : ''].filter(Boolean).join(' · ')}</small><b class="mono">${n(x.gym.total + x.bar.total)}</b>${CARET}</summary>${block(x.gym, x.bar)}</details>`).join('')}</div>` : ''}`;
+  const past = !d.is_today;
+  box.innerHTML = `<div class="dch"><h3>${ic('cash')}${past ? L('Касса за', 'Kasa za', 'Takings for') + ' ' + dmy(d.date) : L('Касса за сегодня', 'Kasa za danas', 'Today’s takings')}</h3>
+      <div class="dcnav"><button type="button" class="b w sm" id="dcp" ${d.date <= d.min ? 'disabled' : ''} aria-label="prev">‹</button><input type="date" class="inp" id="dcd" min="${d.min}" max="${d.today}" value="${d.date}"><button type="button" class="b w sm" id="dcn" ${past ? '' : 'disabled'} aria-label="next">›</button>${past ? `<button type="button" class="b w sm" id="dct0">${L('Сегодня', 'Danas', 'Today')}</button>` : ''}</div>
+      ${past ? '' : c.open ? `<button class="b k sm dcbtn" id="dcsc">${ic('lock')}${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</button>` : `<button class="b g sm dcbtn" id="dcso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button>`}
+      <span class="dcdt ${past ? 'pst' : ''}"><small>${L('за день', 'za dan', 'for the day')}</small><b class="dct">${n(d.day_total)}</b></span></div>
+    ${past ? `<div class="dcsh off"><i></i><span><b>${L('Смен за день', 'Smena za dan', 'Shifts that day')}: ${d.closed.length}</b><small>${d.closed.length ? L('Нажмите на смену, чтобы посмотреть её таблицу', 'Kliknite na smenu da vidite tabelu', 'Click a shift to see its table') : L('В этот день смены не закрывали', 'Tog dana smene nisu zatvarane', 'No shifts were closed that day')}</small></span></div>
+    ${empty ? '' : `<div class="dcnote">${d.closed.length ? L('После закрытия последней смены', 'Posle zatvaranja poslednje smene', 'After the last shift was closed') : L('Весь день без закрытия смены', 'Ceo dan bez zatvaranja smene', 'The whole day without closing a shift')}</div>` + block(c.gym, c.bar)}` : `<div class="dcsh ${c.open ? 'on' : 'off'}"><i></i><span><b>${c.open ? L('Смена открыта', 'Smena je otvorena', 'Shift is open') + (c.opened_at ? ` ${L('с', 'od', 'since')} ${hm(c.opened_at)}` : '') : L('Смена закрыта', 'Smena je zatvorena', 'Shift is closed')}</b><small>${c.open ? (c.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(c.opened_by) : '') : L('Нажмите «Открыть смену», чтобы начать новую', 'Kliknite „Otvori smenu“ da započnete novu', 'Press “Open shift” to start a new one')}</small></span><span class="dcss">${L('Итого смены', 'Ukupno smene', 'Shift total')}<b>${n(c.gym.total + c.bar.total)}</b></span></div>
+    ${c.open || !empty ? (!c.open ? `<div class="dcnote">${L('Оплаты после закрытия смены — они войдут в следующую смену', 'Uplate posle zatvaranja smene — ulaze u sledeću smenu', 'Payments after the shift was closed — they go to the next shift')}</div>` : '') + block(c.gym, c.bar) : ''}`}
+    ${d.closed.length ? `<div class="dcold"><div class="dcoh">${past ? L('Закрытые смены', 'Zatvorene smene', 'Closed shifts') + ' · ' + dmy(d.date) : L('Закрытые смены за сегодня', 'Zatvorene smene danas', 'Shifts closed today')}</div>${d.closed.map((x, i) => `<details class="dcs" data-sid="${x.id}" ${shOpen.has(x.id) ? 'open' : ''}><summary><span class="dcsn">${L('Смена', 'Smena', 'Shift')} ${d.closed.length - i}</span><span class="mono">${tm(x.opened_at)} – ${hm(x.closed_at)}</span><small>${[x.opened_by ? L('открыл(а)', 'otvorio/la', 'opened by') + ' ' + esc(x.opened_by) : '', x.closed_by ? L('закрыл(а)', 'zatvorio/la', 'closed by') + ' ' + esc(x.closed_by) : ''].filter(Boolean).join(' · ')}</small><b class="mono">${n(x.gym.total + x.bar.total)}</b>${CARET}</summary>${block(x.gym, x.bar)}</details>`).join('')}</div>` : ''}`;
+  $$('details.dcs', box).forEach(el => el.addEventListener('toggle', () => { const id = +el.dataset.sid; if (el.open) shOpen.add(id); else shOpen.delete(id); }));
+  const goDay = (x) => { S.cashDay = x; dayCash(box); };
+  $('#dcd', box).onchange = () => { if ($('#dcd', box).value) goDay($('#dcd', box).value); };
+  $('#dcp', box).onclick = () => goDay(addDaysLocal(d.date, -1));
+  $('#dcn', box).onclick = () => goDay(addDaysLocal(d.date, 1));
+  $('#dct0', box) && ($('#dct0', box).onclick = () => goDay(localToday()));
   $('#dcsc', box) && ($('#dcsc', box).onclick = () => {
     const tot = c.gym.total + c.bar.total;
     const dlg = modal(`<div class="mh"><div><h2>${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</h2><small>${esc(S.me.name)} · ${c.opened_at ? hm(c.opened_at) : '00:00'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
@@ -611,7 +623,7 @@ async function pageVisits(main, alive) {
     load().then(() => { const b = $('#vcolb'); if (b) vColsMenu(b); });
   }, 'cols');
   const FCW = { in: '64px', name: 'minmax(200px,1fr)', out: '76px', dur: '90px', keys: '130px', kret: '170px', ev: '170px', src: '96px' };
-  const FCK = ['in', 'name', 'out', 'dur', 'keys', 'kret', 'ev', 'src'];
+  const FCK = ['name', 'in', 'out', 'dur', 'keys', 'kret', 'ev', 'src'];
   const fhid = new Set((() => { try { return JSON.parse(localStorage.xg_feed_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && FCW[k]));
   const fName = (k) => ({ in: L('Вход', 'Ulaz', 'In'), name: t.cl.name, out: L('Выход', 'Izlaz', 'Out'), dur: L('В зале', 'U teretani', 'Time'), keys: L('Ключи', 'Ključevi', 'Keys'), kret: L('Возврат ключа', 'Povrat ključa', 'Key return'), ev: L('Статус', 'Status', 'Status'), src: L('Как', 'Kako', 'How') })[k];
   const fs = S.fsort || (S.fsort = (() => { try { return JSON.parse(localStorage.xg_fsort || 'null'); } catch { return null; } })() || { k: 'in', dir: 'desc' });

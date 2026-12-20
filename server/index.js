@@ -536,17 +536,30 @@ function cashOf(from, to) {
 }
 db.exec('CREATE TABLE IF NOT EXISTS cash_shifts (id INTEGER PRIMARY KEY, opened_at TEXT NOT NULL, opened_by INTEGER, closed_at TEXT, closed_by INTEGER)');
 const dayStart = (td) => addDays(td, -1) + ' 99';
+if (!process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shifts WHERE closed_at < ?', today())) {
+  const ads = qa('SELECT id FROM admins WHERE deleted = 0 ORDER BY id LIMIT 2').map(a => a.id);
+  const a1 = ads[0] || null, a2 = ads[1] || a1;
+  for (let k = 4; k >= 1; k--) {
+    const d = addDays(today(), -k);
+    run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?,?,?,?)', d + ' 08:00:00', a1, d + ' 14:00:00', a1);
+    run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?,?,?,?)', d + ' 14:00:00', a2, d + ' 22:00:00', a2);
+  }
+}
 const cashOpenRow = () => q1('SELECT s.*, a.name ob FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by WHERE s.closed_at IS NULL ORDER BY s.id DESC LIMIT 1');
 const cashClosedToday = (td) => qa('SELECT s.*, a.name ob, b.name cb FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by LEFT JOIN admins b ON b.id = s.closed_by WHERE s.closed_at IS NOT NULL AND substr(s.closed_at, 1, 10) = ? ORDER BY s.closed_at', td);
-A('GET', '/api/admin/day-cash', null, () => {
-  const td = today(), END = td + ' 99';
+A('GET', '/api/admin/day-cash', null, ({ query }) => {
+  const now = today(), min = addDays(now, -92);
+  let td = /^\d{4}-\d{2}-\d{2}$/.test(query?.date || '') ? query.date : now;
+  if (td < min) td = min;
+  if (td > now) td = now;
+  const isToday = td === now, END = td + ' 99';
   const rows = cashClosedToday(td);
   let prev = dayStart(td);
   const closed = rows.map(r => { const x = { id: r.id, opened_at: r.opened_at.slice(0, 10) === td ? r.opened_at : null, closed_at: r.closed_at, opened_by: r.ob || null, closed_by: r.cb || null, ...cashOf(prev, r.closed_at) }; prev = r.closed_at; return x; }).reverse();
-  const op = cashOpenRow();
-  const cur = { open: !!op || !rows.length, opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, since_close: !op && rows.length ? prev : null, ...cashOf(prev, END) };
+  const op = isToday ? cashOpenRow() : null;
+  const cur = { open: isToday && (!!op || !rows.length), opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, since_close: !op && rows.length ? prev : null, ...cashOf(prev, END) };
   const day = cashOf(dayStart(td), END);
-  return { gym: cur.gym, bar: cur.bar, cur, closed, day_total: day.gym.total + day.bar.total };
+  return { date: td, today: now, min, is_today: isToday, gym: cur.gym, bar: cur.bar, cur, closed, day_total: day.gym.total + day.bar.total };
 });
 A('POST', '/api/admin/cash-shift/close', null, ({ admin }) => {
   const td = today(), now = nowLocal();
