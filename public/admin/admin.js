@@ -189,11 +189,21 @@ function navBtns() {
   b.disabled = !n.canGoBack; f.disabled = !n.canGoForward;
 }
 window.addEventListener('hashchange', () => setTimeout(navBtns, 0));
+const updCheck = async () => {
+  try {
+    const tx = await fetch('/shared/version.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text());
+    const nv = (tx.match(/admin:\s*'([^']+)'/) || [])[1];
+    const b = $('#hrf');
+    if (nv && nv !== VERSION.admin && b && !b.classList.contains('upd')) { b.classList.add('upd'); b.title = L(`Вышло обновление ${nv} — нажмите, чтобы обновить`, `Dostupna je nova verzija ${nv} — kliknite da osvežite`, `Update ${nv} is out — click to reload`); }
+  } catch {}
+};
+setInterval(updCheck, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
 function shell() {
   root.innerHTML = `
   <header class="tb">
     ${LOGO()}<span class="role">${esc(S.me.role || t.admin)}</span>
-    <div class="hnav"><button class="athm" id="hbk" title="${esc(L('Назад', 'Nazad', 'Back'))}" aria-label="${esc(L('Назад', 'Nazad', 'Back'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="athm" id="hfw" title="${esc(L('Вперёд', 'Napred', 'Forward'))}" aria-label="${esc(L('Вперёд', 'Napred', 'Forward'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="hnav"><button class="athm" id="hbk" title="${esc(L('Назад', 'Nazad', 'Back'))}" aria-label="${esc(L('Назад', 'Nazad', 'Back'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="athm" id="hfw" title="${esc(L('Вперёд', 'Napred', 'Forward'))}" aria-label="${esc(L('Вперёд', 'Napred', 'Forward'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button class="athm" id="hrf" title="${esc(L('Обновить программу', 'Osveži program', 'Reload the program'))}" aria-label="${esc(L('Обновить программу', 'Osveži program', 'Reload the program'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button></div>
     <div class="srch">${ic('search')}<input id="gs" placeholder="${esc(t.search)}" autocomplete="off"><kbd>F2</kbd><div class="sres" id="gsr" hidden></div></div>
     <span class="sp"></span>
     <span class="live ${S.live ? '' : 'off'}" id="live"><i></i>${S.live ? t.live : t.offline}</span>
@@ -223,6 +233,7 @@ function shell() {
   $('#afs').onclick = toggleFs;
   $('#hbk').onclick = () => history.back();
   $('#hfw').onclick = () => history.forward();
+  $('#hrf').onclick = () => { $('#hrf').classList.add('spin'); location.reload(); };
   navBtns();
   const rms = $('#rms');
   $('#rmr').onclick = (e) => { e.stopPropagation(); rms.hidden = !rms.hidden; $('#rmr').classList.toggle('on', !rms.hidden); };
@@ -557,7 +568,7 @@ async function pageVisits(main, alive) {
         <div class="cardw"><div class="ch"><h3>${t.vis.manualT}</h3><small>${t.vis.manualS}</small></div>
           <div style="padding:0 20px 14px;position:relative"><input class="inp" id="ms" placeholder="${esc(t.search)}" style="padding-left:44px" autocomplete="off"><span style="position:absolute;left:34px;top:12px;color:#8b8b93">${ic('search')}</span></div>
           <div class="tbl" id="mr"></div></div>
-        <div class="cardw tbl"><div class="ch"><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><div id="ing"></div></div>
+        <div class="cardw tbl"><div class="ch ingh"><div><h3>${t.vis.inGym} · <span id="ic"></span></h3><small>${t.vis.autoNote}</small></div><button type="button" class="b w sm colb" id="vcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div><div id="ing"></div></div>
         <div class="cardw lkc"><div class="ch"><div><h3>${ic('key')} ${t.lk.title}</h3><small id="lks"></small></div><button type="button" class="b w sm lkmode" id="lkmode" data-tt="${esc(L('Нажмите, затем выберите номер шкафчика, у которого сломан замок или потерян ключ', 'Pritisnite, pa izaberite broj ormarića sa pokvarenom bravom ili izgubljenim ključem', 'Press, then pick the locker whose lock is broken or key is lost'))}"><img src="/shared/img/lock-broken.png" alt="">${L('Сломан / потерян', 'Pokvaren / izgubljen', 'Broken / lost')}</button></div><div id="lkm"></div><div class="lkg" id="lkg"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
@@ -568,6 +579,17 @@ async function pageVisits(main, alive) {
       </div></div>`;
   bindQuick(main);
   let fresh = new Set();
+  const VCW = { name: 'minmax(120px,1fr)', key: '90px', in: '48px', time: '70px', plan: 'minmax(80px,120px)', end: '84px', status: 'minmax(96px,auto)' };
+  const VCK = ['name', 'key', 'in', 'time', 'plan', 'end', 'status'];
+  const vhid = new Set((() => { try { return JSON.parse(localStorage.xg_vis_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && VCW[k]));
+  const vColName = (k) => ({ name: t.cl.name, key: t.lk.col, in: t.vis.in, time: t.vis.time, plan: t.cl.plan, end: t.cl.until, status: t.cl.status })[k];
+  const vCols = () => `grid-template-columns:${VCK.filter(k => !vhid.has(k)).map(k => VCW[k]).join(' ')} 40px`;
+  const vColsMenu = (anchor) => ddMenu(anchor, `<div class="ddt">${L('Что показывать в таблице', 'Šta prikazati u tabeli', 'Show in table')}</div>` + VCK.map(k => `<button data-v="${k}" class="colo" ${k === 'name' ? 'disabled' : ''}><span class="ckb ${vhid.has(k) ? '' : 'on'}">${ic('check')}</span>${esc(vColName(k))}${k === 'name' ? `<small>${L('всегда', 'uvek', 'always')}</small>` : ''}</button>`).join('') + (vhid.size ? `<button data-v="all" class="colr">${L('Показать все столбцы', 'Prikaži sve kolone', 'Show all columns')}</button>` : ''), (k) => {
+    if (k === 'all') vhid.clear(); else if (k !== 'name') { if (vhid.has(k)) vhid.delete(k); else vhid.add(k); }
+    try { localStorage.xg_vis_hide = JSON.stringify([...vhid]); } catch {}
+    load().then(() => { const b = $('#vcolb'); if (b) vColsMenu(b); });
+  }, 'cols');
+  $('#vcolb').onclick = (e) => { e.preventDefault(); if (document.querySelector('.ddm.cols')) { document.querySelector('.ddm.cols').remove(); return; } vColsMenu($('#vcolb')); };
   const load = async () => {
     const d = await api('/api/admin/visits/live');
     if (!alive()) return;
@@ -575,16 +597,23 @@ async function pageVisits(main, alive) {
     $('#ic').textContent = d.in_gym.length;
     const vs = S.vsort || (S.vsort = (() => { try { return JSON.parse(localStorage.xg_vsort || 'null'); } catch { return null; } })() || { k: '', dir: 'asc' });
     const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
-    const kv = { name: (v) => v.name || '', key: (v) => v.keys.length ? (keySide(v.keys[0]) === 'F' ? 1000 : 0) + +String(v.keys[0]).slice(1) : 1e6, in: (v) => v.checkin_at, time: (v) => v.seconds, plan: (v) => v.reason === 'unpaid' ? -1e6 : v.days_left ?? 1e6 };
+    const kv = { name: (v) => v.name || '', key: (v) => v.keys.length ? (keySide(v.keys[0]) === 'F' ? 1000 : 0) + +String(v.keys[0]).slice(1) : 1e6, in: (v) => v.checkin_at, time: (v) => v.seconds, plan: (v) => v.client_id ? planNameById(v.plan_id) || '~' : '~~', end: (v) => v.end_date || '9999-99-99', status: (v) => v.reason === 'unpaid' || v.reason === 'expired' ? -1e6 : v.staff ? 1e5 : v.days_left ?? 1e6 };
     const rows = vs.k && kv[vs.k] ? [...d.in_gym].sort((a, b) => { const x = kv[vs.k](a), y = kv[vs.k](b); return (typeof x === 'string' ? coll.compare(x, y) : x - y) * (vs.dir === 'desc' ? -1 : 1); }) : d.in_gym;
     const vh = (k, label) => `<button class="sth ${vs.k === k ? 'on' : ''}" data-vs="${k}">${esc(label)}${SORT_IC[vs.k === k ? vs.dir : '']}</button>`;
-    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th vsh" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">${vh('name', t.cl.name)}${vh('key', t.lk.col)}${vh('in', t.vis.in)}${vh('time', t.vis.time)}${vh('plan', t.cl.plan)}<span></span></div>` + rows.map(v => `
-      <div class="tr hv" style="grid-template-columns:minmax(150px,1fr) 104px 56px 76px 100px 96px">
-        <a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.client_id || v.source === 'admin' ? `<small>${[v.client_id ? '№ ' + v.client_id : '', v.source === 'admin' ? t.vis.manual : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></a>
-        <span><button class="kch ${v.keys.length ? (new Set(v.keys.map(keySide)).size > 1 ? 'mx' : keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>
-        <span class="mono">${hm(v.checkin_at)}</span><span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>
-        <span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.reason === 'expired' ? `<span class="pill bad">${L('Просрочен', 'Istekla', 'Expired')}</span>` : v.staff ? `<span class="pill stf">${esc(v.staff_role || t.st.staff)}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>
-        <span style="text-align:right"><button class="b w sm" data-out="${v.id}">${ic('logout')}${t.vis.checkout}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
+    const vis = VCK.filter(k => !vhid.has(k)), cols = vCols();
+    const cell = {
+      name: (v) => `<a class="who" href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}">${v.client_id ? avatar({ id: v.client_id, has_photo: v.has_photo, name: v.name }) : `<span class="av o">${ic('user', 'ic tiny')}</span>`}<span><b>${esc(v.name)}</b>${v.client_id || v.source === 'admin' ? `<small>${[v.client_id ? '№ ' + v.client_id : '', v.source === 'admin' ? t.vis.manual : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></a>`,
+      key: (v) => `<span><button class="kch ${v.keys.length ? (new Set(v.keys.map(keySide)).size > 1 ? 'mx' : keySide(v.keys[0]) === 'F' ? 'f' : '') : 'no'}" data-lk="${v.id}" data-k="${esc(JSON.stringify(v.keys))}" data-g="${esc(v.gender || '')}" title="${esc(t.lk.set)}">${v.keys.length ? v.keys.map(keyChip).join('') : '+'}</button></span>`,
+      in: (v) => `<span class="mono">${hm(v.checkin_at)}</span>`,
+      time: (v) => `<span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>`,
+      plan: (v) => `<span class="vpl">${esc(v.client_id ? planNameById(v.plan_id) || '—' : t.vis.guest.split('·')[0].trim())}</span>`,
+      end: (v) => `<span class="mono ${v.days_left != null && v.days_left < 1 ? 'vexp' : ''}">${v.end_date ? dmy(v.end_date) : '—'}</span>`,
+      status: (v) => `<span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.reason === 'expired' ? `<span class="pill bad">${L('Просрочен', 'Istekla', 'Expired')}</span>` : v.staff ? `<span class="pill stf">${esc(v.staff_role || t.st.staff)}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>`,
+    };
+    $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th vsh" style="${cols}">${vis.map(k => vh(k, vColName(k))).join('')}<span></span></div>` + rows.map(v => `
+      <div class="tr hv" style="${cols}">${vis.map(k => cell[k](v)).join('')}
+        <span style="text-align:right"><button class="b w sm" data-out="${v.id}" title="${esc(t.vis.checkout)}" aria-label="${esc(t.vis.checkout)}">${ic('logout')}</button></span></div>`).join('') : `<div class="empty">${t.vis.empty}</div>`;
+    const vb = $('#vcolb'); if (vb) { vb.classList.toggle('on', vhid.size > 0); vb.querySelector('em').textContent = vhid.size ? `${VCK.length - vhid.size}/${VCK.length}` : ''; }
     $('#feed').innerHTML = d.events.length ? d.events.slice(0, 30).map(v => {
       const type = v.status === 'denied' ? 'denied' : (v.checkout_at && v.checkout_at.slice(0, 10) === localToday() ? 'out' : 'in');
       const time = type === 'out' ? v.checkout_at : v.checkin_at;
@@ -594,7 +623,7 @@ async function pageVisits(main, alive) {
         <a href="${v.client_id ? '#/client/' + v.client_id : '#/visits'}"><b>${esc(v.name)}</b></a><span class="tag">${tag}</span></div>`;
     }).join('') : `<div class="empty">${t.vis.emptyFeed}</div>`;
     fresh = new Set();
-    $$('[data-vs]').forEach(b => b.onclick = () => { const k = b.dataset.vs, d0 = k === 'time' ? 'desc' : 'asc'; S.vsort = vs.k !== k ? { k, dir: d0 } : vs.dir === d0 ? { k, dir: d0 === 'asc' ? 'desc' : 'asc' } : { k: '', dir: 'asc' }; try { localStorage.xg_vsort = JSON.stringify(S.vsort); } catch {} load(); });
+    $$('[data-vs]').forEach(b => b.onclick = () => { const k = b.dataset.vs, d0 = k === 'time' || k === 'end' ? 'desc' : 'asc'; S.vsort = vs.k !== k ? { k, dir: d0 } : vs.dir === d0 ? { k, dir: d0 === 'asc' ? 'desc' : 'asc' } : { k: '', dir: 'asc' }; try { localStorage.xg_vsort = JSON.stringify(S.vsort); } catch {} load(); });
     $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
     $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, JSON.parse(b.dataset.k || '[]'), b.dataset.g, load));
     const lk = await api('/api/admin/lockers').catch(() => null);
@@ -632,6 +661,7 @@ async function pageVisits(main, alive) {
   };
   door();
   let tm;
+  $('#ms').onkeydown = (e) => { if (e.key === 'Enter') { const b = $('#mr [data-tg]'); if (b) b.click(); } };
   $('#ms').oninput = () => {
     clearTimeout(tm);
     const q = $('#ms').value.trim();
@@ -639,7 +669,7 @@ async function pageVisits(main, alive) {
     tm = setTimeout(async () => {
       const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=6`);
       $('#mr').innerHTML = r.clients.map(c => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto 130px">
-        <a class="who" href="#/client/${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></span></a>${statusPill(c)}
+        <a class="who" href="#/client/${c.id}">${avatar(c)}<span><b>${hl(c.name, q)}</b><small>№ ${hl(String(c.id), q, true)} · ${hl(c.phone || '', q, true)}${c.card_no ? ` · ${L('стар. карта', 'stara kartica', 'old card')} ${hl(String(c.card_no), q, true)}` : ''}</small></span></a>${statusPill(c)}
         <span style="text-align:right">${c.in_gym ? `<button class="b w sm" data-tg="${c.id}">${ic('logout')}${t.vis.out}</button>` : `<button class="b ${c.status === 'expired' || c.status === 'none' ? 'r' : 'k'} sm" data-tg="${c.id}">${ic('login')}${t.vis.in}</button>`}</span></div>`).join('') || `<div class="empty">—</div>`;
       const found = r.clients;
       $$('[data-tg]').forEach(b => b.onclick = async () => {
@@ -649,11 +679,12 @@ async function pageVisits(main, alive) {
         if (!r) return;
         if (r.result === 'denied') toast(`${t.vis.denied}: ${t.vis['reason' + (r.reason === 'none' ? 'None' : r.reason === 'future' ? 'Future' : 'Expired')]}`, 'bad');
         $('#ms').value = ''; $('#mr').innerHTML = ''; load();
+        if (r.result === 'in' && r.visit && !(r.keys || []).length) lockerDialog(r.visit.id, [], c?.gender, load);
       });
     }, 150);
   };
   $('#gb') && ($('#gb').onclick = async () => {
-    await api('/api/admin/guest', { method: 'POST', body: { name: $('#gn').value } }).then(() => { $('#gn').value = ''; load(); }).catch(e => toast(errMsg(e), 'bad'));
+    await api('/api/admin/guest', { method: 'POST', body: { name: $('#gn').value } }).then((r) => { $('#gn').value = ''; load(); if (r?.id) lockerDialog(r.id, [], '', load); }).catch(e => toast(errMsg(e), 'bad'));
   });
 }
 
@@ -1096,6 +1127,7 @@ async function pageForm(id, main = $('#main')) {
           <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
           <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="064 123 45 67" value="${esc(c?.phone || '')}"></label>
           <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
+          <label class="fld"><span>${L('Пол', 'Pol', 'Gender')} <em>${L('для раздевалки', 'za svlačionicu', 'for the locker room')}</em></span><select class="inp" name="gender"><option value="">${L('не указан', 'nije navedeno', 'not set')}</option><option value="m" ${c?.gender === 'm' ? 'selected' : ''}>${L('Мужской', 'Muški', 'Male')}</option><option value="f" ${c?.gender === 'f' ? 'selected' : ''}>${L('Женский', 'Ženski', 'Female')}</option></select></label>
           <label class="fld full adr"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" autocomplete="off" value="${esc(c?.address || '')}"><div class="sres" id="adr" hidden></div></label>
           ${c && can('payments_edit') ? `<label class="fld cpf"><span>${L('Индивидуальная цена в месяц', 'Individualna mesečna cena', 'Individual monthly price')} <em>${t.reg.opt}</em></span><input class="inp" name="custom_price" type="number" min="1" step="50" inputmode="numeric" placeholder="${esc(L(`обычная: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`, `standardna: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`, `standard: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`))}" value="${c.custom_price || ''}"><small class="muted">${L('По договорённости. Пусто — обычная цена. Новые клиенты платят обычную цену.', 'Po dogovoru. Prazno — standardna cena. Novi članovi plaćaju standardnu cenu.', 'By agreement. Empty — standard price. New members pay the standard price.')}</small></label>` : ''}
           <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
@@ -1178,6 +1210,7 @@ async function pageForm(id, main = $('#main')) {
     const body = { first_name: f.first_name.value, last_name: f.last_name.value, phone: f.phone.value, birthday: f.birthday.value || null, address: f.address.value, note: f.note.value,
       lang: f.lang.value, consent_bday: f.consent_bday.checked, photo: st.photo || undefined };
     if (f.custom_price) body.custom_price = f.custom_price.value.trim() === '' ? null : +f.custom_price.value;
+    if (f.gender) body.gender = f.gender.value || null;
     $('#save').disabled = true;
     try {
       if (c) { await api(`/api/admin/clients/${c.id}`, { method: 'PUT', body }); S.photoVer = Date.now(); toast(t.reg.saved); location.hash = `#/client/${c.id}`; return; }
@@ -1333,6 +1366,7 @@ async function pageClient(id, main = $('#main')) {
           ${c.address ? `<dt>${t.cc.addr}</dt><dd>${esc(c.address)}</dd>` : ''}
           <dt>${t.cc.since}</dt><dd>${dmy(c.created_at.slice(0, 10))}</dd>
           ${c.card_no ? `<dt>${t.cc.card}</dt><dd>#${esc(c.card_no)}</dd>` : ''}
+          ${c.gender ? `<dt>${L('Пол', 'Pol', 'Gender')}</dt><dd>${c.gender === 'f' ? L('Женский', 'Ženski', 'Female') : L('Мужской', 'Muški', 'Male')}</dd>` : ''}
           ${c.custom_price ? `<dt>${L('Цена в месяц', 'Mesečna cena', 'Monthly price')}</dt><dd><b>${din(c.custom_price)} ${cu()}</b> <span class="muted">· ${L('индивидуальная', 'individualna', 'individual')}</span></dd>` : ''}
           <dt>${t.cc.app}</dt><dd>${d.device ? `<span class="pill ok">${t.cc.appOn}</span>` : `<span class="pill" style="background:var(--pill0)">${t.cc.appOff}</span>`}</dd>
           ${c.note ? `<dt>${t.cc.note}</dt><dd style="font-weight:500">${esc(c.note)}</dd>` : ''}</dl></div>
@@ -1479,7 +1513,7 @@ function openGuest() {
   $$('#g_m button', m).forEach(b => b.onclick = () => { method = b.dataset.m; $$('#g_m button', m).forEach(x => x.classList.toggle('on', x === b)); });
   const go = async () => {
     const name = $('#g_n', m).value.trim();
-    try { await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} ${cu()}`, 'ok'); m.close(); }
+    try { const r = await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} ${cu()}`, 'ok'); m.close(); S.lkReload?.(); if (r?.id) lockerDialog(r.id, [], '', () => S.lkReload?.()); }
     catch (e) { toast(errMsg(e), 'bad'); }
   };
   $('#g_ok', m).onclick = go;

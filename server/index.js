@@ -561,7 +561,7 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
   const now = nowLocal();
   const map = (v) => ({ ...v, keys: keysOf(v), name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, v.checkout_at || now), seconds: secondsBetween(v.checkin_at, v.checkout_at || now) });
   return {
-    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.gender, c.staff, c.staff_role FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.plan_id, c.card_no, c.gender, c.staff, c.staff_role FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
     events: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.checkin_at >= ? AND (substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ?) ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, addDays(td, -1), td, td).map(map),
@@ -993,7 +993,7 @@ A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   if (!body.consent_data) fail(400, 'consent_required');
   const id = tx(() => {
     const id = run(`INSERT INTO clients(id, first_name, last_name, phone, birthday, address, note, gender, consent_data, consent_bday, lang, card_no, created_at, created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, nextClientId(), v.first, v.last, v.phone, v.bday, v.address, v.note, body.gender || null, 1, body.consent_bday === false ? 0 : 1,
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, nextClientId(), v.first, v.last, v.phone, v.bday, v.address, v.note, ['m', 'f'].includes(body.gender) ? body.gender : null, 1, body.consent_bday === false ? 0 : 1,
       ['ru', 'sr', 'en'].includes(body.lang) ? body.lang : 'sr', body.card_no || null, nowLocal(), admin.id).lastInsertRowid;
     audit(admin.id, 'client.create', `${v.first}${v.last ? ' ' + v.last : ''} #${id}`);
     if (body.staff) {
@@ -1013,6 +1013,7 @@ A('PUT', '/api/admin/clients/:id', 'clients', ({ params, body, admin }) => {
   const v = validateClient({ ...c, ...body });
   run('UPDATE clients SET first_name = ?, last_name = ?, phone = ?, birthday = ?, address = ?, note = ?, consent_bday = ?, lang = ? WHERE id = ?',
     v.first, v.last, v.phone, v.bday, v.address, v.note, body.consent_bday === undefined ? c.consent_bday : (body.consent_bday ? 1 : 0), body.lang || c.lang, c.id);
+  if (body.gender !== undefined) run('UPDATE clients SET gender = ? WHERE id = ?', ['m', 'f'].includes(body.gender) ? body.gender : null, c.id);
   if (body.custom_price !== undefined && can(admin, 'payments_edit')) {
     const cp = body.custom_price === null || body.custom_price === '' ? null : Math.round(+body.custom_price);
     if (cp !== null && !(cp > 0 && cp < 1e7)) fail(400, 'bad_price');
