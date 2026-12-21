@@ -1662,3 +1662,5 @@ html.ph .lkgrid{grid-template-columns:repeat(6,1fr)}
 #feed .tr:hover .fdel{opacity:1}
 #feed .fdel:hover{color:#e0453a;border-color:#e0453a}
 #feed .fdel .ic{margin:0}
+html.wlo{--body:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}
+html.wlo body{-webkit-font-smoothing:auto;text-rendering:optimizeLegibility}
