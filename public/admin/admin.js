@@ -463,7 +463,7 @@ function homeTiles(main) {
   const def = all.map(el => el.dataset.k);
   const rk = (k) => { const i = saved.indexOf(k); return i >= 0 ? i : k.startsWith('a_') ? -10 + def.indexOf(k) : 99 + def.indexOf(k); };
   if (saved.length) all.slice().sort((a, b) => rk(a.dataset.k) - rk(b.dataset.k)).forEach(el => box.appendChild(el));
-  const SZ = { s: [1, 1], sw: [2, 1], n: [1, 2], w: [2, 2], t: [1, 4], b: [2, 4] }, SZN = ['s', 'sw', 'n', 'w', 't', 'b'];
+  const SZ = { s: [1, 1], sw: [2, 1], n: [1, 2], w: [2, 2], n3: [1, 3], w3: [2, 3], t: [1, 4], b: [2, 4] }, SZN = Object.keys(SZ);
   const SZT = { n: L('Обычный', 'Običan', 'Normal'), w: L('Широкий ×2', 'Širok ×2', 'Wide ×2'), t: L('Высокий ×2', 'Visok ×2', 'Tall ×2'), b: L('Большой 2×2', 'Veliki 2×2', 'Large 2×2') };
   const szIc = (z) => `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="${z === 'w' || z === 'b' ? 18 : 9}" height="${z === 't' || z === 'b' ? 18 : 9}" rx="2"/></svg>`;
   const szOf = (el) => (S.home?.sizes || {})[el.dataset.k];
@@ -477,9 +477,9 @@ function homeTiles(main) {
       let [w, h] = SZ[z] || SZ.n; w = Math.min(w, cols); if (ph) h = Math.min(h, 2);
       el.style.gridColumn = `span ${w}`; el.style.gridRow = `span ${h}`;
       el.classList.toggle('half', h === 1);
-      el.classList.toggle('low', big && h === 2);
-      el.classList.toggle('tall', big && h === 4 && w === 1);
-      el.classList.toggle('szb', !big && h === 4 && w === 2);
+      el.classList.toggle('low', big && (h === 2 || (h === 3 && w === 2)));
+      el.classList.toggle('tall', big && h >= 3 && w === 1);
+      el.classList.toggle('szb', !big && h >= 3 && w === 2);
     }
   };
   fit();
@@ -578,7 +578,7 @@ function homeTiles(main) {
     e.preventDefault();
     const { el, left, top, cw, unit, gap, cols } = rsz;
     const w = Math.min(cols, e.clientX - left > cw * 1.45 ? 2 : 1);
-    const n = Math.max(1, Math.round((e.clientY - top + gap) / unit)), h = n <= 1 ? 1 : n <= 2 || document.documentElement.classList.contains('ph') ? 2 : 4;
+    const n = Math.max(1, Math.min(4, Math.round((e.clientY - top + gap) / unit))), h = document.documentElement.classList.contains('ph') ? Math.min(n, 2) : n;
     const z = Object.keys(SZ).find(k => SZ[k][0] === w && SZ[k][1] === h) || 'n';
     if (z === rsz.z) return;
     rsz.z = z;
