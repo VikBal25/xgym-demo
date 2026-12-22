@@ -1799,3 +1799,24 @@ html.ph .dbacts{grid-template-columns:1fr}
 input.hclr{padding-right:40px!important}
 .tb .srch.hasv kbd{display:none}
 .tb .srch input.hclr{padding-right:40px!important}
+.modal.pedm .mh{padding-bottom:6px}
+.modal.pedm .mb{padding-top:6px}
+.pear{display:flex;align-items:flex-end;gap:12px}
+.pear .fld{flex:0 0 190px;margin:0}
+.pear .segl{flex:0 0 auto;margin:0;height:46px}
+.modal.pedm .ped{margin-top:12px;padding:10px 12px;gap:7px}
+.modal.pedm .pedh{flex-wrap:nowrap}
+.modal.pedm .pedh b{margin-right:auto}
+.modal.pedm .pedh .pedn{font-size:12.5px;white-space:nowrap}
+.modal.pedm #pe_td{flex:0 0 auto}
+.modal.pedm .grid-f .fld{margin:0}
+.modal.pedm .grid-f .inp{height:40px}
+.modal.pedm .rcal{gap:10px}
+.modal.pedm .rct{margin-bottom:4px;font-size:13px}
+.modal.pedm .rcw{padding-bottom:2px}
+.modal.pedm .rcg{row-gap:2px}
+.modal.pedm .rcd{height:27px;font-size:12.5px}
+.modal.pedm .pehint{font-size:11.5px}
+.pewas{font-size:12px;margin:10px 0 0}
+.modal.pedm .acts{margin-top:12px}
+html.ph .pear{flex-wrap:wrap}html.ph .pear .fld{flex:1 1 100%}html.ph .modal.pedm .pedh{flex-wrap:wrap}
