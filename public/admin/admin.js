@@ -341,12 +341,13 @@ function pageLogin() {
   root.innerHTML = `<div class="login"><div class="pic"></div><form class="f" id="lf">
     ${LOGO()}<h1>${t.login.title}</h1><p>${t.login.sub}</p>
     <label class="fld">${t.login.user}<input class="inp" name="u" autocomplete="username" autofocus></label>
-    <label class="fld">${t.login.pass}<input class="inp" name="p" type="password" autocomplete="current-password"></label>
+    <label class="fld">${t.login.pass}<span class="pwb"><input class="inp" name="p" type="password" autocomplete="current-password"><button type="button" class="pwe" id="pwe" aria-label="${esc(L('Показать пароль', 'Prikaži lozinku', 'Show password'))}" title="${esc(L('Показать пароль', 'Prikaži lozinku', 'Show password'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
     <div class="er" id="le"></div>
     <button class="b lm big">${ic('login')}${t.login.btn}</button>
     <div class="lsw" style="align-self:flex-start">${['sr', 'ru', 'en'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </form></div>`;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; pageLogin(); });
+  $('#pwe').onclick = () => { const p = $('#lf').p, show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#pwe').innerHTML = show ? '<svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>' : '<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'; $('#pwe').classList.toggle('on', show); const L0 = show ? L('Скрыть пароль', 'Sakrij lozinku', 'Hide password') : L('Показать пароль', 'Prikaži lozinku', 'Show password'); $('#pwe').title = L0; $('#pwe').setAttribute('aria-label', L0); p.focus(); };
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
@@ -800,8 +801,9 @@ async function pageVisits(main, alive) {
     const q = $('#ms').value.trim();
     if (!q) { $('#mr').innerHTML = ''; return; }
     tm = setTimeout(async () => {
-      const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=6`);
-      $('#mr').innerHTML = r.clients.map(c => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto 130px">
+      const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=60`);
+      if ($('#ms').value.trim() !== q) return;
+      $('#mr').innerHTML = (r.total > 1 ? `<div class="mrc">${L('Найдено', 'Pronađeno', 'Found')}: <b>${r.total}</b>${r.total > r.clients.length ? ` · ${L('показаны первые', 'prikazano prvih', 'showing first')} ${r.clients.length}` : ''}</div>` : '') + r.clients.map(c => `<div class="tr hv" style="grid-template-columns:minmax(0,1fr) auto 130px">
         <a class="who" href="#/client/${c.id}">${avatar(c)}<span><b>${hl(c.name, q)}</b><small>№ ${hl(String(c.id), q, true)} · ${hl(c.phone || '', q, true)}${c.card_no ? ` · ${L('стар. карта', 'stara kartica', 'old card')} ${hl(String(c.card_no), q, true)}` : ''}</small></span></a>${statusPill(c)}
         <span style="text-align:right">${c.in_gym ? `<button class="b w sm" data-tg="${c.id}">${ic('logout')}${t.vis.out}</button>` : `<button class="b ${c.status === 'expired' || c.status === 'none' ? 'r' : 'k'} sm" data-tg="${c.id}">${ic('login')}${t.vis.in}</button>`}</span></div>`).join('') || `<div class="empty">—</div>`;
       const found = r.clients;
@@ -1272,10 +1274,10 @@ async function pageForm(id, main = $('#main')) {
       <div class="cardw" style="padding:20px"><h3 style="font:600 19px var(--head);text-transform:uppercase;margin-bottom:14px">${t.reg.data}</h3>
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
-          <label class="fld"><span>${t.reg.last} <em>${t.reg.opt}</em></span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
+          <label class="fld"><span>${t.reg.last} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
           <label class="fld"><span>${t.reg.phone} <em class="req">${t.reg.req}</em></span><input class="inp" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="064 123 45 67" value="${esc(c?.phone || '')}"></label>
           <label class="fld"><span>${t.reg.bday} <em>${t.reg.opt}</em></span><input class="inp" name="birthday" type="date" max="${td}" value="${esc(c?.birthday || '')}"></label>
-          <label class="fld"><span>${L('Пол', 'Pol', 'Gender')} <em>${L('для раздевалки', 'za svlačionicu', 'for the locker room')}</em></span><select class="inp" name="gender"><option value="">${L('не указан', 'nije navedeno', 'not set')}</option><option value="m" ${c?.gender === 'm' ? 'selected' : ''}>${L('Мужской', 'Muški', 'Male')}</option><option value="f" ${c?.gender === 'f' ? 'selected' : ''}>${L('Женский', 'Ženski', 'Female')}</option></select></label>
+          <label class="fld"><span>${L('Пол', 'Pol', 'Gender')} ${c ? `<em>${L('для раздевалки', 'za svlačionicu', 'for the locker room')}</em>` : `<em class="req">${t.reg.req}</em>`}</span><select class="inp" name="gender"><option value="">${L('не указан', 'nije navedeno', 'not set')}</option><option value="m" ${c?.gender === 'm' ? 'selected' : ''}>${L('Мужской', 'Muški', 'Male')}</option><option value="f" ${c?.gender === 'f' ? 'selected' : ''}>${L('Женский', 'Ženski', 'Female')}</option></select></label>
           <label class="fld full adr"><span>${t.reg.addr} <em>${t.reg.opt}</em></span><input class="inp" name="address" autocomplete="off" value="${esc(c?.address || '')}"><div class="sres" id="adr" hidden></div></label>
           ${c && can('payments_edit') ? `<label class="fld cpf"><span>${L('Индивидуальная цена в месяц', 'Individualna mesečna cena', 'Individual monthly price')} <em>${t.reg.opt}</em></span><input class="inp" name="custom_price" type="number" min="1" step="50" inputmode="numeric" placeholder="${esc(L(`обычная: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`, `standardna: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`, `standard: ${din(S.info.plans.find(p => p.id === c.plan_id)?.price || S.info.plans.find(p => p.kind === 'membership')?.price || 0)}`))}" value="${c.custom_price || ''}"><small class="muted">${L('По договорённости. Пусто — обычная цена. Новые клиенты платят обычную цену.', 'Po dogovoru. Prazno — standardna cena. Novi članovi plaćaju standardnu cenu.', 'By agreement. Empty — standard price. New members pay the standard price.')}</small></label>` : ''}
           <label class="fld"><span>${t.reg.regDate} <em>${t.reg.auto}</em></span><input class="inp" value="${dmy(c?.created_at?.slice(0, 10) || td)}" disabled style="background:var(--dis0)"></label>
@@ -1343,7 +1345,7 @@ async function pageForm(id, main = $('#main')) {
   form.phone.addEventListener('input', () => { const v = form.phone.value, w = v.replace(/[^\d+\s()-]/g, '').replace(/(?!^)\+/g, ''); if (v !== w) form.phone.value = w; });
   form.phone.addEventListener('blur', () => { form.phone.value = fmtPhone(form.phone.value); });
   const clearErr = (el) => { el.classList.remove('err'); const ch = el.closest('.chk'); if (ch) { ch.classList.remove('err'); if (ch.nextElementSibling?.classList.contains('ferr')) ch.nextElementSibling.remove(); } else el.closest('.fld')?.querySelector('.ferr')?.remove(); };
-  $$('.inp, input[type=checkbox]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'input', () => clearErr(i)));
+  $$('.inp, input[type=checkbox]', form).forEach(i => i.addEventListener(i.type === 'checkbox' || i.tagName === 'SELECT' ? 'change' : 'input', () => clearErr(i)));
   addrSuggest(form.address, $('#adr'));
   $('#cdel') && ($('#cdel').onclick = () => deleteClientDialog(c, () => { location.hash = '#/clients'; }));
   $('#save').onclick = async () => {
@@ -1351,7 +1353,9 @@ async function pageForm(id, main = $('#main')) {
     const bad = [];
     const e = (n, m) => { const el = f[n]; if (!el) return; bad.push(el); const box = el.closest('.chk') || el.closest('.fld'); if (el.type === 'checkbox') box.classList.add('err'); else el.classList.add('err'); box.insertAdjacentHTML(el.type === 'checkbox' ? 'afterend' : 'beforeend', `<small class="ferr">${esc(m)}</small>`); };
     if (!f.first_name.value.trim()) e('first_name', t.reg.errFirst);
+    if (!c && !f.last_name.value.trim()) e('last_name', L('Укажите фамилию', 'Unesite prezime', 'Enter the surname'));
     if (!phoneValid(f.phone.value)) e('phone', t.reg.errPhone);
+    if (!c && !f.gender.value) e('gender', L('Укажите пол', 'Izaberite pol', 'Select the gender'));
     if (!c && !f.consent_data.checked) e('consent_data', t.reg.errConsent);
     if (bad.length) { $('#fe').textContent = t.reg.errForm; bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); if (bad[0].type !== 'checkbox') bad[0].focus({ preventScroll: true }); return; }
     f.phone.value = fmtPhone(f.phone.value);
@@ -1540,19 +1544,60 @@ async function pageClient(id, main = $('#main')) {
     const ph = (k, label) => `<button class="sth ${ps.k === k ? 'on' : ''}" data-ps="${k}">${esc(label)}${SORT_IC[ps.k === k ? ps.dir : '']}</button>`;
     box.innerHTML = `<div class="ch"><h3>${t.cc.pays}</h3></div>` + (d.payments.length ? `<div class="tr th" style="${gc}">${ph('date', t.cc.date)}${ph('plan', t.cc.plan)}${ph('period', t.cc.period)}${ph('sum', t.cc.sum)}${ph('who', t.cc.who)}<span></span></div>` +
       rows.map(p => `<div class="tr" style="${gc}"><span class="mono">${dmy(p.created_at.slice(0, 10))}<small class="muted" style="display:block;font-size:11px">${hm(p.created_at)}</small></span><b>${esc(p['name_' + lang] || p.name_sr || '—')}</b><span class="mono muted">${p.start_date ? `${dmy(p.start_date)} → ${dmy(p.end_date)}` : '—'}</span><span class="mono"><b>${din(p.amount)}</b> ${cu()}<small class="muted" style="display:block;font-size:11px">${p.method === 'card' ? L('карта', 'kartica', 'card') : L('наличные', 'gotovina', 'cash')}</small></span><span class="muted">${esc(p.admin_name || '')}</span>
-        <span class="pact">${canFix ? `<button class="b w sm" style="width:32px;padding:0" data-pe="${p.id}" title="${esc(L('Исправить сумму', 'Ispravi iznos', 'Correct the amount'))}">${ic('edit', 'ic tiny')}</button>` : ''}${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`);
+        <span class="pact">${canFix ? `<button class="b w sm" style="width:32px;padding:0" data-pe="${p.id}" title="${esc(can('payments_dates') ? L('Исправить сумму и даты', 'Ispravi iznos i datume', 'Correct amount and dates') : L('Исправить сумму', 'Ispravi iznos', 'Correct the amount'))}">${ic('edit', 'ic tiny')}</button>` : ''}${can('payments_edit') ? `<button class="b w sm" style="width:32px;padding:0" data-del="${p.id}" title="${t.cc.del}">${ic('trash', 'ic tiny')}</button>` : ''}</span></div>`).join('') : `<div class="empty">${t.cc.noPays}</div>`);
     $$('[data-ps]', box).forEach(b => b.onclick = () => { const k = b.dataset.ps, d0 = k === 'date' || k === 'sum' ? 'desc' : 'asc'; S.psort = ps.k !== k ? { k, dir: d0 } : { k, dir: ps.dir === 'asc' ? 'desc' : 'asc' }; drawPays(); });
     $$('[data-pe]', box).forEach(b => b.onclick = () => {
       const p = d.payments.find(x => x.id === +b.dataset.pe); if (!p) return;
       let mt = p.method === 'card' ? 'card' : 'cash';
+      const dOk = can('payments_dates') && p.start_date && p.end_date;
+      const rng = { s: p.start_date, e: p.end_date };
       const dlg = modal(`<div class="mh"><div><h2>${L('Исправить оплату', 'Ispravi uplatu', 'Correct payment')}</h2><small>${esc(c.name)} · ${dmy(p.created_at.slice(0, 10))} ${hm(p.created_at)} · ${esc(p['name_' + lang] || p.name_sr || '')}</small></div><button class="x" data-close>${ic('x')}</button></div>
         <div class="mb"><label class="fld">${L('Сумма', 'Iznos', 'Amount')}, ${cu()}<input class="inp" id="pe_a" type="number" min="0" step="50" inputmode="numeric" value="${p.amount}"></label>
           <div class="segl" id="pe_m" style="margin-top:12px"><button type="button" data-m="cash" class="${mt === 'cash' ? 'on' : ''}">${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card" class="${mt === 'card' ? 'on' : ''}">${L('Карта', 'Kartica', 'Card')}</button></div>
-          <p class="muted" style="font-size:12.5px;margin-top:12px">${L('Было', 'Bilo je', 'Was')}: <b>${din(p.amount)} ${cu()}</b> · ${L('Срок абонемента не меняется. Изменение записывается в журнал.', 'Rok članarine se ne menja. Izmena se upisuje u dnevnik.', 'The membership dates stay the same. The change is logged.')}</p>
-          <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="pe_ok">${ic('check')}${L('Сохранить', 'Sačuvaj', 'Save')}</button></div></div>`, { cls: 'sm' });
+          ${dOk ? `<div class="ped"><div class="pedh"><b>${L('Срок абонемента', 'Period članarine', 'Membership period')}</b><span class="pedn" id="pe_n"></span></div>
+            <div class="grid-f"><label class="fld">${L('От', 'Od', 'From')}<input class="inp" id="pe_s" type="date" value="${p.start_date}"></label><label class="fld">${L('До', 'Do', 'To')}<input class="inp" id="pe_e" type="date" value="${p.end_date}"></label></div>
+            <div class="rcal" id="pe_cal"></div>
+            <small class="muted">${L('Нажмите в календаре дату начала, затем дату окончания — или впишите даты вручную.', 'Kliknite u kalendaru datum početka, pa datum završetka — ili upišite datume ručno.', 'Click the start date in the calendar, then the end date — or type the dates.')}</small></div>` : p.start_date ? `<p class="muted" style="font-size:12.5px;margin-top:12px">${L('Срок', 'Period', 'Period')}: <b>${dmy(p.start_date)} → ${dmy(p.end_date)}</b>${can('payments_dates') ? '' : ' · ' + L('менять даты может главный администратор или тот, кому он дал доступ', 'datume može menjati glavni administrator ili onaj kome on da pristup', 'dates can be changed by the main administrator or someone they grant access')}</p>` : ''}
+          <p class="muted" style="font-size:12.5px;margin-top:12px">${L('Было', 'Bilo je', 'Was')}: <b>${din(p.amount)} ${cu()}</b>${p.start_date ? ` · ${dmy(p.start_date)} → ${dmy(p.end_date)}` : ''} · ${L('Изменение записывается в журнал.', 'Izmena se upisuje u dnevnik.', 'The change is logged.')}</p>
+          <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="pe_ok">${ic('check')}${L('Сохранить', 'Sačuvaj', 'Save')}</button></div></div>`, { cls: dOk ? 'pedm' : 'sm' });
       $$('#pe_m button', dlg).forEach(x => x.onclick = () => { mt = x.dataset.m; $$('#pe_m button', dlg).forEach(y => y.classList.toggle('on', y === x)); });
+      if (dOk) {
+        let view = rng.s.slice(0, 7), pick = 0;
+        const days = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5) + 1;
+        const MN = (y, m) => new Date(Date.UTC(y, m, 1)).toLocaleDateString(lang === 'sr' ? 'sr-Latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        const WD = lang === 'ru' ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] : lang === 'sr' ? ['Po', 'Ut', 'Sr', 'Če', 'Pe', 'Su', 'Ne'] : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+        const month = (ym) => {
+          const [y, m] = ym.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), off = (first.getUTCDay() + 6) % 7, n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+          let h = `<div class="rcm"><div class="rct">${esc(MN(y, m - 1))}</div><div class="rcg">${WD.map(w => `<span class="rcw">${w}</span>`).join('')}${'<span></span>'.repeat(off)}`;
+          for (let i = 1; i <= n; i++) {
+            const ds = `${ym}-${String(i).padStart(2, '0')}`, ok = rng.s && rng.e && ds >= rng.s && ds <= rng.e;
+            h += `<button type="button" class="rcd${ok ? ' in' : ''}${ds === rng.s ? ' s' : ''}${ds === rng.e ? ' e' : ''}${ds === localToday() ? ' td' : ''}" data-d="${ds}">${i}</button>`;
+          }
+          return h + '</div></div>';
+        };
+        const nextM = (ym, k) => { const [y, m] = ym.split('-').map(Number), x = new Date(Date.UTC(y, m - 1 + k, 1)); return x.toISOString().slice(0, 7); };
+        const draw = () => {
+          const ok = rng.s && rng.e && rng.e >= rng.s;
+          $('#pe_n', dlg).innerHTML = ok ? `${days(rng.s, rng.e)} ${L('дн.', 'dana', 'days')} · ${dmy(rng.s)} → ${dmy(rng.e)}` : `<span style="color:var(--red)">${L('Выберите дату окончания', 'Izaberite datum završetka', 'Pick the end date')}</span>`;
+          $('#pe_cal', dlg).innerHTML = `<button type="button" class="rcn" data-nv="-1">‹</button>${month(view)}${month(nextM(view, 1))}<button type="button" class="rcn" data-nv="1">›</button>`;
+          $$('[data-nv]', dlg).forEach(b => b.onclick = () => { view = nextM(view, +b.dataset.nv); draw(); });
+          $$('.rcd', dlg).forEach(b => b.onclick = () => {
+            const ds = b.dataset.d;
+            if (pick === 0) { rng.s = ds; rng.e = null; pick = 1; }
+            else { if (ds < rng.s) { rng.e = rng.s; rng.s = ds; } else rng.e = ds; pick = 0; }
+            $('#pe_s', dlg).value = rng.s || ''; $('#pe_e', dlg).value = rng.e || ''; draw();
+          });
+        };
+        const fromInp = () => { const a = $('#pe_s', dlg).value, b = $('#pe_e', dlg).value; if (a) rng.s = a; if (b) rng.e = b; pick = 0; if (a && !(view <= a.slice(0, 7) && a.slice(0, 7) <= nextM(view, 1))) view = a.slice(0, 7); draw(); };
+        $('#pe_s', dlg).addEventListener('input', fromInp); $('#pe_e', dlg).addEventListener('input', fromInp);
+        draw();
+      }
       setTimeout(() => { const a = $('#pe_a', dlg); a.focus(); a.select(); }, 30);
-      $('#pe_ok', dlg).onclick = async () => { try { await api(`/api/admin/payments/${p.id}`, { method: 'PUT', body: { amount: +$('#pe_a', dlg).value, method: mt } }); dlg.close(); toast(L('Оплата исправлена', 'Uplata je ispravljena', 'Payment corrected'), 'ok'); reload(); } catch (e) { toast(errMsg(e), 'bad'); } };
+      $('#pe_ok', dlg).onclick = async () => {
+        const body = { amount: +$('#pe_a', dlg).value, method: mt };
+        if (dOk) { if (!rng.s || !rng.e || rng.e < rng.s) { toast(t.err.bad_dates, 'bad'); return; } body.start_date = rng.s; body.end_date = rng.e; }
+        try { await api(`/api/admin/payments/${p.id}`, { method: 'PUT', body }); dlg.close(); toast(L('Оплата исправлена', 'Uplata je ispravljena', 'Payment corrected'), 'ok'); reload(); } catch (e) { toast(errMsg(e), 'bad'); }
+      };
     });
     $$('[data-del]', box).forEach(b => b.onclick = async () => { if (!confirm(t.cc.delQ)) return; await api(`/api/admin/payments/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(errMsg(e), 'bad')); reload(); });
   };

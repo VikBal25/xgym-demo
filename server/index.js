@@ -1097,6 +1097,8 @@ function applyPlan(clientId, planId, method, adminId, amountOverride) {
 }
 A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   const v = validateClient(body);
+  if (!v.last) fail(400, 'last_required');
+  if (!['m', 'f'].includes(body.gender)) fail(400, 'gender_required');
   if (!body.consent_data) fail(400, 'consent_required');
   const id = tx(() => {
     const id = run(`INSERT INTO clients(id, first_name, last_name, phone, birthday, address, note, gender, consent_data, consent_bday, lang, card_no, created_at, created_by)
@@ -1245,10 +1247,24 @@ A('PUT', '/api/admin/payments/:id', null, ({ params, body, admin }) => {
   const amount = body.amount === undefined ? p.amount : Math.round(+body.amount);
   if (!(amount >= 0 && amount < 1e7)) fail(400, 'bad_amount');
   const method = body.method === 'card' ? 'card' : body.method === 'cash' ? 'cash' : p.method;
-  if (amount === p.amount && method === p.method) return { ok: true };
-  run('UPDATE payments SET amount = ?, method = ? WHERE id = ?', amount, method, p.id);
+  const isD = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && !isNaN(Date.parse(x + 'T12:00:00Z'));
+  const sd = body.start_date === undefined || !p.start_date ? p.start_date : body.start_date, ed = body.end_date === undefined || !p.end_date ? p.end_date : body.end_date;
+  const datesCh = sd !== p.start_date || ed !== p.end_date;
+  if (datesCh) {
+    if (!can(admin, 'payments_dates')) fail(403, 'forbidden');
+    if (!isD(sd) || !isD(ed) || ed < sd) fail(400, 'bad_dates');
+  }
+  if (amount === p.amount && method === p.method && !datesCh) return { ok: true };
   const c = p.client_id ? q1('SELECT * FROM clients WHERE id = ?', p.client_id) : null;
-  audit(admin.id, 'payment.edit', `${c ? clientName(c) + ' #' + c.id : (p.note || 'gost')} · ${p.created_at.slice(0, 10)} · ${fmtDin(p.amount)}${p.method !== method ? ' ' + p.method : ''} → ${fmtDin(amount)}${p.method !== method ? ' ' + method : ''}`);
+  tx(() => {
+    run('UPDATE payments SET amount = ?, method = ?, start_date = ?, end_date = ? WHERE id = ?', amount, method, sd, ed, p.id);
+    if (datesCh && c && p.kind === 'membership' && c.end_date === p.end_date) run('UPDATE clients SET end_date = ?, start_date = CASE WHEN start_date = ? OR start_date IS NULL THEN ? ELSE start_date END WHERE id = ?', ed, p.start_date, sd, c.id);
+  });
+  const parts = [];
+  if (amount !== p.amount || method !== p.method) parts.push(`${fmtDin(p.amount)}${p.method !== method ? ' ' + p.method : ''} → ${fmtDin(amount)}${p.method !== method ? ' ' + method : ''}`);
+  if (datesCh) parts.push(`${p.start_date} – ${p.end_date} → ${sd} – ${ed}`);
+  audit(admin.id, 'payment.edit', `${c ? clientName(c) + ' #' + c.id : (p.note || 'gost')} · ${p.created_at.slice(0, 10)} · ${parts.join(' · ')}`);
+  if (c) broadcast('client', { id: c.id });
   return { ok: true };
 });
 A('GET', '/api/admin/visits/feed', 'checkin', ({ query }) => {

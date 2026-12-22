@@ -526,6 +526,8 @@ function parseCode(text) {
 }
 async function handleCode(text, mode) {
   const { a, d } = parseCode(text);
+  let ext = null; try { const u = new URL(text, location.origin); if (u.origin !== location.origin && /^https?:$/.test(u.protocol) && u.pathname.startsWith('/app')) ext = u.href; } catch {}
+  if (a && ext) { location.href = ext; return; }
   if (a) return activate(a);
   if (d) { if (!st.token) return loginScreen(t.needLogin); return doorScan(d); }
   result('bad', ic('x'), t.badDoorT, t.badDoor);
