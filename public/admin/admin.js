@@ -466,7 +466,7 @@ function homeTiles(main) {
   const SZT = { n: L('Обычный', 'Običan', 'Normal'), w: L('Широкий ×2', 'Širok ×2', 'Wide ×2'), t: L('Высокий ×2', 'Visok ×2', 'Tall ×2'), b: L('Большой 2×2', 'Veliki 2×2', 'Large 2×2') };
   const szIc = (z) => `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="${z === 'w' || z === 'b' ? 18 : 9}" height="${z === 't' || z === 'b' ? 18 : 9}" rx="2"/></svg>`;
   const szOf = (el) => (S.home?.sizes || {})[el.dataset.k];
-  const szDraw = (el) => { let b = el.querySelector('.tsz'); if (!b) { b = document.createElement('span'); b.className = 'tsz'; b.setAttribute('role', 'button'); b.dataset.sz = el.dataset.k; el.appendChild(b); } const z = szOf(el) || (el.classList.contains('big') ? 'auto' : 'n'); b.innerHTML = z === 'auto' ? szIc('b') : szIc(z); b.dataset.tt = L('Размер плитки: ', 'Veličina: ', 'Tile size: ') + (z === 'auto' ? L('авто', 'auto', 'auto') : SZT[z]); };
+  const szDraw = (el) => { if (el.querySelector('.trs')) return; const b = document.createElement('span'); b.className = 'trs'; b.dataset.rs = el.dataset.k; b.dataset.tt = L('Потяните за угол, чтобы изменить размер', 'Povucite ugao da promenite veličinu', 'Drag the corner to resize'); b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M21 11v10H11M21 21L13 13M21 3v4M3 21h4"/></svg>'; el.appendChild(b); };
   [...box.children].forEach(szDraw);
   const fit = () => {
     const kids = [...box.children];
@@ -589,8 +589,40 @@ function homeTiles(main) {
     suppress = true; setTimeout(() => { suppress = false; }, 350);
     save();
   };
+  let rsz = null;
+  const rsMove = (e) => {
+    if (!rsz) return;
+    e.preventDefault();
+    const { el, left, top, cw, rh, cols } = rsz;
+    const w = Math.min(cols, e.clientX - left > cw * 1.45 ? 2 : 1), h = document.documentElement.classList.contains('ph') ? 1 : e.clientY - top > rh * 1.45 ? 2 : 1;
+    const z = w === 2 ? (h === 2 ? 'b' : 'w') : h === 2 ? 't' : 'n';
+    if (z === rsz.z) return;
+    rsz.z = z;
+    const first = rects();
+    S.home = { ...(S.home || { order: [], hidden: [] }), sizes: { ...(S.home?.sizes || {}), [el.dataset.k]: z } };
+    fit(); flip(first);
+  };
+  const rsEnd = () => {
+    if (!rsz) return;
+    rsz.el.classList.remove('trsz'); box.classList.remove('resizing');
+    removeEventListener('pointermove', rsMove); removeEventListener('pointerup', rsEnd); removeEventListener('pointercancel', rsEnd);
+    rsz = null; suppress = true; setTimeout(() => { suppress = false; }, 350);
+    homeSave({ sizes: S.home?.sizes || {} });
+  };
   box.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('#tiles > .tile');
+    if (el && S.homeEdit && e.target.closest('[data-rs]') && e.button === 0) {
+      e.preventDefault(); e.stopPropagation();
+      const r = el.getBoundingClientRect(), br = box.getBoundingClientRect(), sc = br.width / box.offsetWidth || 1;
+      const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 4, gap = (parseFloat(getComputedStyle(box).columnGap) || 12) * sc;
+      const cw = (br.width - gap * (cols - 1)) / cols;
+      const one = [...box.children].find(x => x !== el && !x.style.gridRow && !x.classList.contains('big'));
+      const rh = one ? one.getBoundingClientRect().height : 150 * sc;
+      rsz = { el, left: r.left, top: r.top, cw, rh, cols, z: szOf(el) || null };
+      el.classList.add('trsz'); box.classList.add('resizing');
+      addEventListener('pointermove', rsMove, { passive: false }); addEventListener('pointerup', rsEnd); addEventListener('pointercancel', rsEnd);
+      return;
+    }
     if (!el || e.button > 0 || !mayEdit || e.target.closest('[data-hide]')) return;
     const sx = e.clientX, sy = e.clientY;
     const cancel = () => { clearTimeout(hold); hold = null; removeEventListener('pointermove', pre); };
@@ -1768,6 +1800,7 @@ async function pageBar(main, alive) {
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
       <div class="acts">${can('export') ? `<button class="b xsel" id="bxl" title="${esc(t.bar.repT)}">${PDF_IC}<span class="xl">${t.bar.rep}</span><span class="xcr">${CARET}</span></button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
+      ${d.shift_open === false ? `<div class="shcl">${ic('lock')}<div><b>${L('Смена закрыта', 'Smena je zatvorena', 'The shift is closed')}</b><small>${L('Продавать и принимать оплату нельзя, пока смена не открыта', 'Prodaja i naplata nisu mogući dok smena nije otvorena', 'You can’t sell or take payments until the shift is open')}</small></div><button class="b g sm" id="bso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button></div>` : ''}
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
       <div class="g12">
@@ -1793,6 +1826,8 @@ async function pageBar(main, alive) {
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
     $('#bxl') && ($('#bxl').onclick = () => barReport());
+    $('#bso') && ($('#bso').onclick = async () => { try { await api('/api/admin/cash-shift/open', { method: 'POST' }); toast(L('Смена открыта', 'Smena je otvorena', 'Shift opened'), 'ok'); load(); } catch (e) { toast(errMsg(e), 'bad'); } });
+    if (d.shift_open === false) { ['#sell', '#free'].forEach(x => { const b = $(x); if (b) b.disabled = true; }); }
     $('#free') && ($('#free').onclick = () => freeSale([...cart.values()], () => { cart.clear(); client = null; load(); }));
     $('#bpdf') && ($('#bpdf').onclick = () => barPdf(localToday(), localToday()));
     $('#bsh') && ($('#bsh').onclick = shiftDialog);

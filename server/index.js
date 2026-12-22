@@ -561,6 +561,9 @@ const cashOpenRow = () => q1('SELECT s.*, a.name ob FROM cash_shifts s LEFT JOIN
 const closeAt = (d) => { const h = hoursFor(d); return d + ' ' + (h ? h[1] : '23:59') + ':00'; };
 const implicitOpen = (td, rows) => { if (rows.length) return false; const h = hoursFor(td), n = nowLocal().slice(11, 16); return !!h && n >= h[0] && n < h[1]; };
 const cashClosedToday = (td) => qa('SELECT s.*, a.name ob, b.name cb FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by LEFT JOIN admins b ON b.id = s.closed_by WHERE s.closed_at IS NOT NULL AND substr(s.closed_at, 1, 10) = ? ORDER BY s.closed_at', td);
+const shiftIsOpen = () => { const td = today(); return !!cashOpenRow() || implicitOpen(td, cashClosedToday(td)); };
+const needShift = () => { if (!shiftIsOpen()) fail(409, 'shift_closed_pay'); };
+A('GET', '/api/admin/shift-state', null, () => ({ open: shiftIsOpen() }));
 A('GET', '/api/admin/day-cash', null, ({ query }) => {
   const now = today(), min = addDays(now, -92);
   let td = /^\d{4}-\d{2}-\d{2}$/.test(query?.date || '') ? query.date : now;
@@ -729,6 +732,7 @@ A('POST', '/api/admin/visits/:id/checkout', 'checkin', ({ params, admin }) => {
   return { ok: true };
 });
 A('POST', '/api/admin/guest', 'payments', ({ body, admin }) => {
+  needShift();
   const p = q1("SELECT * FROM plans WHERE kind = 'single' AND active = 1 ORDER BY sort LIMIT 1");
   const name = String(body.name || '').trim().slice(0, 80) || 'Gost';
   const now = nowLocal();
@@ -1077,6 +1081,7 @@ function validateClient(b) {
   return { first, last: String(b.last_name || '').trim() || null, phone, bday, address: String(b.address || '').trim() || null, note: String(b.note || '').trim() || null };
 }
 function applyPlan(clientId, planId, method, adminId, amountOverride) {
+  needShift();
   const p = q1("SELECT * FROM plans WHERE id = ? AND kind = 'membership'", +planId);
   if (!p) fail(400, 'plan_invalid');
   const c = q1('SELECT * FROM clients WHERE id = ?', clientId);
@@ -1277,6 +1282,7 @@ A('GET', '/api/admin/products', null, ({ admin }) => {
   if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden');
   const td = today(), fin = can(admin, 'stats');
   return {
+    shift_open: shiftIsOpen(),
     products: qa('SELECT * FROM products WHERE active = 1 ORDER BY sort, name'),
     today: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td),
     recent: fin
@@ -1296,6 +1302,7 @@ A('GET', '/api/admin/bar/day', 'stats', ({ query }) => {
 });
 try { db.exec('ALTER TABLE sales ADD COLUMN note TEXT'); } catch {}
 A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
+  needShift();
   const free = body.free === true, note = free ? String(body.note || '').trim().slice(0, 80) : '';
   if (free && !note) fail(400, 'note_required');
   const items = (body.items || []).map(x => ({ p: q1('SELECT * FROM products WHERE id = ? AND active = 1', +x.id), qty: Math.max(1, Math.round(+x.qty || 1)) })).filter(x => x.p);
@@ -1325,6 +1332,7 @@ A('POST', '/api/admin/clients/:id/debt/pay', 'bar_sell', ({ params, body, admin 
   if (!c) fail(404, 'not_found');
   const dbt = debtOf(c.id);
   if (!dbt.total) return { ok: true, paid: 0 };
+  needShift();
   const m = body.method === 'card' ? 'card' : 'cash', now = nowLocal();
   run("UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE client_id = ? AND method = 'debt'", m, now, admin.id, c.id);
   audit(admin.id, 'bar.debt_paid', `${clientName(c)} · ${fmtDin(dbt.total)} · ${m === 'card' ? 'kartica' : 'gotovina'}`);
