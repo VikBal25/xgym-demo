@@ -402,7 +402,7 @@ const debtors = () => [...debtMap()].map(([id, total]) => {
     ...d.fee.list.map(x => ({ created_at: x.created_at, total: x.left, items: x.paid ? `Članarina ${nf(x.paid)} / ${nf(x.due)}` : 'Članarina' })),
     ...d.list.map(x => ({ created_at: x.created_at, total: x.total, items: (x.paid ? `${nf(x.paid)} / ${nf(x.full)} · ` : '') + (x.items || '') })),
   ];
-  return { id, name: clientName(c), phone: c.phone, total, since: sales.map(x => x.created_at).sort()[0], lines, sales };
+  return { id, name: clientName(c), phone: c.phone, total, fee: d.fee.total, bar: d.total, since: sales.map(x => x.created_at).sort()[0], lines, sales };
 }).filter(Boolean).sort((a, b) => b.total - a.total);
 function toggleVisit(client, source, adminId, keys) {
   const now = nowLocal();
@@ -656,6 +656,102 @@ if (process.env.XGYM_PROD && !getSetting(db, 'mig_del8824')) {
   const dv = qa("SELECT id, checkin_at FROM visits WHERE client_id = 8824 AND checkin_at LIKE '2026-12-21 00:17%' AND checkout_at LIKE '2026-12-21 00:18%'");
   if (dv.length === 1) { run('DELETE FROM visits WHERE id = ?', dv[0].id); audit(null, 'visit.delete', 'Viktor Balanev ' + dv[0].checkin_at.slice(0, 16)); }
   setSetting(db, 'mig_del8824', 1);
+}
+const moneyOf = (from, to) => {
+  const a = dayStart(from), b = to + ' 99', inn = (x) => x > a && x <= b;
+  const o = { gym: { sold: 0, got: 0, own: 0 }, bar: { sold: 0, got: 0, own: 0 }, cash: 0, card: 0 };
+  const add = (k, x, at) => { o[k].got += x.amount; if (inn(at)) o[k].own += x.amount; o[x.method === 'card' ? 'card' : 'cash'] += x.amount; };
+  for (const p of qa('SELECT p.kind, p.amount, p.due, p.method, p.created_at, r.created_at r_at FROM payments p LEFT JOIN payments r ON r.id = p.ref_id WHERE p.created_at > ? AND p.created_at <= ?', a, b)) {
+    if (p.kind !== 'part') o.gym.sold += Math.max(p.due || 0, p.amount);
+    add('gym', p, p.kind === 'part' ? p.r_at || '' : p.created_at);
+  }
+  o.bar.sold = q1("SELECT COALESCE(SUM(total), 0) s FROM sales WHERE created_at > ? AND created_at <= ? AND method != 'free'", a, b).s;
+  for (const s of qa("SELECT total amount, method, created_at FROM sales WHERE COALESCE(paid_at, created_at) > ? AND COALESCE(paid_at, created_at) <= ? AND method NOT IN ('debt', 'free') AND paid_part = 0", a, b)) add('bar', s, s.created_at);
+  for (const s of qa('SELECT sp.amount, sp.method, s.created_at FROM sale_pays sp JOIN sales s ON s.id = sp.sale_id WHERE sp.created_at > ? AND sp.created_at <= ?', a, b)) add('bar', s, s.created_at);
+  for (const k of ['gym', 'bar']) { o[k].debt = Math.max(0, o[k].sold - o[k].own); o[k].back = o[k].got - o[k].own; }
+  return { ...o, sold: o.gym.sold + o.bar.sold, got: o.gym.got + o.bar.got, debt: o.gym.debt + o.bar.debt, back: o.gym.back + o.bar.back };
+};
+A('GET', '/api/admin/money', null, ({ query, admin }) => {
+  const td = today(), month = query?.p === 'month' && can(admin, 'stats');
+  const list = debtors().map(({ id, name, phone, total, fee, bar, since }) => ({ id, name, phone, total, fee, bar, since }));
+  const sum = (k) => list.reduce((a, x) => a + x[k], 0);
+  return { p: month ? 'month' : 'day', from: month ? td.slice(0, 8) + '01' : td, to: td, ...moneyOf(month ? td.slice(0, 8) + '01' : td, td), owe: { total: sum('total'), fee: sum('fee'), bar: sum('bar'), n: list.length, list } };
+});
+if (!process.env.XGYM_PROD && (process.env.RENDER || process.env.XGYM_DEMO) && !getSetting(db, 'mig_demo_people')) demoPeople();
+function demoPeople() {
+  const td = today(), now = nowLocal(), PL = Object.fromEntries(qa('SELECT * FROM plans').map(p => [p.code, p])), PR = Object.fromEntries(qa('SELECT * FROM products').map(p => [p.name, p]));
+  const ads = qa('SELECT id FROM admins WHERE deleted = 0 ORDER BY id LIMIT 2').map(a => a.id), a1 = ads[0], a2 = ads[1] || a1;
+  const ago = (min) => { const m = +now.slice(11, 13) * 60 + +now.slice(14, 16) - min, x = Math.max(1, m); return `${td} ${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}:00`; };
+  let z = 77; const rnd = () => (z = (z * 16807) % 2147483647) / 2147483647;
+  const person = (first, last, phone, g, bday, days) => +run('INSERT INTO clients(first_name, last_name, phone, birthday, gender, consent_data, consent_bday, lang, created_at, created_by) VALUES(?,?,?,?,?,1,1,?,?,?)', first, last, phone, bday, g, 'sr', addDays(td, -days) + ' 10:00:00', a1).lastInsertRowid;
+  const pay = (cid, code, start, amount, due = null, at = start + ' 17:20:00') => {
+    const p = PL[code], end = planEnd(start, p.days);
+    const id = +run("INSERT INTO payments(client_id, plan_id, kind, amount, due, method, start_date, end_date, created_at, admin_id) VALUES(?,?,'membership',?,?,'cash',?,?,?,?)", cid, p.id, amount, due, start, end, at, a1).lastInsertRowid;
+    run('UPDATE clients SET plan_id = ?, start_date = ?, end_date = ? WHERE id = ?', p.id, start, end, cid);
+    return { id, end };
+  };
+  const visits = (cid, from, perWeek, h0) => {
+    for (let d = from; d < td; d = addDays(d, 1)) {
+      if (rnd() > perWeek / 7 || !q1('SELECT 1 FROM payments WHERE client_id = ? AND start_date <= ? AND end_date >= ?', cid, d, d)) continue;
+      const m = String(Math.floor(rnd() * 60)).padStart(2, '0'), h = h0 + Math.floor(rnd() * 3);
+      run("INSERT INTO visits(client_id, status, checkin_at, checkout_at, source, auto_closed) VALUES(?,'in',?,?,'door',0)", cid, `${d} ${String(h).padStart(2, '0')}:${m}:00`, `${d} ${String(h + 1).padStart(2, '0')}:${m}:00`);
+    }
+  };
+  const veteran = (cid, days, codes, pause) => {
+    let s = addDays(td, -days), i = 0;
+    while (s <= td) { const c = codes[i++ % codes.length], e = pay(cid, c, s, PL[c].price).end; if (e >= td) break; s = addDays(e, i % pause === 0 ? 24 : 1); }
+  };
+  const sale = (cid, at, items, method = 'debt', by = a1) => {
+    const it = items.filter(x => PR[x[0]]), total = it.reduce((a, [n, q]) => a + PR[n].price * q, 0);
+    const id = +run('INSERT INTO sales(created_at, admin_id, client_id, total, method) VALUES(?,?,?,?,?)', at, by, cid, total, method).lastInsertRowid;
+    for (const [n, q] of it) { run('INSERT INTO sale_items(sale_id, product_id, qty, price, cost) VALUES(?,?,?,?,?)', id, PR[n].id, q, PR[n].price, PR[n].cost); if (at >= td) run('UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?', q, PR[n].id); }
+    return id;
+  };
+  const salePart = (id, amount, at) => { run("INSERT INTO sale_pays(sale_id, amount, method, created_at, admin_id) VALUES(?,?,'cash',?,?)", id, amount, at, a1); run('UPDATE sales SET paid_part = paid_part + ? WHERE id = ?', amount, id); };
+  const feePart = (id, amount, at) => run("INSERT INTO payments(client_id, plan_id, kind, amount, method, created_at, admin_id, ref_id) SELECT client_id, plan_id, 'part', ?, 'cash', ?, ?, id FROM payments WHERE id = ?", amount, at, a1, id);
+  tx(() => {
+    const dragan = person('Dragan', 'Veselinović', '063 210 33 01', 'm', '1984-05-17', 1090);
+    veteran(dragan, 1090, ['m'], 7); visits(dragan, addDays(td, -1090), 3.4, 17);
+    const milena = person('Milena', 'Stojković', '064 210 33 02', 'f', '1991-09-03', 740);
+    veteran(milena, 740, ['f', 'f', 'f', 'kf'], 5); visits(milena, addDays(td, -740), 2.6, 9);
+    const zoran = person('Zoran', 'Ristić', '065 210 33 03', 'm', '1979-02-21', 1000);
+    veteran(zoran, 1000, ['k', 'k', 'g'], 3); visits(zoran, addDays(td, -1000), 2.9, 19);
+
+    const goran = person('Goran', 'Perić', '061 210 33 04', 'm', '1996-07-11', 200);
+    let s = addDays(td, -200); while (addDays(s, 33) < addDays(td, -6)) { pay(goran, 'm', s, 2500); s = addDays(s, 33); }
+    pay(goran, 'm', addDays(td, -6), 1800, 2500); visits(goran, addDays(td, -200), 3, 18);
+
+    const snezana = person('Snežana', 'Vuković', '062 210 33 05', 'f', '1988-11-30', 100);
+    pay(snezana, 'f', addDays(td, -100), 2000); pay(snezana, 'f', addDays(td, -45), 1000, 2000); pay(snezana, 'f', addDays(td, -12), 0, 2000); visits(snezana, addDays(td, -100), 2.5, 10);
+
+    const nenad = person('Nenad', 'Aleksić', '069 210 33 06', 'm', '1993-03-08', 150);
+    pay(nenad, 'm', addDays(td, -150), 2500);
+    const n1 = pay(nenad, 'm', addDays(td, -50), 500, 2500).id; pay(nenad, 'm', addDays(td, -18), 0, 2500);
+    feePart(n1, 700, addDays(td, -20) + ' 18:40:00'); visits(nenad, addDays(td, -150), 3, 16);
+    sale(nenad, addDays(td, -9) + ' 18:10:00', [['Protein šejk', 1], ['Voda 0,5 l', 2]]);
+
+    const vesna = person('Vesna', 'Đukić', '060 210 33 07', 'f', '1999-01-25', 80);
+    pay(vesna, 'f', addDays(td, -80), 2000); pay(vesna, 'f', addDays(td, -20), 2000); visits(vesna, addDays(td, -80), 3, 12);
+    const v1 = sale(vesna, addDays(td, -7) + ' 13:15:00', [['Protein šejk', 2], ['Proteinska čokoladica', 1]]);
+    salePart(v1, 300, addDays(td, -4) + ' 12:50:00'); sale(vesna, addDays(td, -2) + ' 13:05:00', [['Energetsko piće', 1]]);
+
+    const radovan = person('Radovan', 'Krstić', '063 210 33 08', 'm', '1986-06-14', 60);
+    pay(radovan, 'm', addDays(td, -60), 2500);
+    const r1 = pay(radovan, 'm', addDays(td, -27), 1500, 2500).id; visits(radovan, addDays(td, -60), 3, 18);
+    const early = +now.slice(11, 13) >= 15;
+    if (early && !cashClosedToday(td).length && !cashOpenRow()) {
+      run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?,?,?,?)', td + ' 08:00:00', a1, td + ' 14:00:00', a1);
+      run('INSERT INTO cash_shifts(opened_at, opened_by) VALUES(?,?)', td + ' 14:00:00', a2);
+      sale(null, td + ' 09:40:00', [['Kafa', 2], ['Voda 0,5 l', 1]], 'cash', a1);
+      sale(null, td + ' 12:10:00', [['Izotonični napitak', 1]], 'card', a1);
+    }
+    feePart(r1, 600, ago(35));
+    sale(radovan, ago(30), [['Voda 1,5 l', 1], ['Banana', 2]], 'debt', a2);
+    sale(null, ago(20), [['Kafa', 1], ['Proteinska čokoladica', 1]], 'cash', a2);
+    const jasna = person('Jasna', 'Obradović', '064 210 33 09', 'f', '1997-04-19', 0);
+    pay(jasna, 'kf', td, 3500, 6000, ago(15));
+    setSetting(db, 'mig_demo_people', 1);
+  });
 }
 setTimeout(cashAuto, 5000).unref?.();
 setInterval(cashAuto, 60000).unref?.();
@@ -1044,7 +1140,7 @@ A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
   broadcast('stats_layout', next);
   return next;
 });
-const HB_KEYS = ['actions', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
+const HB_KEYS = ['actions', 'money', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
 const CPOS = ['bottom', 'left', 'right'];
 const ownSet = (key, admin) => getSetting(db, `${key}_${admin.id}`) || getSetting(db, key);
 const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
