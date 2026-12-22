@@ -19,6 +19,7 @@ const L = {
     scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
     camOn: 'Uključi kameru', camDen: 'Pristup kameri je zabranjen. U Chrome-u pritisnite ikonicu levo od adrese → Dozvole → Kamera → Dozvoli, pa pritisnite „Uključi kameru“.', camBusy: 'Kamera je zauzeta drugom aplikacijom ili karticom. Zatvorite je i pritisnite „Uključi kameru“.', photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
     camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
+    debtT: 'Prvo platite mini-bar', debtS: (s, it) => `Niste platili ${s} din za mini-bar${it ? ' (' + it + ')' : ''}. Platite na recepciji, pa ponovo skenirajte QR za izlaz.`, debtB: (s) => `Mini-bar: ${s} din za plaćanje`, debtBS: 'Platite na recepciji pre izlaska — bez toga izlaz preko QR neće raditi.',
     inT: 'Ulaz upisan', inExp: (d) => `Članarina je istekla${d ? ' ' + d : ''}. Produžite je na recepciji.`, inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
@@ -50,6 +51,7 @@ const L = {
     scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
     camOn: 'Включить камеру', camDen: 'Доступ к камере запрещён. В Chrome нажмите значок слева от адреса → Разрешения → Камера → Разрешить, затем «Включить камеру».', camBusy: 'Камера занята другим приложением или вкладкой. Закройте её и нажмите «Включить камеру».', photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
     camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
+    debtT: 'Сначала оплатите мини-бар', debtS: (s, it) => `Вы не оплатили ${s} din за мини-бар${it ? ' (' + it + ')' : ''}. Оплатите на ресепшене и снова отсканируйте QR для выхода.`, debtB: (s) => `Мини-бар: ${s} din к оплате`, debtBS: 'Оплатите на ресепшене перед уходом — без этого выход по QR не сработает.',
     inT: 'Вход отмечен', inExp: (d) => `Абонемент закончился${d ? ' ' + d : ''}. Продлите его на ресепшене.`, inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
@@ -81,6 +83,7 @@ const L = {
     scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
     camOn: 'Turn on camera', camDen: 'Camera access is blocked. In Chrome tap the icon left of the address → Permissions → Camera → Allow, then tap “Turn on camera”.', camBusy: 'The camera is busy in another app or tab. Close it and tap “Turn on camera”.', photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
     camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
+    debtT: 'Please pay the mini-bar first', debtS: (s, it) => `You haven’t paid ${s} din for the mini-bar${it ? ' (' + it + ')' : ''}. Pay at reception, then scan the QR again to leave.`, debtB: (s) => `Mini-bar: ${s} din to pay`, debtBS: 'Pay at reception before you leave — the QR exit won’t work until then.',
     inT: 'Checked in', inExp: (d) => `Your membership ended${d ? ' on ' + d : ''}. Please renew it at reception.`, inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
@@ -222,6 +225,7 @@ function rmd(c, ok, fza) {
   return `<div class="rmd ${k}">${ic(!ok ? 'lock' : 'clock')}<div><b>${title}</b><small>${t.rmS}</small></div>${pushOk() && Notification.permission !== 'granted' ? `<a href="#profile" class="rmb">${ic('bell')}</a>` : ''}</div>`;
 }
 
+const fmtN = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 async function home() {
   const d = st.me;
   const c = d.client;
@@ -241,6 +245,7 @@ async function home() {
       <div class="until">${sf ? t.staffS : `${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}`}</div>
       ${ok && !sf ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
     ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
+    ${d.debt ? `<div class="dbtb">${ic('cash')}<div><b>${esc(t.debtB(fmtN(d.debt)))}</b><small>${t.debtBS}</small></div></div>` : ''}
     ${rmd(c, ok, fza)}
     ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${sf ? t.atWork : t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
     ${c.in_gym?.keys?.length ? `<div class="kbx"><div class="kbh"><span class="kbi">${KEY_IC}</span><div><b>${esc(t.kbT(c.in_gym.keys.length))}</b><small>${esc(t.kbS)}</small></div></div><div class="kbl">${c.in_gym.keys.map(k => `<div class="kbk ${String(k)[0] === 'F' ? 'f' : ''}"><div class="ktg"><img src="/shared/img/key-tag.jpg" alt=""><b>${esc(String(k).slice(1))}</b></div><small>${esc(String(k)[0] === 'F' ? t.kbF : t.kbM)}</small></div>`).join('')}</div></div>` : ''}
@@ -547,6 +552,7 @@ async function doorScan(k, extra) {
     if (r.result === 'in') result('ok', ic('check'), t.inT, r.expired ? t.inExp(r.end_date ? dmy(r.end_date) : '') : t.inS(r.days_left), r.keys?.length ? `<span class="kchip">${KEY_IC}${esc(t.keyIn(r.keys.map(keyLbl)))}</span>` : '');
     else if (r.result === 'out') bye(r);
     else if (r.result === 'already_in') result('ok', ic('check'), t.already, t.alreadyS);
+    else if (r.result === 'debt') result('bad', ic('cash'), t.debtT, t.debtS(fmtN(r.debt), r.items || ''));
     else result('bad', ic('lock'), t.deniedT, r.reason === 'expired' ? t.deniedS(dmy(r.end_date)) : t.noneS);
   } catch (e) {
     if (e.status === 401) { localStorage.removeItem('xg_token'); st.token = null; return loginScreen(t.needLogin); }

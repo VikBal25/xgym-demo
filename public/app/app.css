@@ -390,3 +390,6 @@ button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
 .scan.fb video,.scan.fb .shade,.scan.fb .frame,.scan.fb .cap{display:none!important}
 .scan.fb .err{z-index:5}
 .scan .err .bigbtn.out{background:rgba(255,255,255,.1);color:#fff;border:1.5px solid rgba(255,255,255,.28)}
+.dbtb{display:flex;align-items:center;gap:12px;border-radius:20px;padding:14px 16px;background:rgba(217,72,15,.12);border:1.5px solid rgba(217,72,15,.45)}
+.dbtb>.ic{flex:none;width:22px;height:22px;padding:7px;color:#fff;border-radius:50%;background:#d9480f;box-sizing:content-box}
+.dbtb>div{flex:1;min-width:0}.dbtb b{display:block;font-size:15px}.dbtb small{display:block;color:var(--dm);font-size:12.5px;margin-top:2px;line-height:1.35}

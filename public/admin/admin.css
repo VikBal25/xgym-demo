@@ -1664,3 +1664,34 @@ html.ph .lkgrid{grid-template-columns:repeat(6,1fr)}
 #feed .fdel .ic{margin:0}
 html.wlo{--body:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}
 html.wlo body{-webkit-font-smoothing:auto;text-rendering:optimizeLegibility}
+.pms{display:flex;width:100%}.pms button{flex:1 1 auto;padding:8px 8px}
+.pms button.dbt.on{background:#d9480f;color:#fff}
+.pmhint{font-size:12.5px;color:#b3261e;margin-top:-4px}
+.rsm{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.stg{font:600 10.5px var(--body);color:var(--lm);white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.stg.card{color:#1d4ed8}.stg.cash{color:#1d7a46}.stg.db{color:#fff;background:#d9480f;border-radius:5px;padding:1px 5px}.stg.fr{color:#7c3aed}
+.vst{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.dbp{cursor:pointer;border:0;font-weight:700}
+.dbp:hover{filter:brightness(.92)}
+.dbr{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:8px 0;border-bottom:1px solid #efefea;font-size:14px}
+.dbr.dbt{border-bottom:0;font-size:15px}
+.dctr.dcdb{color:#b3261e}.dctr.dcdb small{display:block;font-size:11.5px;color:var(--lm);margin-top:2px}.dctr.dcdb a{color:inherit}
+.hbody{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1fr) minmax(400px,40%)}
+.hbody.cp-left{grid-template-columns:minmax(400px,40%) minmax(0,1fr)}
+.hbody .tiles{grid-template-columns:repeat(3,1fr)}
+html.w1280 .hbody .tiles{grid-template-columns:repeat(2,1fr)}
+.dcwrap.vert .dayc{margin-top:0}
+.dcwrap.vert .dcg{grid-template-columns:1fr}
+.dcwrap.vert .dch{flex-wrap:wrap;row-gap:10px}
+.cposb{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 10px;padding:10px 14px;border:1.5px dashed #c8c8bd;border-radius:14px;font-size:13px;font-weight:600}
+.cposb>span{display:flex;align-items:center;gap:8px}.cposb>span svg{width:16px;height:16px}
+.dcwrap.vert .cposb{margin-top:0}
+.home:has(.tiles.edit) .cposb{display:flex}
+:root[data-theme=dark] .cposb{border-color:#3a3a40}
+html.ph .hbody{grid-template-columns:1fr}
+.hbody{grid-template-areas:"h h" "t c";row-gap:0}
+.hbody.cp-left{grid-template-areas:"h h" "c t"}
+.hbody>.tiles{grid-area:t;min-width:0}
+.hbody>.dcwrap{grid-area:c;min-width:0}
+.hbody>:not(.tiles):not(.dcwrap){grid-area:h;margin-bottom:14px}
+html.ph .hbody{grid-template-areas:"h" "t" "c";row-gap:14px}

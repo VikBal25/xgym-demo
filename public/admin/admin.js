@@ -299,6 +299,7 @@ function connectEvents() {
       if (d.type === 'in') toast(t.ev.in(esc(d.name)));
       if (d.type === 'out') toast(t.ev.out(esc(d.name)));
       if (d.type === 'denied') toast(t.ev.denied(esc(d.name)), 'bad');
+      if (d.type === 'debt_block') toast(L(`${esc(d.name)}: не оплачен мини-бар (${din(d.debt)} ${cu()}) — выход по QR закрыт`, `${esc(d.name)}: neplaćen mini-bar (${din(d.debt)} ${cu()}) — izlaz preko QR zatvoren`, `${esc(d.name)}: mini-bar unpaid (${din(d.debt)} ${cu()}) — QR exit blocked`), 'bad');
     }
     S.lastEventId = d.id;
     onLive?.(d);
@@ -380,11 +381,13 @@ async function pageHome(main, alive) {
       ${can('payments') ? `<button type="button" class="dk hkb gu" data-qa="guest">${ic('cash')}<span><b>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</b><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(S.info.plans.find(p => p.kind === 'single')?.price || 300)} ${cu()}</small></span></button>` : ''}
       ${can('payments') ? `<button type="button" class="dk hkb pm" data-qa="pay">${ic('card')}<span><b>${L('Оплата абонемента', 'Uplata članarine', 'Membership payment')}</b><small>${L('Продлить абонемент клиенту', 'Produžite članarinu članu', 'Renew a member’s membership')}</small></span></button>` : ''}
     </div>` : ''}
-    <div class="tiles" id="tiles">
-      ${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}
-    </div>
-    ${hbOn('cash') ? '<div class="dayc" id="dayc"></div>' : ''}</div>`;
+    ${(() => { const cp = hbOn('cash') ? (S.homeBlk?.cash_pos || 'bottom') : 'bottom';
+      const tl = `<div class="tiles" id="tiles">${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}</div>`;
+      const pb = can('settings') ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas”', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['bottom', L('Снизу', 'Dole', 'Bottom')], ['right', L('Справа', 'Desno', 'Right')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
+      const dc = hbOn('cash') ? `<div class="dcwrap ${cp === 'bottom' ? '' : 'vert'}">${pb}<div class="dayc" id="dayc"></div></div>` : '';
+      return cp === 'bottom' ? tl + dc : `<div class="hbody cp-${cp}">${cp === 'left' ? dc + tl : tl + dc}</div>`; })()}</div>`;
   dayCash($('#dayc', main));
+  $$('[data-cp]', main).forEach(b => b.onclick = async () => { const cp = b.dataset.cp; try { S.homeBlk = await api('/api/admin/home-blocks', { method: 'PUT', body: { cash_pos: cp } }); const ed = S.homeEdit; S.homeEdit = false; await pageHome(main, alive); if (ed) $('#hed', main)?.click(); } catch (e) { toast(errMsg(e), 'bad'); } });
   bindQuick(main);
   homeTiles(main);
   onLive = () => later(() => alive() && !S.homeEdit && pageHome(main, alive), 300);
@@ -416,6 +419,7 @@ async function dayCash(box) {
         <div class="dctr dcth"><span>${L('Товар', 'Artikal', 'Product')}</span><span>${L('Шт.', 'Kom.', 'Pcs')}</span><span>${L('Сумма', 'Iznos', 'Amount')}</span></div>
         ${b.items.length ? b.items.map(x => `<div class="dctr"><span>${esc(x.name)}</span><span class="mono">${x.qty}</span><span class="mono">${n(x.sum)}</span></div>`).join('') : `<div class="dctr dce"><span>${L('Продаж ещё не было', 'Još nema prodaje', 'No sales yet')}</span></div>`}
         ${b.free_qty ? `<div class="dctr dcfr"><span>${ic('gift', 'ic tiny')}${L('Бесплатно', 'Besplatno', 'Free')}</span><span class="mono">${b.free_qty}</span><span class="mono">0</span></div>` : ''}
+        ${b.debt?.total ? `<div class="dctr dcdb"><span>${L('В долг — ещё не оплачено', 'Na dug — još nije plaćeno', 'On credit — not paid yet')}<small>${b.debt.list.map(x => `${x.client_id ? `<a href="#/client/${x.client_id}">${esc(x.name)}</a>` : esc(x.name)} ${din(x.total)}`).join(' · ')}</small></span><span class="mono">${b.debt.list.length}</span><span class="mono">${n(b.debt.total)}</span></div>` : ''}
         <div class="dctr dctot"><span>${L('Итого мини-бар', 'Ukupno mini-bar', 'Mini-bar total')}</span><span class="mono">${b.qty}</span><span class="mono">${n(b.total)}</span></div></div>
     </div>`;
   };
@@ -698,7 +702,7 @@ async function pageVisits(main, alive) {
       time: (v) => `<span class="mono tmr" data-s="${v.seconds}" data-t="${Date.now()}">${hms(v.seconds)}</span>`,
       plan: (v) => `<span class="vpl">${esc(v.client_id ? planNameById(v.plan_id) || '—' : t.vis.guest.split('·')[0].trim())}</span>`,
       end: (v) => `<span class="mono ${v.days_left != null && v.days_left < 1 ? 'vexp' : ''}">${v.end_date ? dmy(v.end_date) : '—'}</span>`,
-      status: (v) => `<span>${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.reason === 'expired' ? `<span class="pill bad">${L('Просрочен', 'Istekla', 'Expired')}</span>` : v.staff ? `<span class="pill stf">${esc(v.staff_role || t.st.staff)}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>`,
+      status: (v) => `<span class="vst">${v.debt ? `<button type="button" class="pill bad dbp" data-debt="${v.client_id}" data-dn="${esc(v.name)}" title="${esc(L('Нажмите, когда клиент оплатит', 'Kliknite kada član plati', 'Click when the member pays'))}">${L('Мини-бар', 'Mini-bar', 'Mini-bar')} ${din(v.debt)}</button>` : ''}${v.reason === 'unpaid' ? `<span class="pill bad">${L('Без оплаты', 'Bez uplate', 'Unpaid')}</span>` : v.reason === 'expired' ? `<span class="pill bad">${L('Просрочен', 'Istekla', 'Expired')}</span>` : v.staff ? `<span class="pill stf">${esc(v.staff_role || t.st.staff)}</span>` : v.days_left != null ? `<span class="pill ${v.days_left <= 7 ? 'warn' : 'ok'}">${t.daysLeft(v.days_left)}</span>` : `<span class="pill frz">${t.vis.guest.split('·')[0]}</span>`}</span>`,
     };
     $('#ing').innerHTML = d.in_gym.length ? `<div class="tr th vsh" style="${cols}">${vis.map(k => vh(k, vColName(k))).join('')}<span></span></div>` + rows.map(v => `
       <div class="tr hv" style="${cols}">${vis.map(k => cell[k](v)).join('')}
@@ -706,6 +710,7 @@ async function pageVisits(main, alive) {
     const vb = $('#vcolb'); if (vb) { vb.classList.toggle('on', vhid.size > 0); vb.querySelector('em').textContent = vhid.size ? `${VCK.length - vhid.size}/${VCK.length}` : ''; }
     loadFeed();
     $$('[data-vs]').forEach(b => b.onclick = () => { const k = b.dataset.vs, d0 = k === 'time' || k === 'end' ? 'desc' : 'asc'; S.vsort = vs.k !== k ? { k, dir: d0 } : vs.dir === d0 ? { k, dir: d0 === 'asc' ? 'desc' : 'asc' } : { k: '', dir: 'asc' }; try { localStorage.xg_vsort = JSON.stringify(S.vsort); } catch {} load(); });
+    $$('[data-debt]').forEach(b => b.onclick = () => debtPay(+b.dataset.debt, b.dataset.dn, load));
     $$('[data-out]').forEach(b => b.onclick = async () => { await api(`/api/admin/visits/${b.dataset.out}/checkout`, { method: 'POST' }).catch(e => toast(errMsg(e), 'bad')); load(); });
     $$('[data-lk]').forEach(b => b.onclick = () => lockerDialog(+b.dataset.lk, JSON.parse(b.dataset.k || '[]'), b.dataset.g, load));
     const lk = await api('/api/admin/lockers').catch(() => null);
@@ -1377,11 +1382,11 @@ function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate
 
 const AUD = {
   ru: { 'payment.create': 'Оплата', 'payment.delete': 'Оплата удалена', 'client.term': 'Изменён срок', 'client.freeze': 'Заморозка', 'client.unfreeze': 'Разморозка', 'client.create': 'Регистрация', 'client.update': 'Изменены данные', 'client.delete': 'Клиент удалён', 'locker.set': 'Ключи', 'locker.back': 'Ключ вернули', 'client.access': 'Выдан QR для приложения', 'visit.manual': 'Вход вручную', 'visit.unpaid': 'Вход без оплаты', 'visit.checkout': 'Выход вручную', 'client.staff': 'Назначен сотрудником', 'client.unstaff': 'Снят тариф «Сотрудник»',
-    login: 'Вход в программу', 'payment.edit': 'Исправлена оплата', 'visit.delete': 'Удалена запись посещения', 'cash.open': 'Открыта смена', 'cash.close': 'Закрыта смена', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
+    login: 'Вход в программу', 'payment.edit': 'Исправлена оплата', 'bar.debt': 'Мини-бар в долг', 'bar.debt_paid': 'Оплачен долг мини-бара', 'visit.delete': 'Удалена запись посещения', 'cash.open': 'Открыта смена', 'cash.close': 'Закрыта смена', logout: 'Выход из программы', 'admin.create': 'Создан администратор', 'admin.update': 'Изменён администратор', 'admin.delete': 'Удалён администратор', 'client.import': 'Импорт клиентов', 'bar.stock': 'Приход товара', 'bar.count': 'Пересчёт остатка', 'bar.product': 'Товар', 'bar.free': 'Бесплатно (угощение)', guest: 'Гость', export: 'Экспорт в Excel', 'settings.price': 'Цена', 'settings.hours': 'Время работы', 'settings.special': 'Особые дни', 'settings.currency': 'Валюта' },
   sr: { 'payment.create': 'Uplata', 'payment.delete': 'Uplata obrisana', 'client.term': 'Promenjen rok', 'client.freeze': 'Zamrzavanje', 'client.unfreeze': 'Odmrzavanje', 'client.create': 'Registracija', 'client.update': 'Izmenjeni podaci', 'client.delete': 'Član obrisan', 'locker.set': 'Ključevi', 'locker.back': 'Ključ vraćen', 'client.access': 'QR za aplikaciju', 'visit.manual': 'Ručni ulaz', 'visit.unpaid': 'Ulaz bez uplate', 'visit.checkout': 'Ručni izlaz', 'client.staff': 'Postavljen kao zaposleni', 'client.unstaff': 'Uklonjen tarif „Zaposleni“',
-    login: 'Prijava', 'payment.edit': 'Ispravljena uplata', 'visit.delete': 'Obrisan dolazak', 'cash.open': 'Otvorena smena', 'cash.close': 'Zatvorena smena', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
+    login: 'Prijava', 'payment.edit': 'Ispravljena uplata', 'bar.debt': 'Mini-bar na dug', 'bar.debt_paid': 'Plaćen dug za mini-bar', 'visit.delete': 'Obrisan dolazak', 'cash.open': 'Otvorena smena', 'cash.close': 'Zatvorena smena', logout: 'Odjava', 'admin.create': 'Novi administrator', 'admin.update': 'Izmena administratora', 'admin.delete': 'Obrisan administrator', 'client.import': 'Uvoz članova', 'bar.stock': 'Prijem robe', 'bar.count': 'Ispravka stanja', 'bar.product': 'Artikal', 'bar.free': 'Besplatno (častimo)', guest: 'Gost', export: 'Izvoz u Excel', 'settings.price': 'Cena', 'settings.hours': 'Radno vreme', 'settings.special': 'Posebni dani', 'settings.currency': 'Valuta' },
   en: { 'payment.create': 'Payment', 'payment.delete': 'Payment deleted', 'client.term': 'Term changed', 'client.freeze': 'Freeze', 'client.unfreeze': 'Unfreeze', 'client.create': 'Registration', 'client.update': 'Details changed', 'client.delete': 'Member deleted', 'locker.set': 'Keys', 'locker.back': 'Key returned', 'client.access': 'App QR issued', 'visit.manual': 'Manual check-in', 'visit.unpaid': 'Unpaid check-in', 'visit.checkout': 'Manual check-out', 'client.staff': 'Set as staff', 'client.unstaff': 'Staff rate removed',
-    login: 'Sign in', 'payment.edit': 'Payment corrected', 'visit.delete': 'Visit entry deleted', 'cash.open': 'Shift opened', 'cash.close': 'Shift closed', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
+    login: 'Sign in', 'payment.edit': 'Payment corrected', 'bar.debt': 'Mini-bar on credit', 'bar.debt_paid': 'Mini-bar debt paid', 'visit.delete': 'Visit entry deleted', 'cash.open': 'Shift opened', 'cash.close': 'Shift closed', logout: 'Sign out', 'admin.create': 'Administrator created', 'admin.update': 'Administrator changed', 'admin.delete': 'Administrator deleted', 'client.import': 'Members imported', 'bar.stock': 'Stock delivery', 'bar.count': 'Stock corrected', 'bar.product': 'Product', 'bar.free': 'Free (treat)', guest: 'Guest', export: 'Export to Excel', 'settings.price': 'Price', 'settings.hours': 'Opening hours', 'settings.special': 'Special days', 'settings.currency': 'Currency' },
 };
 function openStaff(c, done) {
   const sf = c.status === 'staff';
@@ -1728,10 +1733,20 @@ async function openAccess(c) {
   issue();
 }
 
+const saleTag = (s) => s.method === 'free' ? (s.note ? `<small class="stg fr" title="${esc(s.note)}">${esc(s.note)}</small>` : '') : s.method === 'debt' ? `<small class="stg db">${L('в долг', 'na dug', 'on credit')}</small>` : `<small class="stg ${s.method}">${s.paid_at ? L('долг оплачен · ', 'dug plaćen · ', 'debt paid · ') : ''}${s.method === 'card' ? L('карта', 'kartica', 'card') : L('наличные', 'gotovina', 'cash')}</small>`;
+function debtPay(cid, name, done) {
+  api(`/api/admin/clients/${cid}/debt`).then(d => {
+    const dlg = modal(`<div class="mh"><div><h2>${L('Оплата мини-бара', 'Plaćanje mini-bara', 'Mini-bar payment')}</h2><small>${esc(name)}</small></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb">${d.list.map(x => `<div class="dbr"><span class="mono muted">${hm(x.created_at)}</span><span>${esc(x.items || '')}</span><b class="mono">${din(x.total)} ${cu()}</b></div>`).join('')}
+        <div class="dbr dbt"><span></span><span>${L('Итого к оплате', 'Ukupno za plaćanje', 'Total due')}</span><b class="mono">${din(d.total)} ${cu()}</b></div></div>
+      <div class="mf"><button class="b w" data-close>${t.reg.cancel}</button><button class="b w" data-dp="card">${ic('card')}${L('Оплатил картой', 'Platio karticom', 'Paid by card')}</button><button class="b o" data-dp="cash">${ic('cash')}${L('Оплатил наличными', 'Platio gotovinom', 'Paid in cash')}</button></div>`, { cls: 'sm' });
+    $$('[data-dp]', dlg).forEach(b => b.onclick = async () => { try { await api(`/api/admin/clients/${cid}/debt/pay`, { method: 'POST', body: { method: b.dataset.dp } }); dlg.close(); toast(L('Оплачено — клиент может выйти по QR', 'Plaćeno — član može izaći preko QR', 'Paid — the member can exit by QR'), 'ok'); done?.(); } catch (e) { toast(errMsg(e), 'bad'); } });
+  }).catch(e => toast(errMsg(e), 'bad'));
+}
 async function pageBar(main, alive) {
   const cart = new Map();
   const cal = { month: localToday().slice(0, 7), sel: localToday() };
-  let client = null;
+  let client = null, pm = 'cash';
   const load = async () => {
     const d = await api('/api/admin/products');
     if (!alive()) return;
@@ -1755,9 +1770,11 @@ async function pageBar(main, alive) {
             ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}" ${x.qty >= x.p.stock ? `disabled title="${esc(t.bar.maxQ(x.p.stock))}"` : ''}>+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
             <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
+              <div class="segl pms">${[['cash', L('Наличные', 'Gotovina', 'Cash')], ['card', L('Карта', 'Kartica', 'Card')], ['debt', L('В долг · после тренировки', 'Na dug · posle treninga', 'On credit · after workout')]].map(([k, n]) => `<button type="button" data-pmt="${k}" class="${pm === k ? 'on' : ''} ${k === 'debt' ? 'dbt' : ''}">${n}</button>`).join('')}</div>
+              ${pm === 'debt' && !client ? `<div class="pmhint">${L('Выберите клиента — он оплатит перед выходом', 'Izaberite člana — platiće pre izlaska', 'Pick the member — they pay before leaving')}</div>` : ''}
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} ${cu()}</b></div>
               <div class="sellr"><button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button><button class="b w big frb" id="free" ${cart.size ? '' : 'disabled'} data-tt="${esc(L('Отдать без оплаты — угощение. Остаток на складе уменьшится, выручка нет', 'Dati bez naplate — častimo. Stanje se smanjuje, prihod ne', 'Give away without payment — stock goes down, revenue does not'))}">${ic('gift')}<span>${L('Бесплатно с комментарием', 'Besplatno uz komentar', 'Free with a comment')}</span></button></div></div></div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono" style="text-align:right">${s.method === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : din(s.total)}</b></div>`).join('')}</div>
+          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono rsm" style="text-align:right">${s.method === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : din(s.total)}${saleTag(s)}</b></div>`).join('')}</div>
         </div></div>
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     barCal($('#bcal'), cal);
@@ -1770,8 +1787,10 @@ async function pageBar(main, alive) {
     $$('[data-pl]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.pl); const p = prods[x.p.id] || x.p; if (x.qty >= p.stock) return toast(t.bar.maxQ(Math.max(0, p.stock)), 'bad'); x.qty++; load(); });
     $$('[data-m]').forEach(b => b.onclick = () => { const x = cart.get(+b.dataset.m); if (--x.qty <= 0) cart.delete(x.p.id); load(); });
     $('#clr') && ($('#clr').onclick = () => { cart.clear(); client = null; load(); });
+    $$('[data-pmt]').forEach(b => b.onclick = () => { pm = b.dataset.pmt; load(); });
     $('#sell') && ($('#sell').onclick = async () => {
-      try { const r = await api('/api/admin/sales', { method: 'POST', body: { items: [...cart.values()].map(x => ({ id: x.p.id, qty: x.qty })), client_id: client?.id } }); toast(t.bar.sold(din(r.total))); cart.clear(); client = null; load(); }
+      if (pm === 'debt' && !client) { toast(t.err.debt_client, 'bad'); $('#bc')?.focus(); return; }
+      try { const r = await api('/api/admin/sales', { method: 'POST', body: { items: [...cart.values()].map(x => ({ id: x.p.id, qty: x.qty })), client_id: client?.id, method: pm } }); toast(pm === 'debt' ? L(`В долг: ${client.name} · ${din(r.total)} ${cu()}`, `Na dug: ${client.name} · ${din(r.total)} ${cu()}`, `On credit: ${client.name} · ${din(r.total)} ${cu()}`) : t.bar.sold(din(r.total))); cart.clear(); client = null; pm = 'cash'; load(); }
       catch (e) { toast(e.code === 'out_of_stock' && e.data?.product ? `${e.data.product}: ${t.bar.maxQ(e.data.stock)}` : errMsg(e), 'bad'); load(); }
     });
     const bc = $('#bc');
@@ -1779,7 +1798,7 @@ async function pageBar(main, alive) {
       const q = bc.value.trim(); const box = $('#bcr'); if (!q) { box.hidden = true; return; }
       const r = await api(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=5`); box.hidden = !r.clients.length;
       box.innerHTML = r.clients.map(c => `<a data-c="${c.id}" data-n="${esc(c.name)}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></span></a>`).join('');
-      $$('#bcr a').forEach(a => a.onmousedown = () => { client = { id: +a.dataset.c, name: a.dataset.n }; bc.value = client.name; box.hidden = true; });
+      $$('#bcr a').forEach(a => a.onmousedown = () => { client = { id: +a.dataset.c, name: a.dataset.n }; bc.value = client.name; box.hidden = true; if (pm === 'debt') load(); });
     }, 150); }; }
     $('#np') && ($('#np').onclick = () => productModal(null, load));
     $$('[data-ed]').forEach(b => b.onclick = () => productModal(prods[b.dataset.ed], load));
