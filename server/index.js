@@ -107,6 +107,7 @@ function membershipBase(c, td) {
   if (left <= 0) return { status: 'expired', days_left: 0, expired_days: -left + 1 };
   return { status: left <= 7 ? 'expiring' : 'active', days_left: left };
 }
+const nowReason = (v, end, start, day = today()) => v.status === 'in' && (v.reason === 'unpaid' || v.reason === 'expired') && (v.staff || (end && end >= day && !(start && start > day))) ? null : v.reason;
 const planName = (p, lang) => p ? (p[`name_${lang}`] || p.name_sr) : '';
 
 const listeners = new Set();
@@ -359,7 +360,7 @@ function clientDto(c, lang = 'sr') {
     consent_data: !!c.consent_data, consent_bday: !!c.consent_bday,
     plan_id: c.plan_id, plan: plan ? { id: plan.id, code: plan.code, name: planName(plan, lang), days: plan.days, price: plan.price } : null,
     start_date: c.start_date, end_date: c.end_date, period_days: per0 && per0 <= c.end_date ? daysBetween(per0, c.end_date) + 1 : null, created_at: c.created_at, ...membership(c),
-    in_gym: open ? { visit_id: open.id, since: open.checkin_at, keys: keysOf(open), unpaid: open.reason === 'unpaid' } : null,
+    in_gym: open ? { visit_id: open.id, since: open.checkin_at, keys: keysOf(open), unpaid: nowReason({ ...open, staff: c.staff }, c.end_date, c.start_date) === 'unpaid' } : null,
   };
 }
 
@@ -662,8 +663,8 @@ A('GET', '/api/admin/visits/live', 'checkin', () => {
   const now = nowLocal();
   const map = (v) => ({ ...v, keys: keysOf(v), name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, v.checkout_at || now), seconds: secondsBetween(v.checkin_at, v.checkout_at || now) });
   return {
-    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.end_date, c.plan_id, c.card_no, c.gender, c.staff, c.staff_role, (SELECT COALESCE(SUM(s.total), 0) FROM sales s WHERE s.client_id = v.client_id AND v.client_id IS NOT NULL AND s.method = 'debt') debt FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-      WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
+    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.start_date, c.end_date, c.plan_id, c.card_no, c.gender, c.staff, c.staff_role, (SELECT COALESCE(SUM(s.total), 0) FROM sales s WHERE s.client_id = v.client_id AND v.client_id IS NOT NULL AND s.method = 'debt') debt FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+      WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), reason: nowReason(v, v.end_date, v.start_date), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
     events: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.checkin_at >= ? AND (substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ?) ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, addDays(td, -1), td, td).map(map),
     visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ?", td).n,
@@ -791,7 +792,7 @@ function reportData(day) {
     visits: inn.length, members: new Set(inn.filter(v => v.client_id).map(v => v.client_id)).size, guests: inn.filter(v => !v.client_id).length, denied: visits.filter(v => v.status === 'denied').length,
     keysTaken: inn.filter(v => v.keys && v.keys !== '[]').length, keyMiss: keyMiss.map(v => ({ keys: keysOf(v), name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), at: v.checkin_at, open: v.checkout_at == null })),
     debts: qa("SELECT s.created_at, s.total, s.method, s.paid_at, c.id cid, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? AND (s.method = 'debt' OR s.paid_at IS NOT NULL) ORDER BY s.created_at", day).map(x => ({ name: clientName(x), id: x.cid, at: x.created_at, total: x.total, items: x.items || '', paid: x.method !== 'debt', paid_at: x.paid_at, method: x.method })),
-    expired: inn.filter(v => v.reason === 'expired' || v.reason === 'unpaid').map(v => ({ id: v.client_id, name: clientName(v), at: v.checkin_at, end: v.c_end, unpaid: v.reason === 'unpaid' })),
+    expired: inn.filter(v => ['expired', 'unpaid'].includes(nowReason(v, v.c_end, null, day))).map(v => ({ id: v.client_id, name: clientName(v), at: v.checkin_at, end: v.c_end, unpaid: v.reason === 'unpaid' })),
     broken: brokenKeys(), peak: peak ? { h: peak[0], n: peak[1] } : null, avg: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0,
   };
 }
@@ -1350,8 +1351,8 @@ A('GET', '/api/admin/visits/feed', 'checkin', ({ query }) => {
   if (day < min) day = min;
   if (day > td) day = td;
   const now = nowLocal();
-  const rows = qa('SELECT v.*, c.first_name, c.last_name, c.has_photo, c.staff FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ? ORDER BY v.checkin_at DESC, v.id DESC', day);
-  return { day, min, today: td, rows: rows.map(v => ({ id: v.id, client_id: v.client_id, name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), has_photo: !!v.has_photo, staff: !!v.staff, status: v.status, reason: v.reason, source: v.source,
+  const rows = qa('SELECT v.*, c.first_name, c.last_name, c.has_photo, c.staff, c.start_date c_start, c.end_date c_end FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ? ORDER BY v.checkin_at DESC, v.id DESC', day);
+  return { day, min, today: td, rows: rows.map(v => ({ id: v.id, client_id: v.client_id, name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), has_photo: !!v.has_photo, staff: !!v.staff, status: v.status, reason: nowReason(v, v.c_end, null, day), source: v.source,
     checkin_at: v.checkin_at, checkout_at: v.checkout_at, auto_closed: !!v.auto_closed, key_ok: !!v.key_ok, keys: keysOf(v), minutes: v.status === 'denied' ? null : minutesBetween(v.checkin_at, v.checkout_at || now) })) };
 });
 A('DELETE', '/api/admin/payments/:id', 'payments_edit', ({ params, admin }) => {
