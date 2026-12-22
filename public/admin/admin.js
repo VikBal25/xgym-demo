@@ -363,9 +363,10 @@ async function pageHome(main, alive) {
   const tile = (href, icn, key, cls = '', cnt = '', perm = null) => perm && !navOk(perm) ? '' : `<a href="${href}" data-k="${key}" class="dk tile ${cls} ${perm && !navOk(perm) ? 'lock' : ''}" draggable="false"><i class="tgrip">${MOVE_IC}</i>${can('settings') ? `<span class="thd" role="button" data-hide="${key}" data-tt="${esc(L('Скрыть блок', 'Sakrij pločicu', 'Hide tile'))}" aria-label="${esc(L('Скрыть блок', 'Sakrij pločicu', 'Hide tile'))}">${EYE_OFF}</span>` : ''}${cnt !== '' ? `<span class="cnt">${cnt}</span>` : ''}${ic(icn)}<span><b>${t.tiles[key][0]}</b><small>${t.tiles[key][1]}</small></span></a>`;
   const hid = homeHidden();
   const defs = homeTileDefs().filter(x => !hid.includes(x[0]));
-  const others = defs.filter(x => x[0] !== 'visits').length;
+  const others = defs.filter(x => x[0] !== 'visits' && !x[0].startsWith('a_')).length;
   const bigCls = (4 + others) % 4 !== 0 && (2 + others) % 4 === 0 ? 'big low' : 'big';
-  const TL = { visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
+  const gp = din(S.info.plans.find(p => p.kind === 'single')?.price || 300);
+  const TL = { a_arrive: ['#/', 'login', 'a_arrive', 'act g', '', 'checkin'], a_guest: ['#/', 'cash', 'a_guest', 'act gu', '', 'payments'], a_pay: ['#/', 'card', 'a_pay', 'act pm', '', 'payments'], visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   const hkStats = [
     hbOn('s_in') && `<div class="dk"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>`,
     hbOn('s_vis') && `<div class="dk"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>`,
@@ -376,13 +377,9 @@ async function pageHome(main, alive) {
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
       ${can('settings') ? `<div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div>` : ''}</div>
     ${hkStats.length ? `<div class="hk hks" style="grid-template-columns:repeat(${hkStats.length},1fr)">${hkStats.join('')}</div>` : ''}
-    ${hbOn('actions') && (can('checkin') || can('payments')) ? `<div class="hk hka">
-      ${can('checkin') ? `<button type="button" class="dk hkb g" data-qa="arrive">${ic('login')}<span><b>${L('Отметить клиента', 'Evidentiraj člana', 'Check in member')}</b><small>${L('Найти по номеру, имени или телефону', 'Po broju, imenu ili telefonu', 'By number, name or phone')}</small></span></button>` : ''}
-      ${can('payments') ? `<button type="button" class="dk hkb gu" data-qa="guest">${ic('cash')}<span><b>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</b><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(S.info.plans.find(p => p.kind === 'single')?.price || 300)} ${cu()}</small></span></button>` : ''}
-      ${can('payments') ? `<button type="button" class="dk hkb pm" data-qa="pay">${ic('card')}<span><b>${L('Оплата абонемента', 'Uplata članarine', 'Membership payment')}</b><small>${L('Продлить абонемент клиенту', 'Produžite članarinu članu', 'Renew a member’s membership')}</small></span></button>` : ''}
-    </div>` : ''}
     ${(() => { const cp = hbOn('cash') ? (S.homeBlk?.cash_pos || 'bottom') : 'bottom';
-      const tl = `<div class="tiles" id="tiles">${defs.map(([k]) => tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"')).join('')}</div>`;
+      const QA = { a_arrive: 'arrive', a_guest: 'guest', a_pay: 'pay' };
+      const tl = `<div class="tiles" id="tiles">${defs.map(([k]) => { let h = tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"'); if (QA[k]) h = h.replace(`data-k="${k}"`, `data-k="${k}" data-qa="${QA[k]}"`); if (k === 'a_guest') h = h.replace(`<small>${t.tiles.a_guest[1]}</small>`, `<small>${t.tiles.a_guest[1]} · ${gp} ${cu()}</small>`); return h; }).join('')}</div>`;
       const pb = can('settings') ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas”', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['bottom', L('Снизу', 'Dole', 'Bottom')], ['right', L('Справа', 'Desno', 'Right')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
       const dc = hbOn('cash') ? `<div class="dcwrap ${cp === 'bottom' ? '' : 'vert'}">${pb}<div class="dayc" id="dayc"></div></div>` : '';
       return cp === 'bottom' ? tl + dc : `<div class="hbody cp-${cp}">${cp === 'left' ? dc + tl : tl + dc}</div>`; })()}</div>`;
@@ -455,7 +452,7 @@ const MOVE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M1
 const EYE_OFF = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9.5 7-.3.9-1.2 2.4-2.7 3.8M6.6 6.6C4.4 8 3 10.3 2.5 12c.6 1.8 4 7 9.5 7 1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const homeHidden = () => S.home?.hidden || [];
 const homeSave = (patch) => { S.home = { ...(S.home || { order: [], hidden: [] }), ...patch }; return api('/api/admin/home-layout', { method: 'PUT', body: patch }).then(h => { S.home = h; }).catch(e => toast(errMsg(e), 'bad')); };
-const homeTileDefs = () => [['visits', 'scan', 'checkin'], ['new', 'add', 'clients'], ['clients', 'users'], ['exp', 'clock'], ['bday', 'gift'], ['bar', 'cup', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats'], ['door', 'qr', 'checkin'], ...(can('admins') ? [['admins', 'lock']] : can('settings') ? [['settings', 'globe']] : [])].filter(x => !x[2] || navOk(x[2]));
+const homeTileDefs = () => [...(hbOn('actions') ? [['a_arrive', 'login', 'checkin'], ['a_guest', 'cash', 'payments'], ['a_pay', 'card', 'payments']] : []), ['visits', 'scan', 'checkin'], ['new', 'add', 'clients'], ['clients', 'users'], ['exp', 'clock'], ['bday', 'gift'], ['bar', 'cup', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats'], ['door', 'qr', 'checkin'], ...(can('admins') ? [['admins', 'lock']] : can('settings') ? [['settings', 'globe']] : [])].filter(x => !x[2] || navOk(x[2]));
 function homeTiles(main) {
   S.homeOff?.();
   const box = $('#tiles', main);
@@ -463,18 +460,25 @@ function homeTiles(main) {
   const saved = S.home?.order || [];
   const all = [...box.children];
   const def = all.map(el => el.dataset.k);
-  if (saved.length) all.slice().sort((a, b) => { const ia = saved.indexOf(a.dataset.k), ib = saved.indexOf(b.dataset.k); return (ia < 0 ? 99 + def.indexOf(a.dataset.k) : ia) - (ib < 0 ? 99 + def.indexOf(b.dataset.k) : ib); }).forEach(el => box.appendChild(el));
+  const rk = (k) => { const i = saved.indexOf(k); return i >= 0 ? i : k.startsWith('a_') ? -10 + def.indexOf(k) : 99 + def.indexOf(k); };
+  if (saved.length) all.slice().sort((a, b) => rk(a.dataset.k) - rk(b.dataset.k)).forEach(el => box.appendChild(el));
+  const SZ = { n: [1, 1], w: [2, 1], t: [1, 2], b: [2, 2] }, SZN = ['n', 'w', 't', 'b'];
+  const SZT = { n: L('Обычный', 'Običan', 'Normal'), w: L('Широкий ×2', 'Širok ×2', 'Wide ×2'), t: L('Высокий ×2', 'Visok ×2', 'Tall ×2'), b: L('Большой 2×2', 'Veliki 2×2', 'Large 2×2') };
+  const szIc = (z) => `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="${z === 'w' || z === 'b' ? 18 : 9}" height="${z === 't' || z === 'b' ? 18 : 9}" rx="2"/></svg>`;
+  const szOf = (el) => (S.home?.sizes || {})[el.dataset.k];
+  const szDraw = (el) => { let b = el.querySelector('.tsz'); if (!b) { b = document.createElement('span'); b.className = 'tsz'; b.setAttribute('role', 'button'); b.dataset.sz = el.dataset.k; el.appendChild(b); } const z = szOf(el) || (el.classList.contains('big') ? 'auto' : 'n'); b.innerHTML = z === 'auto' ? szIc('b') : szIc(z); b.dataset.tt = L('Размер плитки: ', 'Veličina: ', 'Tile size: ') + (z === 'auto' ? L('авто', 'auto', 'auto') : SZT[z]); };
+  [...box.children].forEach(szDraw);
   const fit = () => {
     const kids = [...box.children];
-    kids.forEach(el => { if (!el.classList.contains('big')) el.style.gridColumn = ''; });
-    const big = box.querySelector('.tile.big');
+    kids.forEach(el => { if (!el.classList.contains('big') || szOf(el)) { el.style.gridColumn = ''; el.style.gridRow = ''; } });
+    const big = [...box.querySelectorAll('.tile.big')].find(el => !szOf(el)) || null;
     const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 4;
     const ph = document.documentElement.classList.contains('ph');
     const sim = (bw, bh) => {
       const g = [], pos = new Map(), free = (r, c, w, h) => { if (c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (g[y]?.[x]) return false; return true; };
       let rows = 0;
       for (const el of kids) {
-        const [w, h] = el === big ? [bw, bh] : [1, 1];
+        const ez = szOf(el), [w, h] = el === big ? [bw, bh] : ez ? [Math.min(SZ[ez][0], cols), ph ? 1 : SZ[ez][1]] : [1, 1];
         let done = false;
         for (let r = 0; !done; r++) for (let c = 0; c < cols && !done; c++) if (free(r, c, w, h)) {
           for (let y = r; y < r + h; y++) { g[y] = g[y] || []; for (let x = c; x < c + w; x++) g[y][x] = 1; }
@@ -490,7 +494,8 @@ function homeTiles(main) {
     for (const o of opts) { const r = sim(...o); if (r.ok) { best = o; res = r; break; } }
     res = res || sim(...best);
     if (big) { big.style.gridColumn = `span ${best[0]}`; big.style.gridRow = `span ${best[1]}`; big.classList.toggle('low', !ph && best[1] === 1); big.classList.toggle('tall', !ph && best[0] === 1 && best[1] === 2); }
-    const lastRow = kids.filter(el => el !== big && res.pos.get(el) === res.last);
+    kids.forEach(el => { const ez = szOf(el); if (!ez) return; const [w, h] = [Math.min(SZ[ez][0], cols), ph ? 1 : SZ[ez][1]]; el.style.gridColumn = w > 1 ? `span ${w}` : ''; el.style.gridRow = h > 1 ? `span ${h}` : ''; el.classList.toggle('low', el.classList.contains('big') && h === 1); el.classList.toggle('tall', h === 2 && w === 1); el.classList.toggle('szb', h === 2); });
+    const lastRow = kids.filter(el => el !== big && !szOf(el) && res.pos.get(el) === res.last);
     const spare = cols - res.used;
     if (spare > 0 && lastRow.length) lastRow.forEach((el, i) => { const n = 1 + Math.floor(spare / lastRow.length) + (i < spare % lastRow.length ? 1 : 0); if (n > 1) el.style.gridColumn = `span ${n}`; });
   };
@@ -523,6 +528,15 @@ function homeTiles(main) {
   box.addEventListener('click', (e) => {
     const hb = S.homeEdit && e.target.closest('[data-hide]');
     if (S.homeEdit || suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; }
+    const zb = S.homeEdit && e.target.closest('[data-sz]');
+    if (zb) {
+      const el = zb.closest('.tile'), k = el.dataset.k, cur = szOf(el) || (el.classList.contains('big') ? 'b' : 'n');
+      const nx = SZN[(SZN.indexOf(cur) + 1) % SZN.length], first = rects();
+      S.home = { ...(S.home || { order: [], hidden: [] }), sizes: { ...(S.home?.sizes || {}), [k]: nx } };
+      szDraw(el); fit(); flip(first);
+      homeSave({ sizes: S.home.sizes });
+      return;
+    }
     if (!hb) return;
     const k = hb.dataset.hide, h = homeHidden();
     if (box.children.length <= 1) return toast(L('Должна остаться хотя бы одна плитка', 'Mora ostati bar jedna pločica', 'At least one tile must stay'), 'bad');
