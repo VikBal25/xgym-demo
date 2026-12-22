@@ -377,17 +377,14 @@ function toggleVisit(client, source, adminId, keys) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
   if (open) {
-    if (source === 'door') {
-      const dbt = debtOf(client.id);
-      if (dbt.total > 0) { broadcast('visit', { id: open.id, type: 'debt_block', client_id: client.id, name: shortName(client), at: now, source, debt: dbt.total }); return { result: 'debt', debt: dbt.total, items: dbt.list.map(x => x.items).filter(Boolean).join(', ') }; }
-    }
+    const dbt = debtOf(client.id);
     if (source === 'door' && Date.parse(now.replace(' ', 'T') + 'Z') - Date.parse(open.checkin_at.replace(' ', 'T') + 'Z') < 5000) return { result: 'already_in', visit: open };
     run('UPDATE visits SET checkout_at = ?, key_ok = 1 WHERE id = ?', now, open.id);
     const v = q1('SELECT * FROM visits WHERE id = ?', open.id);
-    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, keys: keysOf(v) });
+    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, keys: keysOf(v), debt: dbt.total });
     const mo = now.slice(0, 7);
     const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", client.id, mo).n;
-    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now), keys: keysOf(v), month_visits: month };
+    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now), keys: keysOf(v), month_visits: month, debt: dbt.total, debt_items: dbt.list.map(x => x.items).filter(Boolean).join(', ') };
   }
   const fz = freezeOf(client.id);
   if (fz && fz.from_date <= today()) { endFreeze(client, adminId, 'visit'); client = q1('SELECT * FROM clients WHERE id = ?', client.id); }
@@ -786,7 +783,9 @@ function reportData(day) {
   const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
   const durs = inn.filter(v => v.checkout_at && !v.auto_closed).map(v => minutesBetween(v.checkin_at, v.checkout_at)).filter(m => m > 0 && m < 600);
   const fees = pays.reduce((a, p) => a + p.amount, 0);
+  const owe = debtors().map(c => ({ ...c, sales: debtOf(c.id).list }));
   return {
+    debtors: owe, debtTotal: owe.reduce((a, c) => a + c.total, 0),
     day, hours: hoursFor(day), pays, fees, feesCash: pays.filter(p => p.method !== 'card').reduce((a, p) => a + p.amount, 0), feesCard: pays.filter(p => p.method === 'card').reduce((a, p) => a + p.amount, 0),
     prods: Object.values(prods).sort((a, b) => b.s - a.s), sales, low,
     visits: inn.length, members: new Set(inn.filter(v => v.client_id).map(v => v.client_id)).size, guests: inn.filter(v => !v.client_id).length, denied: visits.filter(v => v.status === 'denied').length,
@@ -852,7 +851,12 @@ function reportPdf(day) {
   else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Svi ključevi su vraćeni.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
   if (d.broken.length) { brk(26); pdf.text(L0, y + 10, 'Ne rade (pokvarena brava / izgubljen ključ): ' + d.broken.map(b => (b.key[0] === 'F' ? 'Ž' : 'M') + b.key.slice(1)).join(', '), { size: 9, color: MUT, maxW: CW }); y += 24; }
 
-  brk(80); head('Mini-bar na dug (plaća posle treninga)', `${d.debts.filter(x => !x.paid).length} neplaćeno · ${nf(d.debts.filter(x => !x.paid).reduce((a, x) => a + x.total, 0))} din`);
+  brk(80); head('Dužnici — ukupan neplaćen dug', `članova: ${d.debtors.length} · ${nf(d.debtTotal)} din`);
+  if (d.debtors.length) table([{ x: L0, t: 'Član', w: 165 }, { x: L0 + 180, t: 'Telefon', w: 85 }, { x: L0 + 270, t: 'Uzeo', w: 120 }, { x: L0 + 400, t: 'Datum' }, { x: R0, t: 'Dug', a: 'r' }],
+    d.debtors.flatMap(c => c.sales.map((x, i) => Object.assign([i ? '' : `${c.name} · br. ${c.id}`, i ? '' : c.phone || '', x.items || '—', dmyS(x.created_at.slice(0, 10)), nf(x.total) + ' din'], { color: [null, MUT, null, MUT, '#b3261e'] }))), ['Ukupno', null, null, null, nf(d.debtTotal) + ' din']);
+  else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Nema dužnika — svi su platili.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
+
+  brk(80); head('Danas uzeto na dug', `${d.debts.filter(x => !x.paid).length} neplaćeno · ${nf(d.debts.filter(x => !x.paid).reduce((a, x) => a + x.total, 0))} din`);
   if (d.debts.length) table([{ x: L0, t: 'Član', w: 170 }, { x: L0 + 180, t: 'Uzeo', w: 170 }, { x: L0 + 360, t: 'Vreme' }, { x: R0 - 90, t: 'Iznos', a: 'r' }, { x: R0, t: 'Status', a: 'r' }],
     d.debts.map(x => Object.assign([x.name || '—', x.items, x.at.slice(11, 16), nf(x.total) + ' din', x.paid ? 'plaćeno ' + (x.method === 'card' ? 'karticom' : 'gotovinom') : 'NIJE PLAĆENO'], { color: [null, MUT, null, null, x.paid ? '#1d7a46' : '#b3261e'] })));
   else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Danas niko nije uzimao na dug.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
@@ -933,7 +937,7 @@ const repCfg = () => { const r = getSetting(db, 'report_mail'); return r && type
 const validMail = (e) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
 async function sendReport(day, to) {
   const { pdf, data, name } = reportPdf(day);
-  const text = `X-GYM · dnevni izveštaj za ${dmyS(day)}\n\nČlanarine: ${nf(data.fees)} din (${data.pays.length} uplata)\nMini-bar: ${nf(data.sales.t)} din (${data.sales.n} računa)\nUkupno: ${nf(data.fees + data.sales.t)} din\nPosetioci: ${data.members + data.guests} (${data.visits} ulazaka)\nKljučevi: ${data.keyMiss.length ? data.keyMiss.length + ' nije vraćeno' : 'svi vraćeni'}\n\nDetaljan izveštaj je u PDF prilogu.`;
+  const text = `X-GYM · dnevni izveštaj za ${dmyS(day)}\n\nČlanarine: ${nf(data.fees)} din (${data.pays.length} uplata)\nMini-bar: ${nf(data.sales.t)} din (${data.sales.n} računa)\nUkupno: ${nf(data.fees + data.sales.t)} din\nPosetioci: ${data.members + data.guests} (${data.visits} ulazaka)\nKljučevi: ${data.keyMiss.length ? data.keyMiss.length + ' nije vraćeno' : 'svi vraćeni'}\nDužnici: ${data.debtors.length ? `${data.debtors.length} · ukupno ${nf(data.debtTotal)} din\n${data.debtors.map(c => `  – ${c.name} (br. ${c.id}): ${nf(c.total)} din`).join('\n')}` : 'nema'}\n\nDetaljan izveštaj je u PDF prilogu.`;
   await sendMail({ to, subject: `X-GYM izveštaj ${dmyS(day)}`, text, attachments: [{ name, type: 'application/pdf', data: pdf }] });
 }
 let repBusy = false;

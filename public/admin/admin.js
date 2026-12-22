@@ -314,10 +314,10 @@ function connectEvents() {
     const d = JSON.parse(e.data);
     if (d.source === 'door' && d.name) {
       if (d.type === 'in') toast(t.ev.in(esc(d.name)));
-      if (d.type === 'out') toast(t.ev.out(esc(d.name)));
       if (d.type === 'denied') toast(t.ev.denied(esc(d.name)), 'bad');
-      if (d.type === 'debt_block') toast(L(`${esc(d.name)}: не оплачен мини-бар (${din(d.debt)} ${cu()}) — выход по QR закрыт`, `${esc(d.name)}: neplaćen mini-bar (${din(d.debt)} ${cu()}) — izlaz preko QR zatvoren`, `${esc(d.name)}: mini-bar unpaid (${din(d.debt)} ${cu()}) — QR exit blocked`), 'bad');
     }
+    if (d.type === 'out' && d.name && d.debt > 0) toast(L(`${esc(d.name)}: ушёл(а) с долгом ${din(d.debt)} ${cu()}`, `${esc(d.name)}: izašao/la sa dugom ${din(d.debt)} ${cu()}`, `${esc(d.name)}: left with a debt of ${din(d.debt)} ${cu()}`), 'bad');
+    else if (d.type === 'out' && d.source === 'door' && d.name) toast(t.ev.out(esc(d.name)));
     S.lastEventId = d.id;
     onLive?.(d);
   });
@@ -1897,8 +1897,8 @@ async function pageBar(main, alive) {
             ${cart.size ? [...cart.values()].map(x => `<div class="it"><span class="n">${esc(x.p.name)}</span><span class="qty"><button data-m="${x.p.id}">−</button><b>${x.qty}</b><button data-pl="${x.p.id}" ${x.qty >= x.p.stock ? `disabled title="${esc(t.bar.maxQ(x.p.stock))}"` : ''}>+</button></span><b class="mono" style="width:70px;text-align:right">${din(x.qty * x.p.price)}</b></div>`).join('') : `<div class="empty">${t.bar.empty}</div>`}
             <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;border-top:1px solid #efefea">
               <div style="position:relative"><input class="inp" id="bc" placeholder="${esc(t.bar.client)}" value="${esc(client?.name || '')}" autocomplete="off"><div class="sres" id="bcr" hidden style="top:50px"></div></div>
-              <div class="segl pms">${[['cash', L('Наличные', 'Gotovina', 'Cash')], ['card', L('Карта', 'Kartica', 'Card')], ['debt', L('В долг · после тренировки', 'Na dug · posle treninga', 'On credit · after workout')]].map(([k, n]) => `<button type="button" data-pmt="${k}" class="${pm === k ? 'on' : ''} ${k === 'debt' ? 'dbt' : ''}">${n}</button>`).join('')}</div>
-              ${pm === 'debt' && !client ? `<div class="pmhint">${L('Выберите клиента — он оплатит перед выходом', 'Izaberite člana — platiće pre izlaska', 'Pick the member — they pay before leaving')}</div>` : ''}
+              <div class="segl pms">${[['cash', L('Наличные', 'Gotovina', 'Cash')], ['card', L('Карта', 'Kartica', 'Card')], ['debt', L('В долг', 'Na dug', 'On credit')]].map(([k, n]) => `<button type="button" data-pmt="${k}" class="${pm === k ? 'on' : ''} ${k === 'debt' ? 'dbt' : ''}">${n}</button>`).join('')}</div>
+              ${pm === 'debt' && !client ? `<div class="pmhint">${L('Выберите клиента — долг запишется в его профиль', 'Izaberite člana — dug se upisuje u njegov profil', 'Pick the member — the debt goes to their profile')}</div>` : ''}
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} ${cu()}</b></div>
               <div class="sellr"><button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button><button class="b w big frb" id="free" ${cart.size ? '' : 'disabled'} data-tt="${esc(L('Отдать без оплаты — угощение. Остаток на складе уменьшится, выручка нет', 'Dati bez naplate — častimo. Stanje se smanjuje, prihod ne', 'Give away without payment — stock goes down, revenue does not'))}">${ic('gift')}<span>${L('Бесплатно с комментарием', 'Besplatno uz komentar', 'Free with a comment')}</span></button></div></div></div>` : ''}
           <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono rsm" style="text-align:right">${s.method === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : din(s.total)}${saleTag(s)}</b></div>`).join('')}</div>
@@ -2334,6 +2334,7 @@ function mailCard(box) {
       <div class="rmi"><div class="rmimg">${ic('down')}<b>PDF</b></div><ul>
         <li>${L('Выручка: членские взносы и мини-бар (наличные / карта)', 'Prihod: članarine i mini-bar (gotovina / kartica)', 'Revenue: memberships and mini bar (cash / card)')}</li>
         <li>${L('Мини-бар: что продано, что отдано бесплатно, остатки на складе', 'Mini-bar: šta je prodato, šta dato besplatno, stanje', 'Mini bar: sold, given free, stock left')}</li>
+        <li>${L('Должники: кто, что взял, когда и сколько должен', 'Dužnici: ko, šta je uzeo, kada i koliko duguje', 'Debtors: who, what they took, when and how much')}</li>
         <li>${L('Ключи: все ли вернули, какие шкафчики не работают', 'Ključevi: da li su svi vraćeni, koji ormarići ne rade', 'Keys: all returned or not, lockers out of order')}</li>
         <li>${L('Посещаемость: сколько было клиентов и гостей, пик, среднее время', 'Posećenost: koliko članova i gostiju, vrh, prosečno vreme', 'Attendance: members and guests, peak hour, average time')}</li>
         <li>${L('В последний день месяца отдельным письмом — список должников: кто, что, когда и сколько', 'Poslednjeg dana u mesecu posebnim mejlom — spisak dužnika: ko, šta, kada i koliko', 'On the last day of the month, a separate email with the debtors: who, what, when and how much')}</li></ul></div>
