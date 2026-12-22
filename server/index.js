@@ -585,10 +585,10 @@ function cashOf(from, to) {
 }
 db.exec('CREATE TABLE IF NOT EXISTS cash_shifts (id INTEGER PRIMARY KEY, opened_at TEXT NOT NULL, opened_by INTEGER, closed_at TEXT, closed_by INTEGER)');
 const dayStart = (td) => addDays(td, -1) + ' 99';
-if (process.env.RENDER && !process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shifts WHERE closed_at < ?', today())) {
+if ((process.env.RENDER || process.env.XGYM_DEMO) && !process.env.XGYM_PROD && !q1('SELECT 1 FROM cash_shifts WHERE closed_at < ?', today())) {
   const ads = qa('SELECT id FROM admins WHERE deleted = 0 ORDER BY id LIMIT 2').map(a => a.id);
   const a1 = ads[0] || null, a2 = ads[1] || a1;
-  for (let k = 4; k >= 1; k--) {
+  for (let k = 62; k >= 1; k--) {
     const d = addDays(today(), -k);
     run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?,?,?,?)', d + ' 08:00:00', a1, d + ' 14:00:00', a1);
     run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?,?,?,?)', d + ' 14:00:00', a2, d + ' 22:00:00', a2);
@@ -784,6 +784,7 @@ function demoPeople() {
     sale(null, ago(20), [['Kafa', 1], ['Proteinska čokoladica', 1]], 'cash', a2);
     const by = (y, n) => y + addDays(td, n).slice(4);
     for (const [cid, y, n] of [[goran, '1996', 0], [snezana, '1988', 0], [milena, '1991', 1], [vesna, '1999', 1], [zoran, '1979', 1]]) run('UPDATE clients SET birthday = ? WHERE id = ?', by(y, n), cid);
+    qa("SELECT id FROM clients WHERE staff = 0 AND id NOT IN (?, ?, ?, ?, ?) AND end_date >= ? ORDER BY id LIMIT 4", goran, snezana, milena, vesna, zoran, td).forEach((c, i) => run('UPDATE clients SET birthday = ? WHERE id = ?', by(String(1984 + i * 4), [2, 2, 3, 4][i]), c.id));
     const jasna = person('Jasna', 'Obradović', '064 210 33 09', 'f', '1997-04-19', 0);
     pay(jasna, 'kf', td, 3500, 6000, ago(15));
     setSetting(db, 'mig_demo_people', 1);
@@ -1177,9 +1178,9 @@ A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
 });
 const HB_MONEY = ['m_sold', 'm_got', 'm_unpaid', 'm_owe'];
 const HB_KEYS = ['actions', ...HB_MONEY, 'owes', 'bdays', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
-const CPOS = ['bottom', 'left', 'right'];
+const CPOS = ['top', 'left', 'right', 'low'];
 const ownSet = (key, admin) => getSetting(db, `${key}_${admin.id}`) || getSetting(db, key);
-const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.flatMap(k => k === 'money' ? HB_MONEY : [k]).filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
+const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.flatMap(k => k === 'money' ? HB_MONEY : [k]).filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'top' }; };
 A('GET', '/api/admin/home-blocks', null, ({ admin }) => homeBlocks(admin));
 A('PUT', '/api/admin/home-blocks', null, ({ body, admin }) => {
   const cur = homeBlocks(admin);
@@ -1244,7 +1245,7 @@ function listClients(query) {
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
-  const bdayIn = (c) => [0, 1].findIndex(d => addDays(td, d).slice(5) === c.birthday.slice(5));
+  const bdN = Math.max(2, Math.min(7, Math.round(+query.days) || 2)), bdayIn = (c) => Array.from({ length: bdN }, (_, i) => i).findIndex(d => addDays(td, d).slice(5) === c.birthday.slice(5));
   const debts = debtMap();
   rows = rows.filter(c => {
     const m = ms.get(c.id).status;
@@ -1564,9 +1565,9 @@ A('GET', '/api/admin/products', null, ({ admin }) => {
     shift_open: shiftIsOpen(),
     products: qa('SELECT * FROM products WHERE active = 1 ORDER BY sort, name'),
     today: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td),
-    recent: fin
-      ? qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC LIMIT 12")
-      : qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", td),
+    recent: (() => { const sh = shiftFinder(); return (fin
+      ? qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, c.has_photo, (SELECT SUM(i.qty) FROM sale_items i WHERE i.sale_id = s.id) pcs, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC, s.id DESC LIMIT 100")
+      : qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, c.has_photo, (SELECT SUM(i.qty) FROM sale_items i WHERE i.sale_id = s.id) pcs, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC, s.id DESC", td)).map(x => ({ ...x, sh: sh(x.created_at) })); })(),
     ...(fin ? { month: q1("SELECT COALESCE(SUM(i.qty * i.price), 0) revenue, COUNT(DISTINCT s.id) n FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE substr(s.created_at, 1, 7) = ?", td.slice(0, 7)) } : {}),
   };
 });
@@ -1785,13 +1786,81 @@ A('POST', '/api/admin/products/:id/stock', 'bar_manage', ({ params, body, admin 
   return { ok: true };
 });
 
+const BAR_GOT = "SELECT COALESCE(paid_at, created_at) at, total amount FROM sales WHERE method NOT IN ('debt', 'free') AND paid_part = 0 UNION ALL SELECT created_at at, amount FROM sale_pays";
+function shiftFinder() {
+  const td = today(), memo = new Map();
+  const rows = (d) => { if (!memo.has(d)) memo.set(d, cashClosedToday(d)); return memo.get(d); };
+  const f = (at) => {
+    const d = at.slice(0, 10), w = rows(d);
+    if (!w.length) return d === td ? 1 : 0;
+    const i = w.findIndex(x => at <= x.closed_at);
+    return i < 0 ? w.length + 1 : i + 1;
+  };
+  f.rows = rows;
+  return f;
+}
+A('GET', '/api/admin/revenue', 'stats', ({ query }) => {
+  const td = today(), okD = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) && !Number.isNaN(Date.parse(x));
+  const p = ['m', 'w', 'd'].includes(query?.p) ? query.p : 'd';
+  const min = (q1('SELECT MIN(d) d FROM (SELECT MIN(created_at) d FROM payments UNION ALL SELECT MIN(created_at) d FROM sales)').d || td).slice(0, 10);
+  let at = okD(query.at) ? query.at : td;
+  if (at > td) at = td;
+  if (at < min) at = min;
+  const from = p === 'm' ? at.slice(0, 7) + '-01' : p === 'w' ? addDays(at, -((weekday(at) + 6) % 7)) : at;
+  const last = p === 'm' ? addDays(addDays(from, 32).slice(0, 7) + '-01', -1) : p === 'w' ? addDays(from, 6) : at;
+  const to = last > td ? td : last, a = dayStart(from), b = to + ' 99', shOf = shiftFinder();
+  const nm = (x) => x.client_id ? clientName(x) : (x.note || ''), ev = [], took = [];
+  const put = (x, o) => ev.push({ at: x.at, id: x.client_id || null, name: nm(x), sum: x.amount, card: x.method === 'card', by: x.by || '', sh: shOf(x.at), ...o });
+  const JN = 'LEFT JOIN clients c ON c.id = z.client_id LEFT JOIN admins a ON a.id = z.admin_id';
+  for (const x of qa(`SELECT z.*, z.created_at at, c.first_name, c.last_name, c.created_at c_at, a.name "by", pl.name_sr, pl.name_ru, pl.name_en, r.created_at r_at, z.amount + COALESCE((SELECT SUM(y.amount) FROM payments y WHERE y.ref_id = z.id), 0) paid FROM payments z ${JN} LEFT JOIN plans pl ON pl.id = z.plan_id LEFT JOIN payments r ON r.id = z.ref_id WHERE z.created_at > ? AND z.created_at <= ?`, a, b)) {
+    const plan = { sr: x.name_sr, ru: x.name_ru, en: x.name_en };
+    const debt = x.kind === 'membership' && x.due > x.amount ? x.due - x.amount : 0;
+    if (x.kind === 'part') put(x, { t: 'back', k: 'gym', plan, since: x.r_at || null });
+    else if (x.amount > 0) put(x, { t: x.kind === 'single' ? 'guest' : x.c_at && x.c_at.slice(0, 10) === x.at.slice(0, 10) ? 'new' : 'renew', k: 'gym', plan, debt });
+    if (debt) took.push({ at: x.at, id: x.client_id, name: nm(x), k: 'gym', plan, sum: debt, left: Math.max(0, x.due - x.paid), by: x.by || '', sh: shOf(x.at) });
+  }
+  const IT = "(SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = z.id) items";
+  for (const x of qa(`SELECT z.*, z.created_at at, z.total amount, c.first_name, c.last_name, a.name "by", ${IT} FROM sales z ${JN} WHERE z.created_at > ? AND z.created_at <= ? AND z.method != 'free'`, a, b)) {
+    const debt = x.method === 'debt' || x.paid_at || x.paid_part > 0;
+    if (debt) took.push({ at: x.at, id: x.client_id, name: nm(x), k: 'bar', items: x.items, sum: x.total, left: x.method === 'debt' ? x.total - x.paid_part : 0, by: x.by || '', sh: shOf(x.at) });
+    else put(x, { t: 'bar', k: 'bar', items: x.items, debt: 0 });
+  }
+  for (const x of qa(`SELECT z.id, z.client_id, z.method, z.paid_at at, z.total amount, z.created_at since, c.first_name, c.last_name, a.name "by", ${IT} FROM sales z LEFT JOIN clients c ON c.id = z.client_id LEFT JOIN admins a ON a.id = COALESCE(z.paid_by, z.admin_id) WHERE z.paid_at > ? AND z.paid_at <= ? AND z.method NOT IN ('debt', 'free') AND z.paid_part = 0`, a, b)) put(x, { t: 'back', k: 'bar', items: x.items, since: x.since });
+  for (const x of qa(`SELECT z.id, z.client_id, y.method, y.created_at at, y.amount, z.created_at since, c.first_name, c.last_name, a.name "by", ${IT} FROM sale_pays y JOIN sales z ON z.id = y.sale_id LEFT JOIN clients c ON c.id = z.client_id LEFT JOIN admins a ON a.id = y.admin_id WHERE y.created_at > ? AND y.created_at <= ?`, a, b)) put(x, { t: 'back', k: 'bar', items: x.items, since: x.since });
+  ev.sort((x, y) => y.at.localeCompare(x.at)); took.sort((x, y) => y.at.localeCompare(x.at));
+  const sum = (l, f = (x) => x.sum) => l.reduce((q, x) => q + f(x), 0);
+  const cut = (l) => ({ got: sum(l), gym: sum(l.filter(x => x.t !== 'back' && x.k === 'gym')), bar: sum(l.filter(x => x.t === 'bar')), back: sum(l.filter(x => x.t === 'back')), card: sum(l.filter(x => x.card)), cash: sum(l.filter(x => !x.card)) });
+  const hf = (x) => +x.at.slice(11, 13), keys = [];
+  if (p === 'd') {
+    const h = hoursFor(from), hs = ev.map(hf), lo = Math.min(h ? +h[0].slice(0, 2) : 23, ...hs), hi = Math.max(h ? Math.ceil(+h[1].slice(0, 2) + +h[1].slice(3, 5) / 60) - 1 : 0, ...hs);
+    for (let i = Math.min(lo, hi); i <= hi; i++) keys.push(String(i).padStart(2, '0'));
+  } else for (let d = from; d <= to; d = addDays(d, 1)) keys.push(d);
+  const kOf = p === 'd' ? (x) => x.at.slice(11, 13) : (x) => x.at.slice(0, 10), byK = new Map(keys.map(k => [k, []]));
+  for (const x of ev) byK.get(kOf(x))?.push(x);
+  const nums = [...new Set([...ev, ...took].map(x => x.sh))];
+  if (p === 'd') shOf.rows(from).forEach((_, i) => { if (!nums.includes(i + 1)) nums.push(i + 1); });
+  nums.sort((x, y) => (x || 99) - (y || 99));
+  const series = keys.map(k => { const l = byK.get(k); return { k, ...cut(l), n: l.length, sh: Object.fromEntries(nums.map(n => [n, sum(l.filter(x => x.sh === n))])) }; });
+  const op = p === 'd' && from === td ? cashOpenRow() : null, dr = p === 'd' ? shOf.rows(from) : [];
+  const shifts = nums.map(n => {
+    const l = ev.filter(x => x.sh === n), who = new Map(), r = dr[n - 1];
+    for (const x of l) who.set(x.by || '—', (who.get(x.by || '—') || 0) + x.sum);
+    return { n, ...cut(l), cnt: l.length, took: sum(took.filter(x => x.sh === n)), who: [...who].map(([name, s]) => ({ name, s })).sort((x, y) => y.s - x.s),
+      start: r ? (r.opened_at.slice(0, 10) === from && r.opened_at.slice(11) !== '00:00:00' ? r.opened_at : null) : op && op.opened_at.slice(0, 10) === from ? op.opened_at : null, end: r ? r.closed_at : null, open: !!op && !r, opener: r ? r.ob || r.cb || null : op?.ob || null };
+  });
+  const flows = {};
+  for (const x of ev) { const k = `${x.t}|${x.sh}|${x.card ? 'card' : 'cash'}`; flows[k] = (flows[k] || 0) + x.sum; }
+  const owe = oweList().map(x => ({ id: x.id, name: x.name, phone: x.phone, total: x.total, fee: x.fee, bar: x.bar, since: x.since, per: sum(x.items.filter(i => i.at > a && i.at <= b), i => i.left) })).sort((x, y) => y.per - x.per || y.total - x.total);
+  return { p, from, to, last, min, today: td, ...cut(ev), back_old: sum(ev.filter(x => x.t === 'back' && (x.since || '') <= a)), took: sum(took), took_left: sum(took, x => x.left), sold: sum(ev.filter(x => x.t !== 'back')) + sum(took), series, shifts, flows, events: ev, credits: took, owe };
+});
 A('GET', '/api/admin/stats', 'stats', () => {
   const td = today();
   const months = [];
   for (let i = 11; i >= 0; i--) { const d = new Date(td.slice(0, 7) + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - i); months.push(d.toISOString().slice(0, 7)); }
   const byMonth = (sql) => Object.fromEntries(qa(sql, months[0]).map(r => [r.m, r.s]));
   const fees = byMonth("SELECT substr(created_at, 1, 7) m, SUM(amount) s FROM payments WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
-  const bar = byMonth("SELECT substr(created_at, 1, 7) m, SUM(total) s FROM sales WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
+  const barGot = (len, since) => Object.fromEntries(qa(`SELECT substr(at, 1, ${len}) k, SUM(amount) s FROM (${BAR_GOT}) WHERE at >= ? GROUP BY k`, since).map(r => [r.k, r.s]));
+  const bar = barGot(7, months[0]);
   const newc = byMonth("SELECT substr(created_at, 1, 7) m, COUNT(*) s FROM clients WHERE substr(created_at, 1, 7) >= ? GROUP BY m");
   const visitsM = byMonth("SELECT substr(checkin_at, 1, 7) m, COUNT(*) s FROM visits WHERE status = 'in' AND checkin_at >= ? GROUP BY m");
   const from = addDays(td, -28);
@@ -1813,12 +1882,12 @@ A('GET', '/api/admin/stats', 'stats', () => {
   const wk0 = (d) => addDays(d, -((weekday(d) + 6) % 7));
   const wStart = addDays(wk0(td), -7 * 11);
   const dFees = Object.fromEntries(qa("SELECT substr(created_at, 1, 10) d, SUM(amount) s FROM payments WHERE created_at >= ? GROUP BY d", wStart).map(r => [r.d, r.s]));
-  const dBar = Object.fromEntries(qa("SELECT substr(created_at, 1, 10) d, SUM(total) s FROM sales WHERE created_at >= ? GROUP BY d", wStart).map(r => [r.d, r.s]));
+  const dBar = barGot(10, wStart);
   const weeks = Array.from({ length: 12 }, (_, i) => { const w = addDays(wStart, 7 * i); let fees = 0, bar = 0; for (let k = 0; k < 7; k++) { const d = addDays(w, k); fees += dFees[d] || 0; bar += dBar[d] || 0; } return { w, fees, bar }; });
   const rdays = days.map(x => ({ d: x, fees: dFees[x] || 0, bar: dBar[x] || 0 }));
   const catFor = (from) => ({
     plans: qa("SELECT COALESCE(pl.name_sr, 'Ostalo') sr, COALESCE(pl.name_ru, 'Прочее') ru, COALESCE(pl.name_en, 'Other') en, pl.kind, COUNT(*) n, SUM(p.amount) s FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id WHERE substr(p.created_at, 1, 10) >= ? GROUP BY p.plan_id ORDER BY s DESC", from),
-    bar: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) >= ? AND method != 'free'", from),
+    bar: q1(`SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM (${BAR_GOT}) WHERE at >= ?`, from),
     free: q1("SELECT COALESCE(SUM(i.qty), 0) q FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.method = 'free' AND substr(s.created_at, 1, 10) >= ?", from).q,
   });
   const cats = { d: catFor(td), w: catFor(wk0(td)), m: catFor(td.slice(0, 7) + '-01') };

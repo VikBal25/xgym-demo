@@ -342,3 +342,4 @@ body{background:var(--d0);color:var(--fg)}
 @media (max-width:760px){.prices.n7{grid-template-columns:1fr}.prices.n7 .pc,.prices.n7 .pc:nth-child(n){grid-column:auto;min-height:0}}
 .lbx button{z-index:2}.lbx figure{position:relative;z-index:1}
 .pc.orange .p small{color:rgba(255,255,255,.85)}.pc.lime .p small{color:rgba(17,17,17,.7)}
+

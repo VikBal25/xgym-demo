@@ -139,7 +139,7 @@ function home() {
   return header(false) + `
   <section class="hero"><div class="bg"></div><img class="hero-x" src="/shared/img/hero-x.png" alt="" aria-hidden="true">
     <div class="in"><h1 class="slogan2">${t.slogan.map(esc).join('<br>')}</h1><p>${t.lead}</p>
-      <div class="cta"><a class="btn p" href="#cene">${t.cta1} ${ic('arrow')}</a><a class="btn g" href="${g.maps}" target="_blank" rel="noopener">${ic('pin')}${t.cta2}</a></div>${notices(true)}</div>
+      <div class="cta"><a class="btn p" href="#cene">${t.cta1} ${ic('arrow')}</a><a class="btn g" href="${g.maps}" target="_blank" rel="noopener">${ic('pin')}${t.cta2}</a><a class="btn g inst" href="/app/?install">${ic('down')}${t.appBtn}</a></div>${notices(true)}</div>
     <div class="hero-side">
       <div class="glass"><div class="k"><span class="open-dot ${info.open_now ? '' : 'cl'}"></span>${info.open_now ? t.openK : info.today_hours ? t.closedK : t.todayClosed}</div><div class="v">${info.today_hours ? `${info.today_hours[0]} – ${info.today_hours[1]}` : '—'}</div></div>
       <div class="glass"><div class="k">${t.gK}</div><div class="v">${rating} <span style="color:#fbbc04;font-size:22px">★★★★★</span><small>${gg.count} ${t.revs}</small></div></div>

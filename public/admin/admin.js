@@ -405,15 +405,15 @@ async function pageHome(main, alive) {
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
       <div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div></div>
     ${hkStats.length ? `<div class="hk hks" style="--n:${hkStats.length}">${hkStats.join('')}</div>` : ''}
-    ${MCELLS().some(x => hbOn(x[0])) ? '<div id="mny" class="mny"></div>' : ''}
-    ${hbOn('owes') ? '<div class="hblk" data-bk="owes"><div id="owt"></div></div>' : ''}
-    ${(() => { const cp = hbOn('cash') ? (S.homeBlk?.cash_pos || 'bottom') : 'bottom';
+    ${(() => { const cp = S.homeBlk?.cash_pos || 'top', side = hbOn('cash') && (cp === 'left' || cp === 'right');
+      const mny = MCELLS().some(x => hbOn(x[0])) ? '<div id="mny" class="mny"></div>' : '', ow = hbOn('owes') ? '<div class="hblk" data-bk="owes"><div id="owt"></div></div>' : '';
       const QA = { a_arrive: 'arrive', a_guest: 'guest', a_pay: 'pay' };
       const tl = `<div class="tiles" id="tiles">${defs.map(([k]) => { let h = tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"'); if (QA[k]) h = h.replace(`data-k="${k}"`, `data-k="${k}" data-qa="${QA[k]}"`); if (k === 'a_guest') h = h.replace(`<small>${t.tiles.a_guest[1]}</small>`, `<small>${t.tiles.a_guest[1]} · ${gp} ${cu()}</small>`); return h; }).join('')}</div>`;
-      const pb = true ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas“', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['bottom', L('Снизу', 'Dole', 'Bottom')], ['right', L('Справа', 'Desno', 'Right')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
-      const bd = hbOn('bdays') ? '<div class="hblk" data-bk="bdays"><div id="bdt"></div></div>' : '', mn = `<div class="hmain">${tl}${bd}</div>`;
-      const dc = hbOn('cash') ? `<div class="dcwrap ${cp === 'bottom' ? '' : 'vert'}" data-bk="cash">${pb}<div class="dayc" id="dayc"></div></div>` : '';
-      return cp === 'bottom' ? mn + dc : `<div class="hbody cp-${cp}">${cp === 'left' ? dc + mn : mn + dc}</div>`; })()}</div>`;
+      const pb = true ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas“', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['top', L('Сверху', 'Gore', 'Top')], ['right', L('Справа', 'Desno', 'Right')], ['low', L('Под кнопками', 'Ispod dugmadi', 'Below the buttons')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
+      const bd = hbOn('bdays') ? '<div class="hblk" data-bk="bdays"><div id="bdt"></div></div>' : '';
+      const dc = hbOn('cash') ? `<div class="dcwrap ${side ? 'vert' : ''}" data-bk="cash">${pb}<div class="dayc" id="dayc"></div></div>` : '';
+      if (side) { const mn = `<div class="hmain">${ow}${bd}${tl}</div>`; return `${mny}<div class="hbody cp-${cp}">${dc + mn}</div>`; }
+      return cp === 'low' ? mny + tl + dc + ow + bd : dc + ow + bd + mny + tl; })()}</div>`;
   dayCash($('#dayc', main));
   moneyBox();
   bdayBox($('#bdt', main));
@@ -480,13 +480,13 @@ function oweTable(box, d) {
 }
 async function bdayBox(box) {
   if (!box) return;
-  const r = await api('/api/admin/clients?filter=birthday&limit=500').catch(() => null);
+  const r = await api('/api/admin/clients?filter=birthday&days=5&limit=500').catch(() => null);
   if (!r || !box.isConnected) return;
   const td = localToday(), lim = 4;
   const rk = (c) => c.in_gym ? 0 : ['staff', 'active', 'expiring'].includes(c.status) ? 1 : 2;
   const day = (k) => {
     const ds = addDaysLocal(td, k), all = r.clients.filter(c => c.birthday?.slice(5) === ds.slice(5)).sort((a, b) => rk(a) - rk(b)), list = S.bdAll ? all : all.slice(0, lim);
-    return { n: all.length, html: `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${k ? L('Завтра', 'Sutra', 'Tomorrow') : L('Сегодня', 'Danas', 'Today')}</b><span>${dmy(ds)}</span><i></i><em>${all.length || L('нет', 'nema', 'none')}</em></div>` + list.map(c => {
+    return { n: all.length, html: `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${k > 1 ? t.daysFull[new Date(ds + 'T12:00:00Z').getUTCDay()] : k ? L('Завтра', 'Sutra', 'Tomorrow') : L('Сегодня', 'Danas', 'Today')}</b><span>${dmy(ds)}</span><i></i><em>${all.length || L('нет', 'nema', 'none')}</em></div>` + list.map(c => {
       const y = +c.birthday.slice(0, 4), age = +ds.slice(0, 4) - y;
       return `<div class="bdr"><a class="owp" href="#/client/${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id}${c.in_gym ? ` · <em>${L('в зале', 'u teretani', 'in the gym')}</em>` : ''}</small></span></a>
         <span class="bda"><b>${y > 1920 && age > 0 ? `${L('исполняется', 'puni', 'turns')} ${t.stt.years(age)}` : '—'}</b><small>${dmy(c.birthday)}</small></span>
@@ -494,10 +494,10 @@ async function bdayBox(box) {
         <span class="bdp">${statusPill(c)}<small>${c.plan_id && c.status !== 'staff' ? `${esc(planNameById(c.plan_id))}${c.end_date ? ` · ${L('до', 'do', 'until')} ${dmy(c.end_date)}` : ''}` : ''}</small></span>
         <span class="bdv"><i>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</i><b>${c.last_visit ? dmy(c.last_visit.slice(0, 10)) : '—'}</b></span></div>`; }).join('') };
   };
-  const a = day(0), b = day(1), more = a.n > lim || b.n > lim;
+  const dd = [0, 1, 2, 3, 4].map(day), bn = dd.reduce((q, x) => q + x.n, 0), more = dd.some(x => x.n > lim);
   box.innerHTML = `<div class="hcard"><div class="hch"><h3>${ic('gift')}${L('Дни рождения', 'Rođendani', 'Birthdays')}</h3><a class="b w sm" href="#/clients?f=birthday">${L('Открыть списком', 'Otvori spisak', 'Open the list')}</a></div>
-    ${a.n + b.n ? `<div class="bdr h"><span>${L('Клиент', 'Član', 'Member')}</span><span>${L('Возраст', 'Godine', 'Age')}</span><span>${L('Телефон', 'Telefon', 'Phone')}</span><span>${L('Абонемент', 'Članarina', 'Membership')}</span><span>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</span></div>` : ''}${a.html}${b.html}
-    ${more ? `<button type="button" class="hmore" id="bda">${S.bdAll ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать всех', 'Prikaži sve', 'Show all')} · ${a.n + b.n}`}</button>` : ''}</div>`;
+    ${bn ? `<div class="bdr h"><span>${L('Клиент', 'Član', 'Member')}</span><span>${L('Возраст', 'Godine', 'Age')}</span><span>${L('Телефон', 'Telefon', 'Phone')}</span><span>${L('Абонемент', 'Članarina', 'Membership')}</span><span>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</span></div>` : ''}${dd.map(x => x.html).join('')}
+    ${more ? `<button type="button" class="hmore" id="bda">${S.bdAll ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать всех', 'Prikaži sve', 'Show all')} · ${bn}`}</button>` : ''}</div>`;
   $('#bda', box) && ($('#bda', box).onclick = () => { S.bdAll = !S.bdAll; bdayBox(box); });
 }
 function moneyDialog() {
@@ -2174,6 +2174,37 @@ function stockCard(sh, act, kh, sorted) {
         ${act && !past ? `<td class="ac"><span class="acts"><button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}${t.bar.recv}</button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}" aria-label="${esc(t.cl.edit)}">${ic('edit', 'ic tiny')}</button></span></td>` : ''}</tr>`).join('')}</tbody>
       <tfoot><tr><td class="nm">${L('Итого за день', 'Ukupno za dan', 'Day total')}</td><td></td><td></td><td></td>${cols.map(x => `<td class="n">${x ? `<b>${x.qty} ${L('шт.', 'kom', 'pcs')}</b><small>${din(x.sum)} ${cu()}</small>${x.who.length > 1 ? x.who.map(w => `<small>${esc(w.name)}: ${w.qty} · ${din(w.sum)}</small>`).join('') : ''}` : '—'}</td>`).join('')}<td class="n"><b>${tq} ${L('шт.', 'kom', 'pcs')}</b><small>${din(ts)} ${cu()}</small></td><td></td>${act && !past ? '<td></td>' : ''}</tr></tfoot></table></div></div>`;
 }
+const BRC = () => [['at', L('Дата и время', 'Datum i vreme', 'Date and time')], ['items', L('Что продали', 'Šta je prodato', 'What was sold')], ['pcs', L('Штук', 'Komada', 'Pieces')], ['client', L('Клиент', 'Član', 'Member')], ['pay', L('Оплата', 'Plaćanje', 'Payment')], ['sh', L('Смена', 'Smena', 'Shift')], ['by', L('Кто продал', 'Prodao/la', 'Sold by')], ['sum', L('Сумма', 'Iznos', 'Amount')]];
+const barHid = () => { try { return new Set(JSON.parse(localStorage.xg_bar_hide || '[]').filter(k => k !== 'items')); } catch { return new Set(); } };
+function recentCard(box, d) {
+  if (!box) return;
+  const st = S.brc || (S.brc = { f: 'all', all: false, sort: { k: 'at', dir: 'desc' } }), hid = barHid(), cols = BRC().filter(([k]) => !hid.has(k)), fin = !!d.month;
+  const isDebt = (s) => s.method === 'debt', F = { all: () => true, cash: s => s.method === 'cash', card: s => s.method === 'card', debt: isDebt, free: s => s.method === 'free' };
+  const nameOf = (s) => [s.first_name, s.last_name].filter(Boolean).join(' '), KEY = { at: s => s.created_at, items: s => s.items || '', pcs: s => s.pcs || 0, client: nameOf, pay: s => s.method, sh: s => s.sh, by: s => s.admin_name || '', sum: s => s.total };
+  const base = d.recent, list = sortRows(base.filter(F[st.f] || F.all), KEY[st.sort.k] || KEY.at, st.sort.dir), LIM = 12, show = st.all ? list : list.slice(0, LIM);
+  const sum = list.reduce((a, s) => a + s.total, 0), pcs = list.reduce((a, s) => a + (s.pcs || 0), 0), h = sortHdr(st.sort, 'data-bs'), left = (s) => s.total - (s.paid_part || 0);
+  const payC = (s) => s.method === 'free' ? `<span class="pill bpf">${L('Бесплатно', 'Besplatno', 'Free')}</span>${s.note ? `<small>${esc(s.note)}</small>` : ''}` : isDebt(s) ? `<span class="pill bad">${L('В долг', 'Na dug', 'On credit')}</span><small>${s.paid_part ? `${L('осталось', 'ostalo', 'left')} ${din(left(s))}` : L('не оплачено', 'nije plaćeno', 'not paid')}</small>` : `<span class="pill bpn">${s.method === 'card' ? L('Карта', 'Kartica', 'Card') : L('Наличные', 'Gotovina', 'Cash')}</span>${s.paid_at ? `<small>${L('долг оплачен', 'dug plaćen', 'debt paid')} ${dmy(s.paid_at.slice(0, 10)).slice(0, 5)}</small>` : ''}`;
+  const cell = { at: s => `<td class="mono"><b>${hm(s.created_at)}</b><small>${s.created_at.slice(0, 10) === localToday() ? L('сегодня', 'danas', 'today') : dmy(s.created_at.slice(0, 10))}</small></td>`, items: s => `<td class="bit">${(s.items || '—').split(', ').map(x => { const m = /^(.*) ×(\d+)$/.exec(x); return m ? `<span>${esc(m[1])}<b>×${m[2]}</b></span>` : `<span>${esc(x)}</span>`; }).join('')}</td>`, pcs: s => `<td class="n">${s.pcs || 0}</td>`,
+    client: s => `<td>${s.client_id ? `<a class="clink" href="#/client/${s.client_id}">${esc(nameOf(s))}</a><small>№ ${s.client_id}</small>` : `<span class="muted">${L('без клиента', 'bez člana', 'no member')}</span>`}</td>`, pay: s => `<td>${payC(s)}</td>`, sh: s => `<td class="n">${s.sh ? s.sh : '<span class="z">—</span>'}</td>`, by: s => `<td>${esc(s.admin_name || '—')}</td>`, sum: s => `<td class="r"><b>${din(s.total)}</b></td>` };
+  const cnt = (k) => base.filter(F[k]).length;
+  box.innerHTML = `<div class="ch"><div><h3>${fin ? t.bar.recent : t.bar.shift}</h3><small>${fin ? L('последние 100 продаж', 'poslednjih 100 prodaja', 'the last 100 sales') : longDate(localToday())}</small></div>
+      <div class="brh"><div class="segl sm brf">${[['all', L('Все', 'Sve', 'All')], ['cash', L('Наличные', 'Gotovina', 'Cash')], ['card', L('Карта', 'Kartica', 'Card')], ['debt', L('В долг', 'Na dug', 'On credit')], ['free', L('Бесплатно', 'Besplatno', 'Free')]].map(([k, n]) => `<button type="button" data-bf="${k}" class="${st.f === k ? 'on' : ''}">${n} <em>${cnt(k)}</em></button>`).join('')}</div>
+      <button type="button" class="b w sm colb ${hid.size ? 'on' : ''}" id="bcols"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em>${hid.size ? `${cols.length}/${BRC().length}` : ''}</em></button></div></div>
+    ${list.length ? `<div class="skw"><table class="skt brt"><thead><tr>${cols.map(([k, n]) => `<th class="${k === 'sum' ? 'r' : k === 'pcs' || k === 'sh' ? 'n' : ''}">${h(k, n)}</th>`).join('')}</tr></thead><tbody>${show.map(s => `<tr>${cols.map(([k]) => cell[k](s)).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="brs"><span>${L('Чеков', 'Računa', 'Sales')} <b>${list.length}</b></span><span>${L('Штук', 'Komada', 'Pieces')} <b>${pcs}</b></span><span>${L('Средний чек', 'Prosečan račun', 'Average sale')} <b>${din(Math.round(sum / Math.max(1, list.filter(s => s.method !== 'free').length)))} ${cu()}</b></span><span class="brt2">${L('Итого', 'Ukupno', 'Total')} <b>${din(sum)} ${cu()}</b></span></div>` : `<div class="empty">${base.length ? L('Таких продаж нет', 'Nema takvih prodaja', 'No such sales') : t.bar.noShift}</div>`}
+    ${list.length > LIM ? `<button type="button" class="hmore" id="bmore">${st.all ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать все', 'Prikaži sve', 'Show all')} · ${list.length}`}</button>` : ''}`;
+  const re = () => recentCard(box, d);
+  $$('[data-bf]', box).forEach(b => b.onclick = () => { st.f = b.dataset.bf; re(); });
+  sortBind(box, st.sort, 'data-bs', ['at', 'pcs', 'sum'], re);
+  $('#bmore', box) && ($('#bmore', box).onclick = () => { st.all = !st.all; re(); });
+  const menu = (a) => ddMenu(a, `<div class="ddt">${L('Что показывать в таблице', 'Šta prikazati u tabeli', 'Show in table')}</div>` + BRC().map(([k, n]) => `<button data-v="${k}" class="colo" ${k === 'items' ? 'disabled' : ''}><span class="ckb ${hid.has(k) ? '' : 'on'}">${ic('check')}</span>${esc(n)}${k === 'items' ? `<small>${L('всегда', 'uvek', 'always')}</small>` : ''}</button>`).join('') + (hid.size ? `<button data-v="all" class="colr">${L('Показать все столбцы', 'Prikaži sve kolone', 'Show all columns')}</button>` : ''), (k) => {
+    if (k === 'all') hid.clear(); else if (hid.has(k)) hid.delete(k); else hid.add(k);
+    try { localStorage.xg_bar_hide = JSON.stringify([...hid]); } catch {}
+    re(); const b = $('#bcols', box); if (b) recentMenu(b);
+  }, 'cols');
+  const recentMenu = menu;
+  $('#bcols', box).onclick = () => { const m = document.querySelector('.ddm.cols'); if (m) { m.remove(); return; } menu($('#bcols', box)); };
+}
 async function pageBar(main, alive) {
   const cart = new Map();
   const cal = { month: localToday().slice(0, 7), sel: localToday() };
@@ -2189,7 +2220,7 @@ async function pageBar(main, alive) {
       ${d.shift_open === false ? `<div class="shcl">${ic('lock')}<div><b>${L('Смена закрыта', 'Smena je zatvorena', 'The shift is closed')}</b><small>${L('Продавать и принимать оплату нельзя, пока смена не открыта', 'Prodaja i naplata nisu mogući dok smena nije otvorena', 'You can’t sell or take payments until the shift is open')}</small></div><button class="b g sm" id="bso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button></div>` : ''}
       <div class="kp bkp"><div class="kpi bk"><div class="v">${din(d.today.s)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.today}</span><b title="${esc(t.bar.nT)}">${d.today.n}</b></div></div>
         ${d.month ? `<div class="kpi"><div class="v">${din(d.month.revenue)}<small>${cu()}</small></div><div class="k kn"><span>${t.bar.month}</span><b title="${esc(t.bar.nT)}">${d.month.n}</b></div></div>` : ''}</div>
-      <div class="g12">
+      <div class="g12" ${can('bar_sell') ? '' : 'hidden'}>
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}</div>` : ''}
         </div>
@@ -2202,15 +2233,16 @@ async function pageBar(main, alive) {
               ${pm === 'debt' && !client ? `<div class="pmhint">${L('Выберите клиента — долг запишется в его профиль', 'Izaberite člana — dug se upisuje u njegov profil', 'Pick the member — the debt goes to their profile')}</div>` : ''}
               <div class="sum"><span>${t.bar.total}</span><b>${din(sum)} ${cu()}</b></div>
               <div class="sellr"><button class="b o big" id="sell" ${cart.size ? '' : 'disabled'}>${ic('check')}${t.bar.sell(din(sum))}</button><button class="b w big frb" id="free" ${cart.size ? '' : 'disabled'} data-tt="${esc(L('Отдать без оплаты — угощение. Остаток на складе уменьшится, выручка нет', 'Dati bez naplate — častimo. Stanje se smanjuje, prihod ne', 'Give away without payment — stock goes down, revenue does not'))}">${ic('gift')}<span>${L('Бесплатно с комментарием', 'Besplatno uz komentar', 'Free with a comment')}</span></button></div></div></div>` : ''}
-          <div class="cardw tbl"><div class="ch"><h3>${d.month ? t.bar.recent : t.bar.shift}</h3>${d.month ? '' : `<small>${longDate(localToday())}</small>`}</div>${d.recent.length ? '' : `<div class="empty">${t.bar.noShift}</div>`}${d.recent.map(s => `<div class="tr" style="grid-template-columns:90px minmax(0,1fr) 70px;min-height:44px;font-size:13px"><span class="mono muted">${d.month ? dmy(s.created_at.slice(0, 10)).slice(0, 5) + ' ' : ''}${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)}${s.last_name ? ' ' + esc(s.last_name) : ''}</a>` : ''}</span><b class="mono rsm" style="text-align:right">${s.method === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : din(s.total)}${saleTag(s)}</b></div>`).join('')}</div>
         </div></div>
       ${stockCard(sh, can('bar_manage'), kh, sortRows(sh.products, KK[kst.k] || KK.name, kst.dir))}
+      <div class="cardw brc" id="brc"></div>
       ${can('stats') ? '<div class="cardw bcal" id="bcal"></div>' : ''}`;
     const goSk = (x) => { skDay = x >= localToday() ? '' : x; load(); };
     onDate($('#skd'), goSk);
     $('#skp').onclick = () => goSk(addDaysLocal(sh.date, -1));
     $('#skn').onclick = () => goSk(addDaysLocal(sh.date, 1));
     $('#sk0') && ($('#sk0').onclick = () => goSk(localToday()));
+    recentCard($('#brc'), d);
     barCal($('#bcal'), cal);
     $('#bxl') && ($('#bxl').onclick = () => barReport());
     $('#bso') && ($('#bso').onclick = async () => { try { await api('/api/admin/cash-shift/open', { method: 'POST' }); toast(L('Смена открыта', 'Smena je otvorena', 'Shift opened'), 'ok'); load(); } catch (e) { toast(errMsg(e), 'bad'); } });
@@ -2437,22 +2469,167 @@ async function pageStats(main, alive) {
   const left = [on('rev') ? `<div class="cardw" id="revc"></div>` : '', on('cat') ? `<div class="cardw" id="catc"></div>` : '', on('att') ? `<div class="cardw"><div class="ch"><h3>${t.stt.perDay}</h3><small>${d.per_day.reduce((s, x) => s + x.n, 0)}</small></div>
           <div class="spk">${d.per_day.map(x => { const wd = new Date(x.d + 'T12:00:00Z').getUTCDay(), h = x.n / maxDay * 100; return `<div class="sd ${wd === 0 || wd === 6 ? 'we' : ''} ${x.d === localToday() ? 't' : ''}" title="${dmy(x.d)} · ${x.n}"><div class="sb"><i class="${h < 24 ? 'lo' : ''}" style="height:${Math.max(h, x.n ? 4 : 0)}%">${x.n ? `<b>${x.n}</b>` : ''}</i></div><small>${+x.d.slice(8)}</small></div>`; }).join('')}</div>
           <div class="lg"><span><i style="background:#111"></i>${t.stt.wdays}</span><span><i style="background:#b9b9b2"></i>${t.stt.wends}</span><span style="margin-left:auto">${t.stt.avgD}: <b>${(d.per_day.reduce((s, x) => s + x.n, 0) / Math.max(1, d.per_day.length)).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span></div></div>` : ''].filter(Boolean);
-  const right = [on('export') && can('export') ? `<div class="cardw exl"><div class="ch"><h3>${t.stt.export}</h3></div>
-          <div class="exp"><span>${t.stt.period}</span><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}" class="${k === 'm' ? 'on' : ''}">${n}</button>`).join('')}</div>
-            <div class="xd" id="xdd" hidden><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div>
-          <div id="xl"></div></div>` : '', on('bdays') ? `<div class="cardw tbl"><button type="button" class="ch stog" data-tog="bd"><span class="stt">${ic('gift')}<h3>${t.stt.bdays}</h3><span class="stc">${d.birthdays.length}</span></span>${ic('down', 'ic stv')}</button><div class="stl" data-tl="bd" hidden>${d.birthdays.length ? bdGroups(d.birthdays, b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`, b => b.in_days) : '<div class="empty">—</div>'}</div></div>` : '', on('exp') ? `<div class="cardw tbl"><button type="button" class="ch stog" data-tog="ex"><span class="stt">${ic('clock')}<h3>${t.stt.expiring}</h3><span class="stc">${d.expiring.length}</span></span>${ic('down', 'ic stv')}</button><div class="stl" data-tl="ex" hidden>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div></div>` : '', on('top') ? `<div class="cardw tbl"><div class="ch"><h3>${t.stt.top}</h3></div>${d.top_products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 50px 80px;min-height:44px"><b>${esc(p.name)}</b><span class="mono muted">×${p.q}</span><span class="mono" style="text-align:right">${din(p.s)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>` : ''].filter(Boolean);
-  main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1>${can('settings') ? `<a class="b w sm" href="#/settings" data-tt="${esc(L('Какие блоки показывать на этой странице', 'Koje blokove prikazati na ovoj strani', 'Which blocks to show on this page'))}">${ic('gear')}${L('Настроить', 'Podesi', 'Customize')}</a>` : ''}</div>
+  const right = [on('bdays') ? `<div class="cardw tbl"><button type="button" class="ch stog" data-tog="bd"><span class="stt">${ic('gift')}<h3>${t.stt.bdays}</h3><span class="stc">${d.birthdays.length}</span></span>${ic('down', 'ic stv')}</button><div class="stl" data-tl="bd" hidden>${d.birthdays.length ? bdGroups(d.birthdays, b => `<a class="tr" href="#/client/${b.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:48px"><span class="who"><span class="av ${b.in_days === 0 ? 'o' : ''}">${esc(initials(b.first_name + ' ' + (b.last_name || '')))}</span><span><b>${esc(b.first_name)} ${esc(b.last_name || '')}</b><small>${t.stt.years(b.age)} · ${esc(b.phone)}</small></span></span><span class="pill ${b.in_days === 0 ? 'bad' : ''}" style="${b.in_days ? 'background:var(--pill0);color:var(--lm)' : ''}">${b.in_days === 0 ? t.stt.today : t.stt.inDays(b.in_days)}</span></a>`, b => b.in_days) : '<div class="empty">—</div>'}</div></div>` : '', on('exp') ? `<div class="cardw tbl"><button type="button" class="ch stog" data-tog="ex"><span class="stt">${ic('clock')}<h3>${t.stt.expiring}</h3><span class="stc">${d.expiring.length}</span></span>${ic('down', 'ic stv')}</button><div class="stl" data-tl="ex" hidden>${d.expiring.map(c => `<a class="tr" href="#/client/${c.id}" style="grid-template-columns:minmax(0,1fr) auto;min-height:46px"><span><b>${esc(c.first_name)} ${esc(c.last_name || '')}</b> <span class="muted">· ${esc(c.phone)}</span></span><span class="pill warn">${dmy(c.end_date)}</span></a>`).join('') || '<div class="empty">—</div>'}</div></div>` : '', on('top') ? `<div class="cardw tbl"><div class="ch"><h3>${t.stt.top}</h3></div>${d.top_products.map(p => `<div class="tr" style="grid-template-columns:minmax(0,1fr) 50px 80px;min-height:44px"><b>${esc(p.name)}</b><span class="mono muted">×${p.q}</span><span class="mono" style="text-align:right">${din(p.s)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>` : ''].filter(Boolean);
+  main.innerHTML = `<div class="ph1"><h1><small>${t.stt.sub}</small>${t.stt.title}</h1><div class="acts">${can('export') ? `<a class="b w sm" href="#/settings" id="s_rep">${ic('down')}${L('Отчёты Excel и PDF', 'Izveštaji Excel i PDF', 'Excel and PDF reports')}</a>` : ''}${can('settings') ? `<a class="b w sm" href="#/settings" data-tt="${esc(L('Какие блоки показывать на этой странице', 'Koje blokove prikazati na ovoj strani', 'Which blocks to show on this page'))}">${ic('gear')}${L('Настроить', 'Podesi', 'Customize')}</a>` : ''}</div></div>
     ${kpis.length ? `<div class="kp">${kpis.join('')}</div>` : ''}
     ${left.length || right.length ? `<div class="${left.length && right.length ? 'g12' : ''}">
       ${left.length ? `<div style="display:flex;flex-direction:column;gap:16px;min-width:0">${left.join('')}</div>` : ''}
       ${right.length ? `<div style="display:flex;flex-direction:column;gap:16px;min-width:0">${right.join('')}</div>` : ''}</div>` : `<div class="empty">${L('Все блоки статистики скрыты в настройках', 'Svi blokovi statistike su skriveni u podešavanjima', 'All statistics blocks are hidden in settings')}</div>`}`;
   const so = S.stOpen || (S.stOpen = {});
   $$('[data-tog]', main).forEach(b => { const l = $(`[data-tl="${b.dataset.tog}"]`, main); const set = () => { l.hidden = !so[b.dataset.tog]; b.classList.toggle('on', !!so[b.dataset.tog]); }; set(); b.onclick = () => { so[b.dataset.tog] = !so[b.dataset.tog]; set(); }; });
+  $('#s_rep') && ($('#s_rep').onclick = () => { S.toRep = true; });
   if (on('rev')) revChart($('#revc'), d);
   if (on('cat')) catChart($('#catc'), d);
-  if ($('#xl')) exportPeriod();
 }
 const kfmt = (v) => { const x = eurOn() ? v / S.cur.rate : v; return x >= 1000 ? Math.round(x / 1000) + 'k' : x >= 1 ? String(Math.round(x)) : ''; };
+const RV_IC = { bars: '<path d="M5 20v-7M12 20V5M19 20v-11"/>', combo: '<path d="M5 20v-5M12 20v-8M19 20v-6"/><path d="M3 9l6-4 5 3 7-5"/>', area: '<path d="M3 18l5-6 5 3 8-10v15H3z"/>', fall: '<path d="M3 20h4v-8H3zM10 12h4V7h-4zM17 7h4v5h-4z"/>', donut: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5M15 14l4.5 3.5"/>', flow: '<path d="M3 5c9 0 9 6 18 6M3 19c9 0 9-6 18-6M3 12h18"/>' };
+const rvIc = (k) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RV_IC[k]}</svg>`;
+function revDialog(p0, at0) {
+  const dlg = modal('<div class="rvw" id="rvw"><div class="empty" style="padding:80px 0">…</div></div>', { cls: 'rvm' });
+  const box = $('#rvw', dlg), up = [];
+  let p = p0, at = at0, d = null, seq = 0, sh = null, tab = 'ev', all = false;
+  const CH = [['bars', L('Столбцы', 'Stubići', 'Bars')], ['combo', L('Столбцы и среднее', 'Stubići i prosek', 'Bars and average')], ['area', L('Накопление', 'Kumulativno', 'Running total')], ['fall', L('Водопад', 'Vodopad', 'Waterfall')], ['donut', L('Доли', 'Udeli', 'Shares')], ['flow', L('Потоки', 'Tokovi', 'Flows')]];
+  let ch = CH.some(x => x[0] === localStorage.xg_rv_ch) ? localStorage.xg_rv_ch : 'bars', by = localStorage.xg_rv_by === 'sh' ? 'sh' : 'k';
+  const keep = (k, v) => { try { localStorage[k] = v; } catch {} };
+  const shN = (n) => n ? `${L('Смена', 'Smena', 'Shift')} ${n}` : L('Смена не отмечена', 'Bez smene', 'No shift');
+  const shC = (n) => n ? `var(--rs${Math.min(n, 3)})` : 'var(--rs0)';
+  const TN = { renew: L('Продления', 'Produženja', 'Renewals'), new: L('Новые клиенты', 'Novi članovi', 'New members'), guest: L('Гости', 'Gosti', 'Guests'), bar: L('Мини-бар', 'Mini-bar', 'Mini-bar'), back: L('Вернули долги', 'Vraćeni dugovi', 'Debts paid back') };
+  const TC = { renew: 'var(--rg)', new: 'var(--rg2)', guest: 'var(--rg3)', bar: 'var(--rb)', back: 'var(--rk)' };
+  const GN = [['gym', L('Зал', 'Teretana', 'Gym'), 'var(--rg)'], ['bar', TN.bar, 'var(--rb)'], ['back', TN.back, 'var(--rk)']];
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const fD = (x, o) => new Intl.DateTimeFormat(LOC[lang], { timeZone: 'UTC', ...o }).format(new Date(x + 'T12:00:00Z'));
+  const title = () => d.p === 'm' ? cap(fD(d.from, { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')) : d.p === 'w' ? `${L('Неделя', 'Nedelja', 'Week')} ${dmy(d.from).slice(0, 5)} – ${dmy(d.last)}` : `${cap(fD(d.from, { weekday: 'long' }))}, ${dmy(d.from)}`;
+  const kLab = (k) => d.p === 'd' ? `${+k}:00` : d.p === 'w' ? `${fD(k, { weekday: 'short' })} ${+k.slice(8)}` : String(+k.slice(8));
+  const kFull = (k) => d.p === 'd' ? `${k}:00 – ${k}:59` : `${cap(fD(k, { weekday: 'long' }))}, ${dmy(k)}`;
+  const parts = () => by === 'sh' ? d.shifts.map(x => ({ k: x.n, n: shN(x.n), c: shC(x.n), v: (s) => s.sh[x.n] || 0, tot: x.got })) : GN.map(([k, n, c]) => ({ k, n, c, v: (s) => s[k], tot: d[k] }));
+  const load = async () => {
+    const my = ++seq; box.classList.add('ld');
+    let r; try { r = await api(`/api/admin/revenue?p=${p}&at=${at}`); } catch (e) { box.classList.remove('ld'); toast(errMsg(e), 'bad'); return; }
+    if (my !== seq || !dlg.isConnected) return;
+    d = r; sh = null; all = false; box.classList.remove('ld'); draw();
+  };
+  const go = (np, nat) => { p = np; at = nat; load(); };
+  const draw = () => {
+    const old = d.back_old, tl = (c, k, v, s) => `<div class="rvt ${c}"><small>${k}</small><b>${din(v)} <i>${cu()}</i></b><span>${s}</span></div>`;
+    const prevAt = addDaysLocal(d.from, -1), nextAt = addDaysLocal(d.last, 1);
+    box.innerHTML = `<div class="mh"><div class="rvh">${up.length ? `<button type="button" class="b w sm" id="rvup">‹ ${esc(up[up.length - 1].t)}</button>` : ''}<h2>${esc(title())}</h2><div class="dcnav"><button type="button" class="b w sm" id="rvp" ${prevAt < d.min ? 'disabled' : ''} aria-label="prev">‹</button><button type="button" class="b w sm" id="rvn" ${nextAt > d.today ? 'disabled' : ''} aria-label="next">›</button></div></div><button class="x" data-close>${ic('x')}</button></div>
+      <div class="mb"><div class="rvts">
+        ${tl('mn', L('Получено денег', 'Primljeno novca', 'Money received'), d.got, `${L('нал.', 'got.', 'cash')} ${din(d.cash)} · ${L('карта', 'kartica', 'card')} ${din(d.card)}`)}
+        ${tl('', L('Продано', 'Prodato', 'Sold'), d.sold, L('по полной цене', 'po punoj ceni', 'at full price'))}
+        ${tl('rd', L('Взяли в долг', 'Uzeto na dug', 'Taken on credit'), d.took, d.took ? `${L('ещё не вернули', 'još nije vraćeno', 'not returned yet')} ${din(d.took_left)}` : L('никто не брал', 'niko nije uzeo', 'nobody did'))}
+        ${tl('bl', TN.back, d.back, d.back ? (old === d.back ? L('всё — старые долги', 'sve su stari dugovi', 'all are old debts') : !old ? L('взятые в этом же периоде', 'uzeti u istom periodu', 'taken in the same period') : `${L('из них старые', 'od toga stari', 'of which old')} ${din(old)}`) : '—')}</div>
+      <div class="rvc"><div class="rvsw" role="tablist">${CH.map(([k, n]) => `<button type="button" role="tab" data-ch="${k}" class="${k === ch ? 'on' : ''}" aria-selected="${k === ch}">${rvIc(k)}<span>${n}</span></button>`).join('')}</div>
+        <div class="rvby"><small id="rvd"></small><div class="segl sm" id="rvb">${[['k', L('По видам', 'Po vrstama', 'By type')], ['sh', L('По сменам', 'Po smenama', 'By shift')]].map(([k, n]) => `<button type="button" data-by="${k}" class="${k === by ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+        <div class="rvg" id="rvg"></div><div class="rvl" id="rvl"></div></div>
+      ${d.shifts.length ? `<div class="mdh"><h3>${L('Смены', 'Smene', 'Shifts')}</h3><span>${L('нажмите на смену — список ниже покажет только её', 'kliknite na smenu — spisak ispod prikazuje samo nju', 'click a shift to filter the list below')}</span></div>
+      <div class="rvs">${d.shifts.map(x => `<button type="button" class="rvsh" data-sh="${x.n}"><span class="rvsn"><i style="background:${shC(x.n)}"></i><b>${shN(x.n)}</b>${d.p === 'd' && (x.start || x.end) ? `<small>${x.start ? hm(x.start) : '…'} – ${x.end ? hm(x.end) : L('сейчас', 'sada', 'now')}</small>` : ''}<strong>${din(x.got)} <i>${cu()}</i></strong></span>
+        <span class="rvsb">${x.got ? GN.map(([k, , c]) => x[k] ? `<i style="flex:${x[k]};background:${c}"></i>` : '').join('') : ''}</span>
+        <span class="rvsk">${GN.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n}<b>${din(x[k])}</b></span>`).join('')}<span>${L('Наличные', 'Gotovina', 'Cash')}<b>${din(x.cash)}</b></span><span>${L('Карта', 'Kartica', 'Card')}<b>${din(x.card)}</b></span>${x.took ? `<span class="rd">${L('Отдано в долг', 'Dato na dug', 'Given on credit')}<b>${din(x.took)}</b></span>` : ''}</span>
+        <span class="rvsw2">${x.who.map(w => `<span>${esc(w.name)} <b>${din(w.s)}</b></span>`).join('') || esc(x.opener || '—')}</span></button>`).join('')}</div>` : ''}
+      <div id="rvx"></div></div>`;
+    $('[data-close]', box).onclick = dlg.close;
+    $('#rvp', box).onclick = () => go(d.p, prevAt);
+    $('#rvn', box).onclick = () => go(d.p, nextAt);
+    $('#rvup', box) && ($('#rvup', box).onclick = () => { const x = up.pop(); go(x.p, x.at); });
+    $$('[data-ch]', box).forEach(b => b.onclick = () => { if (ch === b.dataset.ch) return; ch = b.dataset.ch; keep('xg_rv_ch', ch); $$('[data-ch]', box).forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-selected', o === b); }); swap(); });
+    $$('[data-by]', box).forEach(b => b.onclick = () => { if (by === b.dataset.by) return; by = b.dataset.by; keep('xg_rv_by', by); $$('[data-by]', box).forEach(o => o.classList.toggle('on', o === b)); swap(); });
+    $$('[data-sh]', box).forEach(b => b.onclick = () => { const n = +b.dataset.sh; sh = sh === n ? null : n; all = false; $$('[data-sh]', box).forEach(o => o.classList.toggle('on', +o.dataset.sh === sh)); lists(); });
+    chart(); lists();
+  };
+  let tmr = 0;
+  const swap = () => { const g = $('#rvg', box); g.classList.add('out'); clearTimeout(tmr); tmr = setTimeout(() => { g.classList.remove('out'); chart(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 170); };
+  const chart = (still) => {
+    const g = $('#rvg', box); if (!g) return;
+    const W = Math.max(280, Math.round(g.clientWidth)), H = W < 520 ? 250 : 300, TXT = { bars: L('Сколько денег пришло', 'Koliko je novca stiglo', 'How much money came in'), combo: L('Линия — средняя выручка с начала периода', 'Linija je prosek od početka perioda', 'The line is the average since the start of the period'), area: L('Как росла сумма с начала периода', 'Kako je iznos rastao od početka perioda', 'How the total grew since the start of the period'), fall: L('Из чего сложились полученные деньги', 'Od čega se sastoji primljeni novac', 'What the received money is made of'), donut: L('Что принесло больше всего', 'Šta je donelo najviše', 'What brought the most'), flow: L('За что платили → в какую смену → чем', 'Za šta → u kojoj smeni → kako', 'What for → which shift → how paid') };
+    $('#rvd', box).textContent = TXT[ch];
+    $('#rvb', box).style.visibility = ch === 'fall' || ch === 'flow' ? 'hidden' : '';
+    const ps = parts().filter(x => x.tot > 0), S0 = d.series, lg = $('#rvl', box);
+    lg.innerHTML = '';
+    g.classList.toggle('still', !!still);
+    if (!d.got && ch !== 'fall' || !d.got && !d.sold) { g.innerHTML = `<div class="empty" style="padding:70px 0">${L('За этот период оплат не было', 'U ovom periodu nije bilo uplata', 'No payments in this period')}</div>`; return; }
+    const m = { l: W < 520 ? 34 : 44, r: 8, t: 16, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const nice = (v) => { const r = 10 ** Math.floor(Math.log10(Math.max(v, 1))); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map(k => k * r).find(k => k >= v); };
+    const grid = (mx, y) => [0, .25, .5, .75, 1].map(k => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(mx * k)}" y2="${y(mx * k)}" class="gl ${k ? '' : 'z'}"/><text x="${m.l - 7}" y="${y(mx * k) + 4}" text-anchor="end">${axF(mx * k)}</text>`).join('');
+    const axF = (v) => { const x = eurOn() ? v / S.cur.rate : v, f = (n, q) => String(+n.toFixed(q)).replace('.', lang === 'en' ? '.' : ','); return x >= 1000 ? f(x / 1000, x >= 1e5 ? 0 : x >= 1e4 ? 1 : 2) + 'k' : f(x, 0); };
+    const legend = (l, line) => { lg.innerHTML = l.map(x => `<span><i style="background:${x.c}"></i>${esc(x.n)} <b>${din(x.tot)}</b></span>`).join('') + (line ? `<span><i class="ln"></i>${line}</span>` : ''); };
+    const tipT = (s) => `<b>${esc(kFull(s.k))}</b>${ps.map(x => x.v(s) ? `<span><i style="background:${x.c}"></i>${esc(x.n)}<em>${din(x.v(s))}</em></span>` : '').join('')}<span class="tt">${L('Всего', 'Ukupno', 'Total')}<em>${din(s.got)} ${cu()}</em></span>`;
+    const tips = [];
+    let svg = '';
+    const N = S0.length, step = iw / N, cx = (i) => m.l + step * (i + .5), every = Math.ceil((d.p === 'm' ? 24 : 44) / step);
+    const xl = () => S0.map((s, i) => i % every ? '' : `<text x="${cx(i)}" y="${H - 7}" text-anchor="middle">${esc(kLab(s.k))}</text>`).join('');
+    const hits = (f) => S0.map((s, i) => { tips.push([cx(i), f(s, i), tipT(s)]); return `<rect class="hit ${d.p !== 'd' && s.got ? 'go' : ''}" data-t="${tips.length - 1}" data-day="${d.p !== 'd' && s.got ? s.k : ''}" x="${m.l + step * i}" y="${m.t}" width="${step}" height="${ih}"/>`; }).join('');
+    const sz = `viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"`;
+    if (ch === 'bars' || ch === 'combo') {
+      const mx = nice(Math.max(...S0.map(s => s.got))), y = (v) => m.t + ih - v / mx * ih, bw = Math.min(34, step * .68);
+      svg = grid(mx, y) + S0.map((s, i) => {
+        let acc = 0; const live = ps.filter(x => x.v(s));
+        return `<g class="bar" style="--i:${i}">${live.map((x, j) => { const v = x.v(s), y1 = y(acc + v), h = Math.max(1, y(acc) - y1 - (j ? 2 : 0)); acc += v; const top = j === live.length - 1, q = Math.min(4, bw / 2, h), x0 = cx(i) - bw / 2; return `<path style="fill:${x.c}" d="M${x0} ${y1 + h}V${top ? y1 + q : y1}${top ? `Q${x0} ${y1} ${x0 + q} ${y1}` : ''}H${x0 + bw - (top ? q : 0)}${top ? `Q${x0 + bw} ${y1} ${x0 + bw} ${y1 + q}` : ''}V${y1 + h}Z"/>`; }).join('')}</g>`; }).join('') + xl();
+      if (ch === 'combo') { let a = 0; const pt = S0.map((s, i) => [cx(i), y((a += s.got) / (i + 1))]); svg += `<path class="ln2" pathLength="1" d="M${pt.map(q => q.join(' ')).join('L')}"/>${N < 16 ? pt.map((q, i) => `<circle class="dt" style="--i:${i}" cx="${q[0]}" cy="${q[1]}" r="4"/>`).join('') : ''}`; }
+      svg += hits((s) => y(s.got));
+      legend(ps, ch === 'combo' ? `${L('Среднее', 'Prosek', 'Average')} <b>${din(Math.round(d.got / N))}</b>` : '');
+    } else if (ch === 'area') {
+      const mx = nice(d.got), y = (v) => m.t + ih - v / mx * ih, cum = ps.map(x => { let a = 0; return S0.map(s => a += x.v(s)); });
+      const X = (i) => N === 1 ? m.l + iw * i : cx(i), base = S0.map(() => 0);
+      svg = grid(mx, y) + `<g class="wipe">` + ps.map((x, j) => {
+        const lo = base.slice(), hi = lo.map((v, i) => v + cum[j][i]); hi.forEach((v, i) => { base[i] = v; });
+        const P = (a) => N === 1 ? [[m.l, y(0)], [W - m.r, y(a[0])]] : a.map((v, i) => [X(i), y(v)]);
+        return `<path style="fill:${x.c};opacity:.28" d="M${P(hi).map(q => q.join(' ')).join('L')}L${P(lo).reverse().map(q => q.join(' ')).join('L')}Z"/><path style="stroke:${x.c}" class="ln3" d="M${P(hi).map(q => q.join(' ')).join('L')}"/>`; }).join('') + '</g>' + xl();
+      const tot = S0.map((s, i) => cum.reduce((q, c) => q + c[i], 0));
+      svg += S0.map((s, i) => { tips.push([cx(i), y(tot[i]), `<b>${d.p === 'd' ? L('К', 'Do', 'By') + ` ${+s.k + 1}:00` : L('На', 'Do', 'By') + ' ' + dmy(s.k)}</b>${ps.map((x, j) => cum[j][i] ? `<span><i style="background:${x.c}"></i>${esc(x.n)}<em>${din(cum[j][i])}</em></span>` : '').join('')}<span class="tt">${L('Всего', 'Ukupno', 'Total')}<em>${din(tot[i])} ${cu()}</em></span>`]); return `<rect class="hit ${d.p !== 'd' && s.got ? 'go' : ''}" data-t="${tips.length - 1}" data-day="${d.p !== 'd' && s.got ? s.k : ''}" x="${m.l + step * i}" y="${m.t}" width="${step}" height="${ih}"/>`; }).join('');
+      legend(ps);
+    } else if (ch === 'fall') {
+      const g2 = d.credits.filter(x => x.k === 'gym').reduce((a, x) => a + x.sum, 0), st = [[L('Зал продано', 'Teretana prodato', 'Gym sold'), d.gym + g2, 'var(--rg)'], [L('Мини-бар продано', 'Mini-bar prodato', 'Mini-bar sold'), d.sold - d.gym - g2, 'var(--rb)'], [L('Взяли в долг', 'Uzeto na dug', 'On credit'), -d.took, 'var(--rr)'], [TN.back, d.back, 'var(--rk)'], [L('Получено', 'Primljeno', 'Received'), d.got, 'var(--rt)', 1]];
+      const mx = nice(Math.max(d.sold, d.got, d.sold - d.took + d.back)), y = (v) => m.t + ih - v / mx * ih, sw = iw / st.length, bw = Math.min(84, sw * .62);
+      let a = 0; svg = grid(mx, y);
+      st.forEach(([n, v, c, end], i) => { const f = end ? 0 : a, to = end ? v : a + v, x0 = m.l + sw * i + (sw - bw) / 2, y1 = y(Math.max(f, to)), h = Math.max(1.5, Math.abs(y(f) - y(to))); a = to;
+        const ws = n.split(' '), two = W < 720 && ws.length > 1;
+        svg += `<g class="fl" style="--i:${i}"><rect x="${x0}" y="${y1}" width="${bw}" height="${h}" rx="4" style="fill:${c}"/>${end ? '' : `<line class="cn" x1="${x0 + bw}" x2="${x0 + sw}" y1="${y(to)}" y2="${y(to)}"/>`}<text class="vl" x="${x0 + bw / 2}" y="${y1 - 6}" text-anchor="middle">${v < 0 ? '−' : i && !end ? '+' : ''}${W < 520 ? kfmt(Math.abs(v)) || 0 : din(Math.abs(v))}</text></g><text x="${x0 + bw / 2}" y="${H - (two ? 14 : 7)}" text-anchor="middle">${two ? `${esc(ws[0])}<tspan x="${x0 + bw / 2}" dy="11">${esc(ws.slice(1).join(' '))}</tspan>` : esc(n)}</text>`;
+        tips.push([x0 + bw / 2, y1 - 14, `<b>${esc(n)}</b><span class="tt"><em>${v < 0 ? '−' : ''}${din(Math.abs(v))} ${cu()}</em></span>`]); svg += `<rect class="hit" data-t="${i}" x="${m.l + sw * i}" y="${m.t}" width="${sw}" height="${ih}"/>`; });
+    } else if (ch === 'donut') {
+      const it = by === 'sh' ? ps.map(x => ({ n: x.n, c: x.c, tot: x.tot })) : Object.keys(TN).map(k => ({ n: TN[k], c: TC[k], tot: d.events.filter(e => e.t === k).reduce((a, e) => a + e.sum, 0) })).filter(x => x.tot);
+      const R = Math.min(W, H) / 2 - 12, r = R * .64, c0 = W / 2, c1 = H / 2, rm = (R + r) / 2, C = 2 * Math.PI * rm, gap = it.length > 1 ? 2.5 : 0;
+      let a = 0; svg = it.map((x, i) => { const f = x.tot / d.got, len = Math.max(1, f * C - gap), an = a * 360 - 90, mid = (a + f / 2) * 2 * Math.PI - Math.PI / 2; a += f; tips.push([c0 + rm * Math.cos(mid), c1 + rm * Math.sin(mid), `<b>${esc(x.n)}</b><span class="tt">${(f * 100).toFixed(f < .1 ? 1 : 0)}%<em>${din(x.tot)} ${cu()}</em></span>`]);
+        return `<circle class="arc" data-t="${i}" style="stroke:${x.c};--l:${len};--c:${C};--i:${i}" stroke-width="${R - r}" cx="${c0}" cy="${c1}" r="${rm}" transform="rotate(${an} ${c0} ${c1})"/>`; }).join('') + `<text class="dc1" x="${c0}" y="${c1 + 4}" text-anchor="middle">${din(d.got)}</text><text x="${c0}" y="${c1 + 24}" text-anchor="middle">${L('получено', 'primljeno', 'received')}, ${cu()}</text>`;
+      lg.innerHTML = it.map(x => `<span><i style="background:${x.c}"></i>${esc(x.n)} <b>${din(x.tot)}</b> <small>${Math.round(x.tot / d.got * 100)}%</small></span>`).join('');
+    } else {
+      const F = Object.entries(d.flows).map(([k, v]) => { const [t1, s, c] = k.split('|'); return { t: t1, s: +s, c, v }; }), lw = W < 520 ? 74 : 150, nw = 12, gp = 12;
+      const col = (ids) => { const l = ids.map(([id, n, c, f]) => ({ id, n, c, v: F.filter(f).reduce((a, x) => a + x.v, 0), i: 0, o: 0 })).filter(x => x.v); return l; };
+      const A = col(Object.keys(TN).map(k => [k, TN[k], TC[k], x => x.t === k])), B = col(d.shifts.map(s => [s.n, s.n || W >= 520 ? shN(s.n) : L('Без смены', 'Bez smene', 'No shift'), shC(s.n), x => x.s === s.n])), D = col([['cash', L('Наличные', 'Gotovina', 'Cash'), 'var(--rc1)', x => x.c === 'cash'], ['card', L('Карта', 'Kartica', 'Card'), 'var(--rc2)', x => x.c === 'card']]);
+      const mg = Math.max(A.length, B.length, D.length) - 1, sc = (H - 24 - mg * (gp + 14)) / d.got;
+      for (const l of [A, B, D]) { const h = l.reduce((a, x) => a + x.v * sc, 0), g3 = l.length > 1 ? Math.min(60, (H - 24 - h) / (l.length - 1)) : 0; let y0 = (H - h - g3 * (l.length - 1)) / 2; for (const x of l) { x.y = y0; x.h = Math.max(2, x.v * sc); y0 += x.v * sc + g3; } }
+      const X = [lw, W / 2 - nw / 2, W - lw - nw], link = (a, b, v, x1, x2, c) => { const h = Math.max(1, v * sc), y1 = a.y + a.o + h / 2, y2 = b.y + b.i + h / 2, q = (x1 + x2) / 2; a.o += v * sc; b.i += v * sc; tips.push([q, (y1 + y2) / 2 - h / 2, `<b>${esc(a.n)} → ${esc(b.n)}</b><span class="tt"><em>${din(v)} ${cu()}</em></span>`]); return `<path class="lk" data-t="${tips.length - 1}" style="stroke:${c}" stroke-width="${h}" d="M${x1} ${y1}C${q} ${y1} ${q} ${y2} ${x2} ${y2}"/>`; };
+      const sumF = (f) => F.filter(f).reduce((a, x) => a + x.v, 0);
+      svg = '<g class="wipe">' + A.map(a => B.map(b => { const v = sumF(x => x.t === a.id && x.s === b.id); return v ? link(a, b, v, X[0] + nw, X[1], a.c) : ''; }).join('')).join('') + B.map(b => D.map(c => { const v = sumF(x => x.s === b.id && x.c === c.id); return v ? link(b, c, v, X[1] + nw, X[2], b.c) : ''; }).join('')).join('') + '</g>';
+      const lab = (x, X0, anc) => { const y0 = x.y + x.h / 2; return `<text class="sn" x="${X0}" y="${y0 - 2}" text-anchor="${anc}">${esc(W < 520 && x.n.length > 11 ? x.n.split(' ')[0] : x.n)}</text><text x="${X0}" y="${y0 + 12}" text-anchor="${anc}">${W < 520 ? kfmt(x.v) : din(x.v)}</text>`; };
+      [A, B, D].forEach((l, i) => l.forEach(x => { svg += `<rect x="${X[i]}" y="${x.y}" width="${nw}" height="${x.h}" rx="3" style="fill:${x.c}"/>` + (i === 0 ? lab(x, X[0] - 8, 'end') : i === 2 ? lab(x, X[2] + nw + 8, 'start') : `<text class="sn ha" x="${W / 2}" y="${x.y - 5}" text-anchor="middle">${esc(x.n)} · ${W < 520 ? kfmt(x.v) : din(x.v)}</text>`); }));
+    }
+    g.innerHTML = `<svg ${sz} class="rvsvg c-${ch}" role="img" aria-label="${esc(CH.find(x => x[0] === ch)[1] + ' · ' + title())}">${svg}</svg><div class="rvtip" hidden></div>`;
+    const tip = $('.rvtip', g);
+    const show = (el) => { const [x, y, h] = tips[+el.dataset.t]; tip.innerHTML = h + (el.dataset.day ? `<small>${L('нажмите, чтобы открыть день', 'kliknite da otvorite dan', 'click to open the day')}</small>` : ''); tip.hidden = false; const w = tip.offsetWidth, th = tip.offsetHeight; tip.style.left = Math.max(0, Math.min(W - w, x - w / 2)) + 'px'; tip.style.top = (y - th - 10 < -30 ? y + 14 : y - th - 10) + 'px'; };
+    $$('[data-t]', g).forEach(el => { el.addEventListener('pointerenter', () => { show(el); g.classList.add('hv'); el.classList.add('hv'); }); el.addEventListener('pointerleave', () => { tip.hidden = true; g.classList.remove('hv'); el.classList.remove('hv'); });
+      el.addEventListener('click', () => { if (el.dataset.day) { up.push({ p: d.p, at: d.from, t: title() }); go('d', el.dataset.day); } }); });
+  };
+  const lists = () => {
+    const el = $('#rvx', box), f = (l) => sh === null ? l : l.filter(x => x.sh === sh), pay = f(d.events.filter(x => x.t !== 'back')), back = f(d.events.filter(x => x.t === 'back')), took = f(d.credits), owe = d.owe;
+    const T = { ev: [L('Кто платил', 'Ko je platio', 'Who paid'), pay], back: [L('Кто вернул долги', 'Ko je vratio dug', 'Who paid back'), back], took: [L('Кто взял в долг', 'Ko je uzeo na dug', 'Who took on credit'), took], owe: [L('Кто ещё должен', 'Ko još duguje', 'Who still owes'), owe] };
+    const list = T[tab][1], LIM = 25, show = all ? list : list.slice(0, LIM), sum = list.reduce((a, x) => a + (tab === 'owe' ? x.total : x.sum), 0);
+    const when = (s) => d.p === 'd' ? hm(s) : `${dmy(s.slice(0, 10)).slice(0, 5)} ${hm(s)}`, pl = (x) => x.plan ? x.plan[lang] || x.plan.sr || '' : '';
+    const nm = (x) => x.id ? `<a class="clink" href="#/client/${x.id}">${esc(x.name)}</a>` : esc(x.name || (x.k === 'bar' ? L('Без клиента', 'Bez člana', 'No member') : L('Гость', 'Gost', 'Guest')));
+    const wh = (x) => x.k === 'bar' ? `${TN.bar}: ${esc(x.items || '')}` : x.t === 'guest' ? L('Разовое посещение', 'Jednokratna poseta', 'Single visit') : `${x.t === 'new' ? L('Новый клиент', 'Novi član', 'New member') : x.t === 'renew' ? L('Продление', 'Produženje', 'Renewal') : L('Абонемент', 'Članarina', 'Membership')}${pl(x) ? ' · ' + esc(pl(x)) : ''}`;
+    const row = (x) => tab === 'owe' ? `<div class="rvr ow"><span class="rvn2"><b>${nm({ ...x, k: 'gym' })}</b><small>${[x.fee ? `${L('абонемент', 'članarina', 'membership')} ${din(x.fee)}` : '', x.bar ? `${L('мини-бар', 'mini-bar', 'mini-bar')} ${din(x.bar)}` : ''].filter(Boolean).join(' · ')} · ${L('с', 'od', 'since')} ${dmy(x.since.slice(0, 10))}</small></span><span class="rvm2">${x.per ? `<em class="pill warn">${L('за этот период', 'iz ovog perioda', 'from this period')} ${din(x.per)}</em>` : `<small>${L('старый долг', 'stari dug', 'old debt')}</small>`}</span><b class="mono rd">${din(x.total)}</b></div>`
+      : `<div class="rvr"><span class="mono muted">${when(x.at)}</span><span class="rvn2"><b>${nm(x)}</b><small>${wh(x)}${x.since ? ` · ${L('долг от', 'dug od', 'debt of')} ${dmy(x.since.slice(0, 10))}` : ''}</small></span><span class="rvm2"><small><i style="background:${shC(x.sh)}"></i>${shN(x.sh)}${tab === 'took' ? '' : ` · ${x.card ? L('карта', 'kartica', 'card') : L('наличные', 'gotovina', 'cash')}`}</small>${x.by ? `<small>${esc(x.by)}</small>` : ''}</span><b class="mono">${din(x.sum)}${x.debt ? `<small class="rd">${L('в долг', 'na dug', 'on credit')} ${din(x.debt)}</small>` : ''}${tab === 'took' ? (x.left ? `<small class="rd">${L('осталось', 'ostalo', 'left')} ${din(x.left)}</small>` : `<small class="okk">${L('вернули', 'vraćeno', 'returned')}</small>`) : ''}</b></div>`;
+    el.innerHTML = `<div class="rvtabs">${Object.entries(T).map(([k, [n, l]]) => `<button type="button" data-tb="${k}" class="${k === tab ? 'on' : ''}">${n}<em>${l.length}</em></button>`).join('')}</div>
+      <div class="rvls"><div class="rvsum"><span>${sh !== null && tab !== 'owe' ? shN(sh) : tab === 'owe' ? L('Долги на сейчас', 'Dugovi trenutno', 'Debts as of now') : L('За весь период', 'Za ceo period', 'Whole period')}</span><b>${din(sum)} ${cu()}</b></div>${show.map(row).join('') || `<div class="empty">${{ ev: L('Оплат не было', 'Nije bilo uplata', 'No payments'), back: L('Долги не возвращали', 'Nije bilo vraćanja dugova', 'No debts were paid back'), took: L('В долг никто не брал', 'Niko nije uzeo na dug', 'Nobody took on credit'), owe: L('Никто не должен', 'Niko ne duguje', 'Nobody owes anything') }[tab]}</div>`}
+      ${list.length > LIM ? `<button type="button" class="hmore" id="rvall">${all ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать всех', 'Prikaži sve', 'Show all')} · ${list.length}`}</button>` : ''}</div>`;
+    $$('[data-tb]', el).forEach(b => b.onclick = () => { tab = b.dataset.tb; all = false; lists(); });
+    $('#rvall', el) && ($('#rvall', el).onclick = () => { all = !all; lists(); });
+    $$('a.clink', el).forEach(a => a.addEventListener('click', () => dlg.close()));
+  };
+  let lw = 0;
+  const ro = new ResizeObserver(() => { const g = $('#rvg', box); if (!dlg.isConnected) { ro.disconnect(); return; } if (g && d && Math.abs(g.clientWidth - lw) > 4) { const first = !lw; lw = g.clientWidth; if (!first) chart(true); } });
+  ro.observe(box);
+  load();
+}
 function revChart(box, d) {
   const P = [['m', L('Месяцы', 'Meseci', 'Months')], ['w', L('Недели', 'Nedelje', 'Weeks')], ['d', L('Дни', 'Dani', 'Days')]];
   let p = ['m', 'w', 'd'].includes(localStorage.xg_rev_p) ? localStorage.xg_rev_p : 'm';
@@ -2464,8 +2641,9 @@ function revChart(box, d) {
     const mx = Math.max(...list.map(x => x.fees + x.bar), 1), tot = list.reduce((a, x) => a + x.fees + x.bar, 0), many = list.length > 14;
     const ttl = { m: t.stt.rev, w: L('Выручка по неделям', 'Prihod po nedeljama', 'Revenue by week'), d: L('Выручка по дням', 'Prihod po danima', 'Revenue by day') }[p];
     box.innerHTML = `<div class="ch"><div><h3>${ttl}</h3><small>${L('Всего', 'Ukupno', 'Total')}: ${din(tot)} ${cu()}</small></div><div class="segl sm" id="revp">${P.map(([k, n]) => `<button data-rp="${k}" class="${k === p ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-      <div class="bars ${many ? 'many' : ''}">${list.map(x => `<div class="c ${x.cur ? 'cur' : ''} ${x.we ? 'we' : ''}" title="${esc(x.tt)} · ${t.stt.fees} ${din(x.fees)} · ${t.stt.bar} ${din(x.bar)} ${cu()}">${many ? '' : `<em>${kfmt(x.fees + x.bar)}</em>`}<div class="s" style="height:${(x.fees + x.bar) / mx * 100}%">${x.bar ? `<i class="xb" style="flex:${x.bar}"></i>` : ''}${x.fees ? `<i class="xf" style="flex:${x.fees}"></i>` : ''}</div><small>${x.lb}</small></div>`).join('')}</div>
-      <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span></div>`;
+      <div class="bars ${many ? 'many' : ''}">${list.map(x => `<button type="button" data-at="${x.d || x.w || x.m + '-15'}" class="c ${x.cur ? 'cur' : ''} ${x.we ? 'we' : ''}" title="${esc(x.tt)} · ${t.stt.fees} ${din(x.fees)} · ${t.stt.bar} ${din(x.bar)} ${cu()}">${many ? '' : `<em>${kfmt(x.fees + x.bar)}</em>`}<div class="s" style="height:${(x.fees + x.bar) / mx * 100}%">${x.bar ? `<i class="xb" style="flex:${x.bar}"></i>` : ''}${x.fees ? `<i class="xf" style="flex:${x.fees}"></i>` : ''}</div><small>${x.lb}</small></button>`).join('')}</div>
+      <div class="lg"><span><i class="lf"></i>${t.stt.fees}</span><span><i class="lb"></i>${t.stt.bar}</span><span class="rvhint">${ic('chart')}${{ m: L('Нажмите на месяц — откроется расшифровка', 'Kliknite na mesec za detalje', 'Click a month for the breakdown'), w: L('Нажмите на неделю — откроется расшифровка', 'Kliknite na nedelju za detalje', 'Click a week for the breakdown'), d: L('Нажмите на день — откроется расшифровка', 'Kliknite na dan za detalje', 'Click a day for the breakdown') }[p]}</span></div>`;
+    $$('[data-at]', box).forEach(b => b.onclick = () => revDialog(p, b.dataset.at));
     $$('[data-rp]', box).forEach(b => b.onclick = () => { p = b.dataset.rp; try { localStorage.xg_rev_p = p; } catch {} draw(); });
   };
   draw();
@@ -2501,7 +2679,7 @@ function homeCard() {
 const STATS_DEFS = () => [
   ['k_rev', 'cash', t.stt.mrev, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_act', 'users', t.stt.active, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_new', 'add', t.stt.newc, L('Верхняя панель', 'Gornja traka', 'Top bar')], ['k_avg', 'clock', t.stt.avg, L('Верхняя панель', 'Gornja traka', 'Top bar')],
   ['rev', 'chart', L('Выручка: месяцы, недели, дни', 'Prihod: meseci, nedelje, dani', 'Revenue: months, weeks, days'), L('График', 'Grafikon', 'Chart')], ['cat', 'chart', L('Выручка по категориям', 'Prihod po kategorijama', 'Revenue by category'), L('График', 'Grafikon', 'Chart')], ['att', 'scan', t.stt.perDay, L('График', 'Grafikon', 'Chart')],
-  ['export', 'down', t.stt.export, L('Блок', 'Blok', 'Block')], ['bdays', 'gift', t.stt.bdays, L('Блок', 'Blok', 'Block')], ['exp', 'clock', t.stt.expiring, L('Блок', 'Blok', 'Block')], ['top', 'cup', t.stt.top, L('Блок', 'Blok', 'Block')]];
+  ['bdays', 'gift', t.stt.bdays, L('Блок', 'Blok', 'Block')], ['exp', 'clock', t.stt.expiring, L('Блок', 'Blok', 'Block')], ['top', 'cup', t.stt.top, L('Блок', 'Blok', 'Block')]];
 function statsCard() {
   const h = new Set(S.statsLay?.hidden || []);
   return `<div class="cardw sset" id="stc"><div class="ch"><div><h3>${t.stt.title}</h3><small>${L('Какие блоки и графики показывать на странице «Статистика»', 'Koje blokove i grafikone prikazati na strani „Statistika“', 'Which blocks and charts to show on the Statistics page')}</small></div></div>
@@ -2538,6 +2716,12 @@ async function exportPdf(k, title, f, to, extra = '') {
   const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
   setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 150);
 }
+function repCard() {
+  return `<div class="cardw sset rpw" id="rpw"><div class="ch"><div><h3>${L('Отчёты в Excel и PDF', 'Izveštaji u Excel i PDF', 'Excel and PDF reports')}</h3><small>${L('Выберите период и скачайте нужный отчёт: PDF, Excel, CSV или JSON', 'Izaberite period i preuzmite izveštaj: PDF, Excel, CSV ili JSON', 'Pick a period and download a report: PDF, Excel, CSV or JSON')}</small><small class="rpn" id="rp_per"></small></div>
+    <div class="rpp"><div class="segl" id="xp">${Object.entries(t.stt.pr).map(([k, n]) => `<button data-xp="${k}">${n}</button>`).join('')}</div>
+    <div class="rpd" id="xdd" hidden><label>${t.stt.from}<input class="inp" type="date" id="xf"></label><label>${t.stt.to}<input class="inp" type="date" id="xt"></label></div></div></div>
+    <div class="rpg" id="xl"></div></div>`;
+}
 function exportPeriod() {
   if (!$('#xp')) return;
   const td = localToday();
@@ -2555,8 +2739,14 @@ function exportPeriod() {
   const draw = () => {
     const f = $('#xf').value, to = $('#xt').value;
     const per = f === to ? dmy(f) : `${dmy(f)} – ${dmy(to)}`;
-    $('#xl').innerHTML = t.stt.ex.map(([k, n, s]) => { const qs = k === 'clients' ? '' : `?from=${f}&to=${to}`; return `<div class="xrow">${ic('down')}<span><b>${n}</b><small>${k === 'clients' ? s : `${s} · ${per}`}</small></span><button class="b xsel sm" data-xq="${k}" data-n="${esc(n)}">${PDF_IC}<span class="xl">${L('Выгрузить', 'Izvezi', 'Export')}</span><span class="xcr">${CARET}</span></button></div>`; }).join('');
-    $$('[data-xq]').forEach(b => b.onclick = () => exportMenu(b, b.dataset.xq, { title: b.dataset.n, from: f, to, head: b.dataset.xq === 'clients' ? b.dataset.n : `${b.dataset.n} · ${per}` }));
+    const ICN = { clients: 'users', payments: 'card', visits: 'scan', bar: 'cup', stock: 'box' };
+    const list = [...t.stt.ex, ['stock', L('Склад мини-бара', 'Magacin mini-bara', 'Mini-bar stock'), L('цены и остатки на сейчас', 'cene i stanje trenutno', 'prices and stock as of now')]], now = (k) => k === 'clients' || k === 'stock';
+    $('#xl').innerHTML = list.map(([k, n, s]) => `<div class="rpc"><span class="hti">${ic(ICN[k])}</span><span><b>${n}</b><small>${s}</small></span><button class="b xsel sm" data-xq="${k}" data-n="${esc(n)}">${PDF_IC}<span class="xl">${L('Выгрузить', 'Izvezi', 'Export')}</span><span class="xcr">${CARET}</span></button></div>`).join('')
+      + `<div class="rpc"><span class="hti">${ic('chart')}</span><span><b>${L('Подробный отчёт мини-бара', 'Detaljan izveštaj mini-bara', 'Detailed mini-bar report')}</b><small>${L('товары, чеки и бесплатно — с просмотром', 'artikli, računi i besplatno — sa pregledom', 'products, sales and free items, with preview')}</small></span><button class="b w sm" id="rp_bar">${L('Открыть', 'Otvori', 'Open')}</button></div>`
+      + (can('bar_sell') ? `<div class="rpc"><span class="hti">${ic('cash')}</span><span><b>${L('Список должников', 'Spisak dužnika', 'List of debtors')}</b><small>${L('все долги на сейчас, готовый PDF', 'svi dugovi trenutno, gotov PDF', 'all debts as of now, ready PDF')}</small></span><a class="b fp sm" href="/api/admin/debts/pdf">${PDF_IC}PDF</a></div>` : '');
+    $('#rp_per').textContent = `${L('Период', 'Period', 'Period')}: ${per}`;
+    $('#rp_bar').onclick = () => barReport();
+    $$('[data-xq]').forEach(b => b.onclick = () => exportMenu(b, b.dataset.xq, { title: b.dataset.n, from: now(b.dataset.xq) ? td : f, to: now(b.dataset.xq) ? td : to, head: now(b.dataset.xq) ? b.dataset.n : `${b.dataset.n} · ${per}` }));
   };
   $$('#xp button').forEach(b => b.onclick = () => set(b.dataset.xp));
   ['#xf', '#xt'].forEach(id => $(id).onchange = () => { if ($('#xf').value && $('#xt').value && $('#xf').value > $('#xt').value) [$('#xf').value, $('#xt').value] = [$('#xt').value, $('#xf').value]; draw(); });
@@ -2681,7 +2871,7 @@ function pageAppSettings(main, tab, selId) {
   }
   const row = (title, sub, ctl) => `<div class="sr"><span><b>${title}</b><small>${sub}</small></span>${ctl}</div>`;
   const draw = () => {
-    main.innerHTML = head + `
+    main.innerHTML = head + `${can('export') ? repCard() : ''}
       <div class="g12"><div class="scol"><div class="cardw sset"><div class="ch"><h3>${t.aset.look}</h3></div>
         ${isPh() ? '' : row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
@@ -2690,6 +2880,8 @@ function pageAppSettings(main, tab, selId) {
       <div class="scol"><div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие блоки и плитки показывать на главной', 'Koje blokove i pločice prikazati na početnoj', 'Which blocks and tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeCard()}${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
         <div class="htn">${L('У каждого администратора своя главная: порядок, размер и видимость плиток меняются только в вашем профиле. Скрытые плитки остаются доступны через меню слева.', 'Svaki administrator ima svoju početnu: raspored, veličina i vidljivost pločica menjaju se samo u vašem profilu. Skrivene pločice ostaju dostupne iz menija levo.', 'Every administrator has their own home screen: tile order, size and visibility change only in your profile. Hidden tiles stay available in the left menu.')}</div></div>${can('settings') ? `<div class="cardw sset rmc" id="rmc"></div>` : ''}${can('clients') || can('export') ? ioCard() : ''}</div></div>`;
+    exportPeriod();
+    if (S.toRep) { S.toRep = false; $('#rpw')?.scrollIntoView({ block: 'start' }); }
     if ($('#rmc')) mailCard($('#rmc'));
     $('#io_imp') && ($('#io_imp').onclick = () => importDialog(() => toast(L('Клиенты загружены', 'Članovi su učitani', 'Members loaded'), 'ok')));
     $('#io_exp') && ($('#io_exp').onclick = () => exportMenu($('#io_exp'), 'clients', { title: t.cl.title, head: L('Все клиенты', 'Svi članovi', 'All members') }));
