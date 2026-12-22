@@ -326,8 +326,7 @@ async function history() {
   const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 15)); st.month = x.toISOString().slice(0, 7); history(); };
   app.innerHTML = `<div class="scr"><div class="top"><h2>${t.histT}</h2><span class="pill ok" style="background:rgba(212,245,60,.14);color:var(--acc)">${t.visitsM(d.visits.length)}</span></div>
     <div class="mon"><button id="pm">‹</button><b>${t.months[m - 1]} ${y}</b><button id="nm" ${month >= today.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
-    <div class="calm">${t.wd.map(w => `<span>${w}</span>`).join('')}${'<i class="e"></i>'.repeat(off)}${Array.from({ length: days }, (_, i) => { const ds = `${month}-${String(i + 1).padStart(2, '0')}`; const pr = (d.periods || []).find(p => ds >= p.s && ds <= p.e); return `<i class="${vd.has(i + 1) ? 'v' : ''} ${ds === today ? 't' : ''}${pr ? ' p' + (pr.s === ds ? ' ps' : '') + (pr.e === ds ? ' pe' : '') : ''}">${i + 1}</i>`; }).join('')}</div>
-    ${(d.periods || []).length ? `<div class="calg"><span><i class="v"></i>${esc(t.calV)}</span><span><i class="p"></i>${esc(t.calP)}</span></div>` : ''}
+    <div class="calm">${t.wd.map(w => `<span>${w}</span>`).join('')}${'<i class="e"></i>'.repeat(off)}${Array.from({ length: days }, (_, i) => { const ds = `${month}-${String(i + 1).padStart(2, '0')}`; return `<i class="${vd.has(i + 1) ? 'v' : ''} ${ds === today ? 't' : ''}">${i + 1}</i>`; }).join('')}</div>
     <div class="vl">${d.visits.length ? d.visits.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
   </div>${tabbar()}`;
   $('#pm').onclick = () => shift(-1);
