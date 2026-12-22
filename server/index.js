@@ -366,13 +366,44 @@ function clientDto(c, lang = 'sr') {
 
 try { db.exec('ALTER TABLE sales ADD COLUMN paid_at TEXT'); } catch {}
 try { db.exec('ALTER TABLE sales ADD COLUMN paid_by INTEGER'); } catch {}
-const debtOf = (cid) => {
-  const list = cid ? qa("SELECT s.id, s.created_at, s.total, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at", cid) : [];
-  const lines = list.length ? qa("SELECT s.id sale_id, s.created_at at, p.name, i.qty, i.price, i.qty * i.price sum FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at, i.rowid", cid) : [];
-  return { total: list.reduce((a, x) => a + x.total, 0), list, lines };
+try { db.exec('ALTER TABLE sales ADD COLUMN paid_part INTEGER NOT NULL DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE payments ADD COLUMN due INTEGER'); } catch {}
+try { db.exec('ALTER TABLE payments ADD COLUMN ref_id INTEGER'); } catch {}
+db.exec('CREATE INDEX IF NOT EXISTS payments_ref ON payments(ref_id)');
+db.exec('CREATE TABLE IF NOT EXISTS sale_pays (id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL, amount INTEGER NOT NULL, method TEXT NOT NULL, created_at TEXT NOT NULL, admin_id INTEGER)');
+db.exec('CREATE INDEX IF NOT EXISTS payments_due ON payments(client_id) WHERE due IS NOT NULL');
+const FEE_SQL = `SELECT p.id, p.client_id, p.created_at, p.amount AS "first", p.due, p.start_date, p.end_date, pl.name_sr, pl.name_ru, pl.name_en, p.amount + COALESCE((SELECT SUM(x.amount) FROM payments x WHERE x.ref_id = p.id), 0) paid FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id WHERE p.kind = 'membership' AND p.due IS NOT NULL AND p.client_id IS NOT NULL`;
+const feeOf = (cid) => {
+  const list = cid ? qa(FEE_SQL + ' AND p.client_id = ? ORDER BY p.created_at, p.id', cid).map(x => ({ ...x, left: x.due - x.paid })).filter(x => x.left > 0) : [];
+  return { total: list.reduce((a, x) => a + x.left, 0), taken: list.reduce((a, x) => a + x.due, 0), paid: list.reduce((a, x) => a + x.paid, 0), list };
 };
-const debtMap = () => new Map(qa("SELECT client_id id, SUM(total) t FROM sales WHERE method = 'debt' AND client_id IS NOT NULL GROUP BY client_id HAVING SUM(total) > 0").map(x => [x.id, x.t]));
-const debtors = () => qa("SELECT c.*, SUM(s.total) debt, MIN(s.created_at) since FROM sales s JOIN clients c ON c.id = s.client_id WHERE s.method = 'debt' GROUP BY c.id HAVING SUM(s.total) > 0 ORDER BY debt DESC").map(c => ({ id: c.id, name: clientName(c), phone: c.phone, total: c.debt, since: c.since, lines: debtOf(c.id).lines }));
+const debtOf = (cid) => {
+  const list = cid ? qa(`SELECT s.id, s.created_at, s.total - s.paid_part total, s.total AS "full", s.paid_part paid, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at, s.id`, cid) : [];
+  const lines = list.length ? qa("SELECT s.id sale_id, s.created_at at, p.name, i.qty, i.price, i.qty * i.price sum FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at, i.rowid", cid) : [];
+  const total = list.reduce((a, x) => a + x.total, 0), fee = feeOf(cid);
+  return { total, taken: list.reduce((a, x) => a + x.full, 0), paid: list.reduce((a, x) => a + x.paid, 0), list, lines, fee, all: total + fee.total };
+};
+const debtMap = () => {
+  const m = new Map(qa("SELECT client_id id, SUM(total - paid_part) t FROM sales WHERE method = 'debt' AND client_id IS NOT NULL GROUP BY client_id HAVING SUM(total - paid_part) > 0").map(x => [x.id, x.t]));
+  for (const x of qa(FEE_SQL)) if (x.due > x.paid) m.set(x.client_id, (m.get(x.client_id) || 0) + x.due - x.paid);
+  return m;
+};
+const debtors = () => [...debtMap()].map(([id, total]) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', id);
+  if (!c) return null;
+  const d = debtOf(id);
+  const lines = [
+    ...d.fee.list.map(x => ({ at: x.created_at, name: `Članarina ${x.name_sr || ''}`.trim(), qty: 1, price: x.due, sum: x.due })),
+    ...(d.fee.paid ? [{ at: '', name: 'Plaćeno za članarinu', qty: '', price: '', sum: -d.fee.paid }] : []),
+    ...d.lines,
+    ...(d.paid ? [{ at: '', name: 'Plaćeno za mini-bar', qty: '', price: '', sum: -d.paid }] : []),
+  ];
+  const sales = [
+    ...d.fee.list.map(x => ({ created_at: x.created_at, total: x.left, items: x.paid ? `Članarina ${nf(x.paid)} / ${nf(x.due)}` : 'Članarina' })),
+    ...d.list.map(x => ({ created_at: x.created_at, total: x.total, items: (x.paid ? `${nf(x.paid)} / ${nf(x.full)} · ` : '') + (x.items || '') })),
+  ];
+  return { id, name: clientName(c), phone: c.phone, total, since: sales.map(x => x.created_at).sort()[0], lines, sales };
+}).filter(Boolean).sort((a, b) => b.total - a.total);
 function toggleVisit(client, source, adminId, keys) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
@@ -381,10 +412,10 @@ function toggleVisit(client, source, adminId, keys) {
     if (source === 'door' && Date.parse(now.replace(' ', 'T') + 'Z') - Date.parse(open.checkin_at.replace(' ', 'T') + 'Z') < 5000) return { result: 'already_in', visit: open };
     run('UPDATE visits SET checkout_at = ?, key_ok = 1 WHERE id = ?', now, open.id);
     const v = q1('SELECT * FROM visits WHERE id = ?', open.id);
-    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, keys: keysOf(v), debt: dbt.total });
+    broadcast('visit', { id: v.id, type: 'out', client_id: client.id, name: shortName(client), at: now, source, keys: keysOf(v), debt: dbt.all });
     const mo = now.slice(0, 7);
     const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", client.id, mo).n;
-    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now), keys: keysOf(v), month_visits: month, debt: dbt.total, debt_items: dbt.list.map(x => x.items).filter(Boolean).join(', ') };
+    return { result: 'out', visit: v, minutes: minutesBetween(v.checkin_at, now), keys: keysOf(v), month_visits: month, fee_debt: dbt.fee.total, debt: dbt.total, debt_items: dbt.list.map(x => x.items).filter(Boolean).join(', ') };
   }
   const fz = freezeOf(client.id);
   if (fz && fz.from_date <= today()) { endFreeze(client, adminId, 'visit'); client = q1('SELECT * FROM clients WHERE id = ?', client.id); }
@@ -452,7 +483,7 @@ C('GET', '/api/app/me', ({ client, query }) => {
   const last = qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' ORDER BY checkin_at DESC LIMIT 5", client.id);
   const week = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", client.id, addDays(td, -((weekday(td) + 6) % 7))).n;
   const dbt = debtOf(client.id);
-  return { debt: dbt.total, debt_list: dbt.lines.map(({ at, name, qty, price, sum }) => ({ at, name, qty, price, sum })), client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
+  return { debt: dbt.total, debt_paid: dbt.paid, debt_list: dbt.lines.map(({ at, name, qty, price, sum }) => ({ at, name, qty, price, sum })), fee_debt: dbt.fee.total, fee_list: dbt.fee.list.map(x => ({ at: x.created_at, name: x['name_' + (['sr', 'ru', 'en'].includes(lang) ? lang : 'sr')] || x.name_sr, start: x.start_date, end: x.end_date, due: x.due, paid: x.paid, left: x.left })), client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
 });
 C('GET', '/api/app/history', ({ client, query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
@@ -532,21 +563,23 @@ A('GET', '/api/admin/events', null, ({ res }) => {
 });
 
 function cashOf(from, to) {
-  const pays = qa("SELECT p.kind, p.amount, p.method, p.created_at, p.note, p.client_id, c.created_at c_at, c.first_name, c.last_name, pl.name_sr plan, a.name admin_name FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE p.created_at > ? AND p.created_at <= ? ORDER BY p.created_at DESC, p.id DESC", from, to);
-  const isNew = (x) => x.kind !== 'single' && x.c_at && x.c_at.slice(0, 10) === x.created_at.slice(0, 10);
-  const list = pays.map(x => ({ at: x.created_at, client_id: x.client_id, name: x.client_id ? [x.first_name, x.last_name].filter(Boolean).join(' ') : (x.note || 'Gost'), type: x.kind === 'single' ? 'guest' : isNew(x) ? 'new' : 'renew', plan: x.kind === 'single' ? null : x.plan, amount: x.amount, method: x.method, by: x.admin_name || null }));
+  const pays = qa("SELECT p.id, p.kind, p.amount, p.due, p.method, p.created_at, p.note, p.client_id, c.created_at c_at, c.first_name, c.last_name, pl.name_sr plan, a.name admin_name FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE p.created_at > ? AND p.created_at <= ? ORDER BY p.created_at DESC, p.id DESC", from, to);
+  const isNew = (x) => !['single', 'part'].includes(x.kind) && x.c_at && x.c_at.slice(0, 10) === x.created_at.slice(0, 10);
+  const list = pays.map(x => ({ at: x.created_at, client_id: x.client_id, name: x.client_id ? [x.first_name, x.last_name].filter(Boolean).join(' ') : (x.note || 'Gost'), type: x.kind === 'single' ? 'guest' : x.kind === 'part' ? 'part' : isNew(x) ? 'new' : 'renew', plan: x.kind === 'single' ? null : x.plan, amount: x.amount, due: x.due > x.amount ? x.due : null, method: x.method, by: x.admin_name || null }));
   const grp = (f) => { const r = pays.filter(f); return { n: r.length, sum: r.reduce((a, x) => a + x.amount, 0) }; };
-  const guests = grp(x => x.kind === 'single'), newm = grp(isNew), renew = grp(x => x.kind !== 'single' && !isNew(x));
+  const guests = grp(x => x.kind === 'single'), newm = grp(isNew), part = grp(x => x.kind === 'part'), renew = grp(x => !['single', 'part'].includes(x.kind) && !isNew(x));
   const gm = (m) => pays.filter(x => (m === 'card') === (x.method === 'card')).reduce((a, x) => a + x.amount, 0);
-  const sales = qa("SELECT total, method FROM sales WHERE COALESCE(paid_at, created_at) > ? AND COALESCE(paid_at, created_at) <= ? AND method != 'debt'", from, to);
-  const items = qa("SELECT pr.name, SUM(si.qty) qty, SUM(si.qty * si.price) sum FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN products pr ON pr.id = si.product_id WHERE COALESCE(s.paid_at, s.created_at) > ? AND COALESCE(s.paid_at, s.created_at) <= ? AND s.method NOT IN ('free', 'debt') GROUP BY si.product_id ORDER BY sum DESC, pr.name", from, to);
-  const debts = qa("SELECT s.id, s.created_at, s.total, s.client_id, c.first_name, c.last_name FROM sales s LEFT JOIN clients c ON c.id = s.client_id WHERE s.created_at > ? AND s.created_at <= ? AND s.method = 'debt' ORDER BY s.created_at", from, to);
+  const sales = qa("SELECT total, method FROM sales WHERE COALESCE(paid_at, created_at) > ? AND COALESCE(paid_at, created_at) <= ? AND method != 'debt' AND paid_part = 0", from, to);
+  const parts = qa('SELECT amount total, method FROM sale_pays WHERE created_at > ? AND created_at <= ?', from, to);
+  sales.push(...parts);
+  const items = qa("SELECT pr.name, SUM(si.qty) qty, SUM(si.qty * si.price) sum FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN products pr ON pr.id = si.product_id WHERE COALESCE(s.paid_at, s.created_at) > ? AND COALESCE(s.paid_at, s.created_at) <= ? AND s.method NOT IN ('free', 'debt') AND s.paid_part = 0 GROUP BY si.product_id ORDER BY sum DESC, pr.name", from, to);
+  const debts = qa("SELECT s.id, s.created_at, s.total - s.paid_part total, s.client_id, c.first_name, c.last_name FROM sales s LEFT JOIN clients c ON c.id = s.client_id WHERE s.created_at > ? AND s.created_at <= ? AND s.method = 'debt' ORDER BY s.created_at", from, to);
   const freeQty = q1("SELECT COALESCE(SUM(si.qty), 0) n FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.created_at > ? AND s.created_at <= ? AND s.method = 'free'", from, to).n;
   return {
     gym: { visits: q1("SELECT COUNT(*) n FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkin_at > ? AND v.checkin_at <= ? AND COALESCE(c.staff, 0) = 0", from, to).n,
-      guests, renew, newm, list, total: guests.sum + renew.sum + newm.sum, cash: gm('cash'), card: gm('card') },
+      guests, renew, newm, part, list, total: guests.sum + renew.sum + newm.sum + part.sum, cash: gm('cash'), card: gm('card') },
     bar: { debt: { total: debts.reduce((a, x) => a + x.total, 0), list: debts.map(x => ({ at: x.created_at, client_id: x.client_id, name: [x.first_name, x.last_name].filter(Boolean).join(' '), total: x.total })) },
-      items, qty: items.reduce((a, x) => a + x.qty, 0), free_qty: freeQty, total: sales.reduce((a, x) => a + x.total, 0),
+      items, part: { n: parts.length, sum: parts.reduce((a, x) => a + x.total, 0) }, qty: items.reduce((a, x) => a + x.qty, 0), free_qty: freeQty, total: sales.reduce((a, x) => a + x.total, 0),
       cash: sales.filter(x => x.method === 'cash').reduce((a, x) => a + x.total, 0), card: sales.filter(x => x.method === 'card').reduce((a, x) => a + x.total, 0) },
   };
 }
@@ -605,7 +638,7 @@ function cashAuto() {
     const ca = closeAt(d);
     if (now < ca || cashOpenRow() || cashClosedToday(d).length) continue;
     const c = cashOf(dayStart(d), d + ' 99');
-    if (!c.gym.list.length && !c.bar.qty) continue;
+    if (!c.gym.list.length && !c.bar.qty && !c.bar.part.n) continue;
     run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by) VALUES(?, NULL, ?, NULL)', d + ' 00:00:00', ca);
     broadcast('cash', { closed: ca });
   }
@@ -650,18 +683,19 @@ A('GET', '/api/admin/dashboard', null, ({ admin }) => {
     active: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ?', td).n,
     total_clients: q1('SELECT COUNT(*) n FROM clients').n,
     birthdays_today: qa("SELECT id, first_name, last_name, birthday FROM clients WHERE substr(birthday, 6) = ? AND consent_bday = 1", md),
+    birthdays_tomorrow: q1('SELECT COUNT(*) n FROM clients WHERE substr(birthday, 6) = ? AND consent_bday = 1', addDays(td, 1).slice(5)).n,
     low_stock: q1('SELECT COUNT(*) n FROM products WHERE active = 1 AND stock <= min_stock').n,
     today_hours: hoursFor(td),
   };
 });
 
 A('GET', '/api/admin/visits/live', 'checkin', () => {
-  const td = today();
+  const td = today(), dm = debtMap();
   const now = nowLocal();
   const map = (v) => ({ ...v, keys: keysOf(v), name: v.client_id ? clientName(v) : v.guest_name, minutes: minutesBetween(v.checkin_at, v.checkout_at || now), seconds: secondsBetween(v.checkin_at, v.checkout_at || now) });
   return {
-    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.start_date, c.end_date, c.plan_id, c.card_no, c.gender, c.staff, c.staff_role, (SELECT COALESCE(SUM(s.total), 0) FROM sales s WHERE s.client_id = v.client_id AND v.client_id IS NOT NULL AND s.method = 'debt') debt FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-      WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), reason: nowReason(v, v.end_date, v.start_date), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
+    in_gym: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo, c.start_date, c.end_date, c.plan_id, c.card_no, c.gender, c.staff, c.staff_role, 0 debt FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+      WHERE v.status = 'in' AND v.checkout_at IS NULL ORDER BY v.checkin_at DESC`).map(v => ({ ...map(v), debt: dm.get(v.client_id) || 0, reason: nowReason(v, v.end_date, v.start_date), days_left: v.end_date ? daysBetween(td, v.end_date) + 1 : null })),
     events: qa(`SELECT v.*, c.first_name, c.last_name, c.has_photo FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.checkin_at >= ? AND (substr(v.checkin_at, 1, 10) = ? OR substr(v.checkout_at, 1, 10) = ?) ORDER BY COALESCE(v.checkout_at, v.checkin_at) DESC LIMIT 60`, addDays(td, -1), td, td).map(map),
     visits_today: q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkin_at >= ?", td).n,
@@ -774,7 +808,8 @@ function reportData(day) {
   const items = qa(`SELECT p.id, p.name, p.stock, s.method, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 10) = ? GROUP BY p.id, s.method = 'free'`, day);
   const prods = {};
   for (const r of items) { const x = prods[r.id] ||= { name: r.name, stock: r.stock, q: 0, s: 0, free: 0 }; if (r.method === 'free') x.free += r.q; else { x.q += r.q; x.s += r.s; } }
-  const sales = q1(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method = 'card' THEN total END), 0) card, COALESCE(SUM(CASE WHEN method = 'cash' THEN total END), 0) cash, COALESCE(SUM(CASE WHEN method = 'debt' THEN total END), 0) debt, COALESCE(SUM(total), 0) t FROM sales WHERE substr(created_at, 1, 10) = ? AND method != 'free'`, day);
+  const sales = q1(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method = 'card' AND paid_part = 0 THEN total END), 0) card, COALESCE(SUM(CASE WHEN method = 'cash' AND paid_part = 0 THEN total END), 0) cash, COALESCE(SUM(CASE WHEN method = 'debt' THEN total - paid_part END), 0) debt, COALESCE(SUM(total), 0) t FROM sales WHERE substr(created_at, 1, 10) = ? AND method != 'free'`, day);
+  for (const x of qa('SELECT sp.method, SUM(sp.amount) t FROM sale_pays sp JOIN sales s ON s.id = sp.sale_id WHERE substr(s.created_at, 1, 10) = ? GROUP BY sp.method', day)) sales[x.method === 'card' ? 'card' : 'cash'] += x.t;
   const low = qa('SELECT name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock');
   const visits = qa(`SELECT v.*, c.first_name, c.last_name, c.end_date c_end FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE substr(v.checkin_at, 1, 10) = ?`, day);
   const inn = visits.filter(v => v.status === 'in');
@@ -783,14 +818,15 @@ function reportData(day) {
   const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
   const durs = inn.filter(v => v.checkout_at && !v.auto_closed).map(v => minutesBetween(v.checkin_at, v.checkout_at)).filter(m => m > 0 && m < 600);
   const fees = pays.reduce((a, p) => a + p.amount, 0);
-  const owe = debtors().map(c => ({ ...c, sales: debtOf(c.id).list }));
+  const owe = debtors();
+  const back = debtPays(null, day);
   return {
-    debtors: owe, debtTotal: owe.reduce((a, c) => a + c.total, 0),
+    debtors: owe, debtTotal: owe.reduce((a, c) => a + c.total, 0), back,
     day, hours: hoursFor(day), pays, fees, feesCash: pays.filter(p => p.method !== 'card').reduce((a, p) => a + p.amount, 0), feesCard: pays.filter(p => p.method === 'card').reduce((a, p) => a + p.amount, 0),
     prods: Object.values(prods).sort((a, b) => b.s - a.s), sales, low,
     visits: inn.length, members: new Set(inn.filter(v => v.client_id).map(v => v.client_id)).size, guests: inn.filter(v => !v.client_id).length, denied: visits.filter(v => v.status === 'denied').length,
     keysTaken: inn.filter(v => v.keys && v.keys !== '[]').length, keyMiss: keyMiss.map(v => ({ keys: keysOf(v), name: v.client_id ? clientName(v) : (v.guest_name || 'Gost'), at: v.checkin_at, open: v.checkout_at == null })),
-    debts: qa("SELECT s.created_at, s.total, s.method, s.paid_at, c.id cid, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? AND (s.method = 'debt' OR s.paid_at IS NOT NULL) ORDER BY s.created_at", day).map(x => ({ name: clientName(x), id: x.cid, at: x.created_at, total: x.total, items: x.items || '', paid: x.method !== 'debt', paid_at: x.paid_at, method: x.method })),
+    debts: qa("SELECT s.created_at, s.total, s.paid_part, s.method, s.paid_at, c.id cid, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? AND (s.method = 'debt' OR s.paid_at IS NOT NULL) ORDER BY s.created_at", day).map(x => ({ name: clientName(x), id: x.cid, at: x.created_at, total: x.total, part: x.paid_part, items: x.items || '', paid: x.method !== 'debt', paid_at: x.paid_at, method: x.method })),
     expired: inn.filter(v => ['expired', 'unpaid'].includes(nowReason(v, v.c_end, null, day))).map(v => ({ id: v.client_id, name: clientName(v), at: v.checkin_at, end: v.c_end, unpaid: v.reason === 'unpaid' })),
     broken: brokenKeys(), peak: peak ? { h: peak[0], n: peak[1] } : null, avg: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0,
   };
@@ -836,7 +872,7 @@ function reportPdf(day) {
 
   brk(80); head('Članarine', `gotovina ${nf(d.feesCash)} · kartica ${nf(d.feesCard)} din`);
   if (d.pays.length) table([{ x: L0, t: 'Vreme' }, { x: L0 + 58, t: 'Član', w: 170 }, { x: L0 + 236, t: 'Članarina', w: 130 }, { x: L0 + 380, t: 'Plaćanje' }, { x: R0, t: 'Iznos', a: 'r' }],
-    d.pays.map(p => [p.created_at.slice(11, 16), p.client_id ? clientName(p) : (p.note || 'Gost'), p.plan || (p.kind === 'single' ? 'Jednokratni' : '—'), p.method === 'card' ? 'kartica' : 'gotovina', nf(p.amount) + ' din']), ['Ukupno', null, null, null, nf(d.fees) + ' din']);
+    d.pays.map(p => [p.created_at.slice(11, 16), p.client_id ? clientName(p) : (p.note || 'Gost'), p.kind === 'part' ? `Dug: ${p.plan || 'članarina'}` : p.plan || (p.kind === 'single' ? 'Jednokratni' : '—'), p.method === 'card' ? 'kartica' : 'gotovina', nf(p.amount) + ' din']), ['Ukupno', null, null, null, nf(d.fees) + ' din']);
   else empty('Danas nije bilo uplata članarina.');
 
   brk(80); head('Mini-bar', `gotovina ${nf(d.sales.cash)} · kartica ${nf(d.sales.card)} din`);
@@ -856,9 +892,15 @@ function reportPdf(day) {
     d.debtors.flatMap(c => c.sales.map((x, i) => Object.assign([i ? '' : `${c.name} · br. ${c.id}`, i ? '' : c.phone || '', x.items || '—', dmyS(x.created_at.slice(0, 10)), nf(x.total) + ' din'], { color: [null, MUT, null, MUT, '#b3261e'] }))), ['Ukupno', null, null, null, nf(d.debtTotal) + ' din']);
   else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Nema dužnika — svi su platili.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
 
-  brk(80); head('Danas uzeto na dug', `${d.debts.filter(x => !x.paid).length} neplaćeno · ${nf(d.debts.filter(x => !x.paid).reduce((a, x) => a + x.total, 0))} din`);
+  if (d.back.length) {
+    brk(80); head('Danas naplaćeni dugovi', `${nf(d.back.reduce((a, x) => a + x.amount, 0))} din`);
+    table([{ x: L0, t: 'Član', w: 190 }, { x: L0 + 210, t: 'Za' }, { x: L0 + 300, t: 'Vreme' }, { x: R0 - 90, t: 'Plaćanje', a: 'r' }, { x: R0, t: 'Iznos', a: 'r' }],
+      d.back.map(x => [x.name || '—', x.kind === 'fee' ? 'članarina' : 'mini-bar', x.at.slice(11, 16), x.method === 'card' ? 'kartica' : 'gotovina', nf(x.amount) + ' din']));
+  }
+
+  brk(80); head('Danas uzeto na dug', `${d.debts.filter(x => !x.paid).length} neplaćeno · ${nf(d.debts.filter(x => !x.paid).reduce((a, x) => a + x.total - x.part, 0))} din`);
   if (d.debts.length) table([{ x: L0, t: 'Član', w: 170 }, { x: L0 + 180, t: 'Uzeo', w: 170 }, { x: L0 + 360, t: 'Vreme' }, { x: R0 - 90, t: 'Iznos', a: 'r' }, { x: R0, t: 'Status', a: 'r' }],
-    d.debts.map(x => Object.assign([x.name || '—', x.items, x.at.slice(11, 16), nf(x.total) + ' din', x.paid ? 'plaćeno ' + (x.method === 'card' ? 'karticom' : 'gotovinom') : 'NIJE PLAĆENO'], { color: [null, MUT, null, null, x.paid ? '#1d7a46' : '#b3261e'] })));
+    d.debts.map(x => Object.assign([x.name || '—', x.items, x.at.slice(11, 16), nf(x.total) + ' din', x.paid ? 'plaćeno ' + (x.method === 'card' ? 'karticom' : 'gotovinom') : x.part ? `ostalo ${nf(x.total - x.part)} din` : 'NIJE PLAĆENO'], { color: [null, MUT, null, null, x.paid ? '#1d7a46' : '#b3261e'] })));
   else { brk(30); pdf.rect(L0, y, CW, 26, '#e3f4e8', 6); pdf.text(L0 + 12, y + 17, 'Danas niko nije uzimao na dug.', { size: 10, bold: true, color: '#1d7a46' }); y += 38; }
 
   brk(80); head('Dolasci bez važeće članarine', `${d.expired.length} ${d.expired.length === 1 ? 'dolazak' : 'dolazaka'}`);
@@ -901,11 +943,11 @@ function debtsPdf(mo) {
     y += 6;
     for (const l of c.lines) {
       brk(20);
-      pdf.text(X.at, y + 11, `${dmyS(l.at.slice(0, 10))} ${l.at.slice(11, 16)}`, { size: 9.5 });
+      pdf.text(X.at, y + 11, l.at ? `${dmyS(l.at.slice(0, 10))} ${l.at.slice(11, 16)}` : '', { size: 9.5 });
       pdf.text(X.name, y + 11, l.name, { size: 9.5, maxW: 200 });
       pdf.text(X.qty, y + 11, String(l.qty), { size: 9.5, align: 'right' });
-      pdf.text(X.price, y + 11, nf(l.price), { size: 9.5, align: 'right' });
-      pdf.text(X.sum, y + 11, nf(l.sum), { size: 9.5, bold: true, align: 'right' });
+      pdf.text(X.price, y + 11, l.price === '' ? '' : nf(l.price), { size: 9.5, align: 'right' });
+      pdf.text(X.sum, y + 11, l.sum < 0 ? '-' + nf(-l.sum) : nf(l.sum), { size: 9.5, bold: true, align: 'right' });
       y += 17; pdf.line(L0, y - 2, R0, y - 2, '#e6e6e0');
     }
     y += 16;
@@ -1008,7 +1050,6 @@ const ownSet = (key, admin) => getSetting(db, `${key}_${admin.id}`) || getSettin
 const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
 A('GET', '/api/admin/home-blocks', null, ({ admin }) => homeBlocks(admin));
 A('PUT', '/api/admin/home-blocks', null, ({ body, admin }) => {
-  if (body.hidden !== undefined && !can(admin, 'settings')) fail(403, 'forbidden');
   const cur = homeBlocks(admin);
   const next = { hidden: body.hidden !== undefined ? [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => HB_KEYS.includes(k)))] : cur.hidden, cash_pos: CPOS.includes(body.cash_pos) ? body.cash_pos : cur.cash_pos };
   setSetting(db, `home_blocks_${admin.id}`, next);
@@ -1071,6 +1112,7 @@ function listClients(query) {
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
+  const bdayIn = (c) => [0, 1].findIndex(d => addDays(td, d).slice(5) === c.birthday.slice(5));
   const debts = debtMap();
   rows = rows.filter(c => {
     const m = ms.get(c.id).status;
@@ -1079,7 +1121,7 @@ function listClients(query) {
     if (f === 'expired') return m === 'expired' || m === 'none';
     if (f === 'staff') return !!c.staff;
     if (f === 'debt') return debts.has(c.id);
-    if (f === 'birthday') return c.birthday && [0, 1, 2, 3, 4, 5, 6].some(d => addDays(td, d).slice(5) === c.birthday.slice(5));
+    if (f === 'birthday') return c.birthday && bdayIn(c) >= 0;
     return true;
   });
   if (query.status && ST_ORDER[query.status] !== undefined) rows = rows.filter(c => stOf(c) === query.status);
@@ -1101,6 +1143,7 @@ function listClients(query) {
   }[query.sort];
   const empty = { end: (c) => !c.end_date, last: (c) => !lastVisit[c.id], phone: (c) => !normPhone(c.phone) }[query.sort];
   rows.sort((a, b) => {
+    if (f === 'birthday' && bdayIn(a) !== bdayIn(b)) return bdayIn(a) - bdayIn(b);
     if (qs && rank(a) !== rank(b)) return rank(a) - rank(b);
     if (empty) { const ea = empty(a), eb = empty(b); if (ea !== eb) return ea ? 1 : -1; }
     return (key ? dir * key(a, b) : 0) || coll.compare(nm(a), nm(b)) || a.id - b.id;
@@ -1128,7 +1171,7 @@ A('GET', '/api/admin/clients/:id', null, ({ params, admin }) => {
   const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", c.id, today().slice(0, 7)).n;
   return {
     client: clientDto(c), debt: debtOf(c.id),
-    payments: can(admin, 'stats') ? qa('SELECT p.*, pl.name_sr, pl.name_ru, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id) : null,
+    payments: can(admin, 'stats') ? qa('SELECT p.*, pl.name_sr, pl.name_ru, pl.name_en, (SELECT COALESCE(SUM(x.amount), 0) FROM payments x WHERE x.ref_id = p.id) parts, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id) : null,
     visits: qa("SELECT * FROM visits WHERE client_id = ? ORDER BY checkin_at DESC LIMIT 40", c.id),
     visit_days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", c.id, addDays(today(), -125)).map(r => r.d),
     stats: { visits: st.n, avg_minutes: st.n ? Math.round(st.mins / st.n) : 0, month },
@@ -1158,7 +1201,7 @@ function clearUnpaid(cid) {
   const c = q1('SELECT * FROM clients WHERE id = ?', cid);
   if (c && ['active', 'expiring', 'staff'].includes(membership(c).status)) run("UPDATE visits SET reason = NULL WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL AND reason IN ('unpaid', 'expired')", cid);
 }
-function applyPlan(clientId, planId, method, adminId, amountOverride) {
+function applyPlan(clientId, planId, method, adminId, amountOverride, onDebt) {
   needShift();
   const p = q1("SELECT * FROM plans WHERE id = ? AND kind = 'membership'", +planId);
   if (!p) fail(400, 'plan_invalid');
@@ -1167,12 +1210,13 @@ function applyPlan(clientId, planId, method, adminId, amountOverride) {
   const start = c.end_date && c.end_date >= td ? c.end_date : td;
   const end = planEnd(start, p.days);
   const amount = Number.isFinite(+amountOverride) && amountOverride !== '' && amountOverride != null ? Math.max(0, Math.round(+amountOverride)) : p.price;
-  const pid = run('INSERT INTO payments(client_id, plan_id, kind, amount, method, start_date, end_date, created_at, admin_id) VALUES(?,?,?,?,?,?,?,?,?)',
-    clientId, p.id, 'membership', amount, method === 'card' ? 'card' : 'cash', start, end, nowLocal(), adminId).lastInsertRowid;
+  const full = c.custom_price && p.days <= 31 ? c.custom_price : p.price, due = onDebt && amount < full ? full : null;
+  const pid = run('INSERT INTO payments(client_id, plan_id, kind, amount, due, method, start_date, end_date, created_at, admin_id) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    clientId, p.id, 'membership', amount, due, method === 'card' ? 'card' : 'cash', start, end, nowLocal(), adminId).lastInsertRowid;
   run('UPDATE clients SET plan_id = ?, start_date = CASE WHEN end_date IS NULL OR end_date < ? THEN ? ELSE start_date END, end_date = ? WHERE id = ?', p.id, td, start, end, clientId);
   clearUnpaid(clientId);
-  audit(adminId, 'payment.create', `${clientName(c)} #${clientId} · ${p.name_sr} · ${fmtDin(amount)} · ${start} → ${end}`);
-  return { payment_id: pid, start, end, amount };
+  audit(adminId, 'payment.create', `${clientName(c)} #${clientId} · ${p.name_sr} · ${fmtDin(amount)}${due ? ` / ${fmtDin(due)} · dug ${fmtDin(due - amount)}` : ''} · ${start} → ${end}`);
+  return { payment_id: pid, start, end, amount, debt: due ? due - amount : 0 };
 }
 A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   const v = validateClient(body);
@@ -1189,7 +1233,7 @@ A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
       const role = String(body.staff_role || '').trim().slice(0, 40) || null;
       run('UPDATE clients SET staff = 1, staff_role = ? WHERE id = ?', role, id);
       audit(admin.id, 'client.staff', `${v.first}${v.last ? ' ' + v.last : ''} #${id}${role ? ' · ' + role : ''}`);
-    } else if (body.plan_id) { if (!can(admin, 'payments')) fail(403, 'forbidden'); applyPlan(id, body.plan_id, body.method, admin.id, body.amount); }
+    } else if (body.plan_id) { if (!can(admin, 'payments')) fail(403, 'forbidden'); applyPlan(id, body.plan_id, body.method, admin.id, body.amount, body.on_debt === true); }
     return id;
   });
   if (body.photo) savePhoto(id, body.photo);
@@ -1282,7 +1326,7 @@ A('POST', '/api/admin/clients-bulk/delete', 'clients_delete', ({ body, admin }) 
 A('GET', '/api/admin/clients/:id/photo', null, ({ params }) => ({ __file: path.join(PHOTOS, (+params.id) + '.jpg') }));
 A('POST', '/api/admin/clients/:id/renew', 'payments', ({ params, body, admin }) => {
   if (!q1('SELECT id FROM clients WHERE id = ?', +params.id)) fail(404, 'not_found');
-  const r = tx(() => applyPlan(+params.id, body.plan_id, body.method, admin.id, body.amount));
+  const r = tx(() => applyPlan(+params.id, body.plan_id, body.method, admin.id, body.amount, body.on_debt === true));
   broadcast('client', { id: +params.id });
   return { ...r, client: clientDto(q1('SELECT * FROM clients WHERE id = ?', +params.id)) };
 });
@@ -1327,6 +1371,10 @@ A('PUT', '/api/admin/payments/:id', null, ({ params, body, admin }) => {
   if (!p) fail(404, 'not_found');
   const amount = body.amount === undefined ? p.amount : Math.round(+body.amount);
   if (!(amount >= 0 && amount < 1e7)) fail(400, 'bad_amount');
+  const parent = p.ref_id ? q1(FEE_SQL + ' AND p.id = ?', p.ref_id) : null;
+  if (parent && amount > parent.due - parent.paid + p.amount) fail(400, 'debt_over');
+  const due = body.due === undefined || p.kind !== 'membership' ? p.due : Math.round(+body.due);
+  if (due !== null && !(due >= 0 && due < 1e7)) fail(400, 'bad_amount');
   const method = body.method === 'card' ? 'card' : body.method === 'cash' ? 'cash' : p.method;
   const isD = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && !isNaN(Date.parse(x + 'T12:00:00Z'));
   const sd = body.start_date === undefined || !p.start_date ? p.start_date : body.start_date, ed = body.end_date === undefined || !p.end_date ? p.end_date : body.end_date;
@@ -1335,15 +1383,16 @@ A('PUT', '/api/admin/payments/:id', null, ({ params, body, admin }) => {
     if (!can(admin, 'payments_dates')) fail(403, 'forbidden');
     if (!isD(sd) || !isD(ed) || ed < sd) fail(400, 'bad_dates');
   }
-  if (amount === p.amount && method === p.method && !datesCh) return { ok: true };
+  if (amount === p.amount && method === p.method && due === p.due && !datesCh) return { ok: true };
   const c = p.client_id ? q1('SELECT * FROM clients WHERE id = ?', p.client_id) : null;
   tx(() => {
-    run('UPDATE payments SET amount = ?, method = ?, start_date = ?, end_date = ? WHERE id = ?', amount, method, sd, ed, p.id);
+    run('UPDATE payments SET amount = ?, due = ?, method = ?, start_date = ?, end_date = ? WHERE id = ?', amount, due, method, sd, ed, p.id);
     if (datesCh && c && p.kind === 'membership' && c.end_date === p.end_date) run('UPDATE clients SET end_date = ?, start_date = CASE WHEN start_date = ? OR start_date IS NULL THEN ? ELSE start_date END WHERE id = ?', ed, p.start_date, sd, c.id);
     if (c) clearUnpaid(c.id);
   });
   const parts = [];
   if (amount !== p.amount || method !== p.method) parts.push(`${fmtDin(p.amount)}${p.method !== method ? ' ' + p.method : ''} → ${fmtDin(amount)}${p.method !== method ? ' ' + method : ''}`);
+  if (due !== p.due) parts.push(`puna cena ${p.due === null ? '—' : fmtDin(p.due)} → ${fmtDin(due)}`);
   if (datesCh) parts.push(`${p.start_date} – ${p.end_date} → ${sd} – ${ed}`);
   audit(admin.id, 'payment.edit', `${c ? clientName(c) + ' #' + c.id : (p.note || 'gost')} · ${p.created_at.slice(0, 10)} · ${parts.join(' · ')}`);
   if (c) broadcast('client', { id: c.id });
@@ -1363,7 +1412,7 @@ A('DELETE', '/api/admin/payments/:id', 'payments_edit', ({ params, admin }) => {
   const p = q1('SELECT * FROM payments WHERE id = ?', +params.id);
   if (!p) fail(404, 'not_found');
   tx(() => {
-    run('DELETE FROM payments WHERE id = ?', p.id);
+    run('DELETE FROM payments WHERE id = ? OR ref_id = ?', p.id, p.id);
     if (p.client_id && p.kind === 'membership') {
       const c = q1('SELECT * FROM clients WHERE id = ?', p.client_id);
       if (c.end_date === p.end_date) {
@@ -1425,18 +1474,108 @@ A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
   return { id, total, free, method: meth };
 });
 A('GET', '/api/admin/clients/:id/debt', null, ({ params }) => debtOf(+params.id));
-A('POST', '/api/admin/clients/:id/debt/pay', 'bar_sell', ({ params, body, admin }) => {
+A('POST', '/api/admin/clients/:id/debt/pay', null, ({ params, body, admin }) => {
+  const fee = body.kind === 'fee';
+  if (!can(admin, fee ? 'payments' : 'bar_sell')) fail(403, 'forbidden');
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
-  const dbt = debtOf(c.id);
-  if (!dbt.total) return { ok: true, paid: 0 };
+  const d0 = debtOf(c.id), dbt = fee ? d0.fee : d0;
+  if (!dbt.total) return { ok: true, paid: 0, left: 0 };
+  const amount = body.amount === undefined || body.amount === null || body.amount === '' ? dbt.total : Math.round(+body.amount);
+  if (!(amount > 0)) fail(400, 'bad_amount');
+  if (amount > dbt.total) fail(400, 'debt_over');
   needShift();
   const m = body.method === 'card' ? 'card' : 'cash', now = nowLocal();
-  run("UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE client_id = ? AND method = 'debt'", m, now, admin.id, c.id);
-  audit(admin.id, 'bar.debt_paid', `${clientName(c)} · ${fmtDin(dbt.total)} · ${m === 'card' ? 'kartica' : 'gotovina'}`);
+  tx(() => {
+    let rest = amount;
+    for (const x of dbt.list) {
+      if (!rest) break;
+      const left = fee ? x.left : x.total, take = Math.min(rest, left);
+      rest -= take;
+      if (fee) run("INSERT INTO payments(client_id, plan_id, kind, amount, method, created_at, admin_id, ref_id) SELECT client_id, plan_id, 'part', ?, ?, ?, ?, id FROM payments WHERE id = ?", take, m, now, admin.id, x.id);
+      else if (take === left && !x.paid) run('UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE id = ?', m, now, admin.id, x.id);
+      else {
+        run('INSERT INTO sale_pays(sale_id, amount, method, created_at, admin_id) VALUES(?,?,?,?,?)', x.id, take, m, now, admin.id);
+        run('UPDATE sales SET paid_part = paid_part + ? WHERE id = ?', take, x.id);
+        if (take === left) run('UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE id = ?', m, now, admin.id, x.id);
+      }
+    }
+    audit(admin.id, fee ? 'fee.debt_paid' : 'bar.debt_paid', `${clientName(c)} #${c.id} · ${fmtDin(amount)} · ${m === 'card' ? 'kartica' : 'gotovina'}${amount < dbt.total ? ` · ostalo ${fmtDin(dbt.total - amount)}` : ''}`);
+  });
   broadcast('visit', { type: 'debt_paid', client_id: c.id });
   broadcast('cash', { paid: now });
-  return { ok: true, paid: dbt.total };
+  return { ok: true, paid: amount, left: dbt.total - amount };
+});
+const debtPays = (cid, day) => {
+  const w = [], a = [];
+  if (cid) { w.push('X.client_id = ?'); a.push(cid); }
+  if (day) { w.push('substr(T, 1, 10) = ?'); a.push(day); }
+  const wh = (t, x) => w.map(z => ' AND ' + z.replace('X', x).replace('T,', t + ',')).join('');
+  const nm = 'c.first_name, c.last_name, c.id cid, ad.name by_name';
+  const jn = (who) => `LEFT JOIN clients c ON c.id = s.client_id LEFT JOIN admins ad ON ad.id = ${who}`;
+  const rows = [
+    ...qa(`SELECT s.created_at at, s.amount, s.method, 'fee' kind, ${nm} FROM payments s ${jn('s.admin_id')} WHERE s.kind = 'part'${wh('s.created_at', 's')}`, ...a),
+    ...qa(`SELECT s.paid_at at, s.total amount, s.method, 'bar' kind, ${nm} FROM sales s ${jn('s.paid_by')} WHERE s.paid_at IS NOT NULL AND s.paid_part = 0${wh('s.paid_at', 's')}`, ...a),
+    ...qa(`SELECT sp.created_at at, sp.amount, sp.method, 'bar' kind, ${nm} FROM sale_pays sp JOIN sales s ON s.id = sp.sale_id ${jn('sp.admin_id')} WHERE 1 = 1${wh('sp.created_at', 's')}`, ...a),
+  ];
+  const by = new Map();
+  for (const x of rows) { const k = [x.at, x.kind, x.cid, x.method].join('|'), e = by.get(k); if (e) e.amount += x.amount; else by.set(k, { at: x.at, amount: x.amount, method: x.method, kind: x.kind, name: clientName(x), by: x.by_name || null }); }
+  return [...by.values()].sort((p, q) => p.at.localeCompare(q.at));
+};
+A('GET', '/api/admin/clients/:id/debt-log', null, ({ params }) => {
+  const cid = +params.id;
+  const ev = [
+    ...qa(FEE_SQL + ' AND p.client_id = ?', cid).filter(x => x.due > x.first).map(x => ({ at: x.created_at, type: 'take', kind: 'fee', amount: x.due - x.first, due: x.due, first: x.first, plan: { sr: x.name_sr, ru: x.name_ru, en: x.name_en } })),
+    ...qa("SELECT s.created_at at, s.total amount, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND (s.method = 'debt' OR s.paid_at IS NOT NULL)", cid).map(x => ({ ...x, type: 'take', kind: 'bar' })),
+    ...debtPays(cid).map(x => ({ ...x, type: 'pay' })),
+  ].sort((a, b) => a.at.localeCompare(b.at) || (a.type === 'take' ? -1 : 1));
+  const bal = { fee: 0, bar: 0 };
+  for (const e of ev) { bal[e.kind] += e.type === 'take' ? e.amount : -e.amount; e.left = bal[e.kind]; }
+  return { events: ev.reverse(), left: bal };
+});
+A('GET', '/api/admin/clients/:id/year', null, ({ params, query }) => {
+  const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
+  if (!c) fail(404, 'not_found');
+  const cy = +today().slice(0, 4), y = /^\d{4}$/.test(query.y || '') ? +query.y : cy;
+  const pers = qa("SELECT start_date s, end_date e FROM payments WHERE client_id = ? AND kind = 'membership' AND start_date IS NOT NULL AND end_date IS NOT NULL ORDER BY start_date", c.id);
+  if (c.start_date && c.end_date && !pers.some(p => p.s === c.start_date && p.e === c.end_date)) pers.push({ s: c.start_date, e: c.end_date });
+  const f = q1("SELECT MIN(checkin_at) m FROM visits WHERE client_id = ? AND status = 'in'", c.id).m;
+  const ys = [f, ...pers.map(p => p.s)].filter(Boolean).map(x => +x.slice(0, 4)).filter(n => n > 2000);
+  return { y, min: Math.min(cy, ...ys), max: Math.max(cy, ...pers.map(p => +p.e.slice(0, 4)).filter(n => n < cy + 3)), periods: pers.filter(p => p.s <= `${y}-12-31` && p.e >= `${y}-01-01`),
+    days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 4) = ? ORDER BY d", c.id, String(y)).map(r => r.d) };
+});
+A('GET', '/api/admin/bar/shifts', null, ({ query, admin }) => {
+  if (!can(admin, 'bar_sell') && !can(admin, 'bar_manage')) fail(403, 'forbidden');
+  const now = today(), min = addDays(now, -92);
+  let day = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : now;
+  if (day < min) day = min;
+  if (day > now) day = now;
+  const END = day + ' 99', rows = cashClosedToday(day), op = day === now ? cashOpenRow() : null;
+  const sold = qa("SELECT s.created_at at, s.method, COALESCE(a.name, '—') who, i.product_id pid, i.qty, CASE WHEN s.method = 'free' THEN 0 ELSE i.qty * i.price END sum FROM sales s JOIN sale_items i ON i.sale_id = s.id LEFT JOIN admins a ON a.id = s.admin_id WHERE s.created_at > ? AND s.created_at <= ? ORDER BY s.created_at, s.id", dayStart(day), END);
+  const span = [];
+  let prev = dayStart(day);
+  for (const x of rows) { span.push({ from: prev, to: x.closed_at, start: x.opened_at.slice(0, 10) === day && x.opened_at.slice(11) !== '00:00:00' ? x.opened_at : null, end: x.closed_at, opener: x.ob || x.cb || null }); prev = x.closed_at; }
+  const tail = sold.some(x => x.at > prev);
+  if (tail || op || (day === now && implicitOpen(day, rows))) span.push({ from: prev, to: END, start: op && op.opened_at.slice(0, 10) === day ? op.opened_at : null, end: null, open: day === now && shiftIsOpen(), opener: op?.ob || null });
+  const cells = {};
+  const shifts = span.map((sp, i) => {
+    const list = sold.filter(x => x.at > sp.from && x.at <= sp.to), ppl = new Map();
+    for (const x of list) {
+      const c = ((cells[x.pid] ||= {})[i] ||= { qty: 0, free: 0, sum: 0, by: {} });
+      c.qty += x.qty; c.sum += x.sum; if (x.method === 'free') c.free += x.qty; c.by[x.who] = (c.by[x.who] || 0) + x.qty;
+      const w = ppl.get(x.who) || { name: x.who, qty: 0, sum: 0 }; w.qty += x.qty; w.sum += x.sum; ppl.set(x.who, w);
+    }
+    return { n: i + 1, start: sp.start, end: sp.end, open: !!sp.open, opener: sp.opener, who: [...ppl.values()].sort((a, b) => b.sum - a.sum), qty: list.reduce((a, x) => a + x.qty, 0), sum: list.reduce((a, x) => a + x.sum, 0) };
+  });
+  const map = (sql, ...a) => Object.fromEntries(qa(sql, ...a).map(x => [x.id, x.q]));
+  const inn = map('SELECT product_id id, SUM(qty) q FROM stock_moves WHERE created_at > ? AND created_at <= ? GROUP BY product_id', dayStart(day), END);
+  const laterIn = map('SELECT product_id id, SUM(qty) q FROM stock_moves WHERE created_at > ? GROUP BY product_id', END);
+  const laterOut = map('SELECT i.product_id id, SUM(i.qty) q FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.created_at > ? GROUP BY i.product_id', END);
+  const products = qa('SELECT id, name, price, stock, min_stock, active FROM products ORDER BY sort, name').filter(p => p.active || cells[p.id]).map(p => {
+    const end = p.stock - (laterIn[p.id] || 0) + (laterOut[p.id] || 0), out = Object.values(cells[p.id] || {}).reduce((a, x) => a + x.qty, 0), add = inn[p.id] || 0;
+    return { id: p.id, name: p.name, price: p.price, min_stock: p.min_stock, begin: end - add + out, add, cells: shifts.map((_, i) => cells[p.id]?.[i] || null), out, sum: Object.values(cells[p.id] || {}).reduce((a, x) => a + x.sum, 0), end };
+  });
+  return { date: day, today: now, min, is_today: day === now, shifts, products };
 });
 db.exec('CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, opened_at TEXT NOT NULL, closed_at TEXT NOT NULL, n INTEGER NOT NULL, qty INTEGER NOT NULL, total INTEGER NOT NULL)');
 try { db.exec('ALTER TABLE shifts ADD COLUMN sellers TEXT'); } catch {}
@@ -1534,7 +1673,7 @@ A('GET', '/api/admin/stats', 'stats', () => {
   const plans = qa("SELECT pl.name_sr, pl.name_ru, COUNT(*) n, SUM(p.amount) s FROM payments p JOIN plans pl ON pl.id = p.plan_id WHERE substr(p.created_at, 1, 7) = ? GROUP BY pl.id ORDER BY s DESC", td.slice(0, 7));
   const avg = q1("SELECT AVG((julianday(checkout_at) - julianday(checkin_at)) * 1440) m FROM visits WHERE status = 'in' AND checkout_at IS NOT NULL AND checkin_at >= ?", from).m;
   const bdays = qa('SELECT id, first_name, last_name, birthday, phone FROM clients WHERE birthday IS NOT NULL AND consent_bday = 1')
-    .map(c => { const k = [0, 1, 2, 3, 4, 5, 6].find(d => addDays(td, d).slice(5) === c.birthday.slice(5)); return k === undefined ? null : { ...c, in_days: k, age: +addDays(td, k).slice(0, 4) - +c.birthday.slice(0, 4) }; })
+    .map(c => { const k = [0, 1].find(d => addDays(td, d).slice(5) === c.birthday.slice(5)); return k === undefined ? null : { ...c, in_days: k, age: +addDays(td, k).slice(0, 4) - +c.birthday.slice(0, 4) }; })
     .filter(Boolean).sort((a, b) => a.in_days - b.in_days);
   const top = qa("SELECT p.name, SUM(i.qty) q, SUM(i.qty * i.price) s FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id WHERE substr(s.created_at, 1, 7) = ? GROUP BY p.id ORDER BY s DESC LIMIT 5", td.slice(0, 7));
   const wk0 = (d) => addDays(d, -((weekday(d) + 6) % 7));
@@ -1624,9 +1763,9 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
       break;
     case 'payments':
       name = 'uplate';
-      rows = [['Datum', 'Br. člana', 'Član', 'Telefon', 'Paket', 'Iznos (din)', 'Od', 'Do', 'Administrator'],
+      rows = [['Datum', 'Br. člana', 'Član', 'Telefon', 'Paket', 'Iznos (din)', 'Puna cena', 'Od', 'Do', 'Administrator'],
         ...qa("SELECT p.*, c.first_name, c.last_name, c.phone, pl.name_sr, a.name admin_name FROM payments p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE substr(p.created_at, 1, 10) BETWEEN ? AND ? ORDER BY p.created_at", from, to)
-          .map(p => [p.created_at, p.client_id || '', p.client_id ? clientName(p) : (p.note || 'Gost'), p.phone, p.name_sr, p.amount, p.start_date, p.end_date, p.admin_name])];
+          .map(p => [p.created_at, p.client_id || '', p.client_id ? clientName(p) : (p.note || 'Gost'), p.phone, p.kind === 'part' ? `Dug: ${p.name_sr || 'članarina'}` : p.name_sr, p.amount, p.due, p.start_date, p.end_date, p.admin_name])];
       break;
     case 'visits':
       name = 'dolasci';

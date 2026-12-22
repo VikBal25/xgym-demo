@@ -62,6 +62,7 @@ export function openDb(file, { reset = false } = {}) {
   db.exec(SCHEMA);
   const has = db.prepare('SELECT COUNT(*) n FROM plans').get().n;
   if (!has) seed(db);
+  womenPlans(db);
   return db;
 }
 
@@ -71,6 +72,18 @@ export const getSetting = (db, key, def = null) => {
 };
 export const setSetting = (db, key, value) =>
   db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+
+function womenPlans(db) {
+  if (getSetting(db, 'mig_women')) return;
+  const ins = db.prepare(`INSERT OR IGNORE INTO plans(code, kind, name_ru, name_sr, name_en, desc_ru, desc_sr, desc_en, tag_ru, tag_sr, tag_en, style, price, days, sort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  db.exec('BEGIN');
+  ins.run('kf', 'membership', 'Женский 3+1', 'Ženska 3+1', "Women's 3+1", 'Оплатите 3 месяца — четвёртый в подарок', 'Platite 3 meseca — četvrti gratis', 'Pay for 3 months — the 4th is free', 'Для женщин', 'Za žene', 'For women', 'pink', 6000, 120, 4);
+  ins.run('gf', 'membership', 'Женский годовой', 'Ženska godišnja', "Women's yearly", 'Целый год тренировок по лучшей цене', 'Cela godina treninga po najboljoj ceni', 'A full year at the best price', 'Для женщин', 'Za žene', 'For women', 'pink', 12000, 365, 6);
+  for (const [code, n] of [['m', 1], ['f', 2], ['k', 3], ['g', 5], ['d', 7]]) db.prepare('UPDATE plans SET sort = ? WHERE code = ?').run(n, code);
+  db.prepare("UPDATE plans SET style = 'pink' WHERE code = 'f' AND COALESCE(style, '') = ''").run();
+  setSetting(db, 'mig_women', 1);
+  db.exec('COMMIT');
+}
 
 function rng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

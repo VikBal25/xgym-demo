@@ -129,7 +129,7 @@ function home() {
       ${p.tag[lang] ? `<span class="tag">${esc(p.tag[lang])}</span>` : ''}
       <div class="nm">${esc(p.name[lang])}</div><div class="ds">${esc(p.desc[lang])}</div>
       <div class="pr">${price(p.price)}<small>${t.din}</small></div>
-      <div class="per">${p.code === 'g' ? `≈ ${price(Math.round(p.price / 12))} ${t.din} / ${lang === 'ru' ? 'мес' : lang === 'en' ? 'mo' : 'mes'}` : t.per(p.days)}</div></div>`).join('');
+      <div class="per">${['g', 'gf'].includes(p.code) ? `≈ ${price(Math.round(p.price / 12))} ${t.din} / ${lang === 'ru' ? 'мес' : lang === 'en' ? 'mo' : 'mes'}` : t.per(p.days)}</div></div>`).join('');
   const dist = gg.dist.map((n, i) => `<div><span>${5 - i}★</span><i><b style="width:${(n / gg.count * 100).toFixed(1)}%"></b></i><em>${n}</em></div>`).join('');
   const rvs = info.reviews.map(r => `<div class="rv"><div class="who"><span class="av">${esc(r.name[0])}</span><div><b>${esc(r.name)}</b><small>${esc(r['when_' + lang])}</small></div><span class="gl">G</span></div>
       ${STARS(r.stars || 5)}<q>${esc(r[lang])}</q>${t.rvTr ? `<div class="tr">${t.rvTr}</div>` : ''}</div>`).join('');
@@ -145,7 +145,7 @@ function home() {
   </section>
 
   <section class="sec" id="cene"><div class="sh"><h2>${t.pricesH}</h2></div>
-    <div class="prices">${plans}</div>
+    <div class="prices ${info.plans.length === 7 ? 'n7' : ''}">${plans}</div>
     <div class="pbar">${ic('clock')}<div><b>${t.hrsK}</b>${t.hrsT}</div>
       <div class="hrs"><div>${t.wd}<br><b>${h.weekdays[0]} – ${h.weekdays[1]}</b></div><div>${t.we}<br><b>${h.weekend[0]} – ${h.weekend[1]}</b></div></div></div>
     ${notices(false)}

@@ -331,3 +331,11 @@ body{background:var(--d0);color:var(--fg)}
 .appb .appsoon{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:28px}
 .appb .appsoon .btn{cursor:default;pointer-events:none;opacity:.92;gap:10px}
 .appb .appsoon small{opacity:.75;font-size:13px;line-height:1.4;max-width:420px}
+
+.pc.pink{background:linear-gradient(160deg,#fde3ec,#f9cfdd);border:1px solid #f3b9cc;color:#4a1f30}
+.pc.pink .ds,.pc.pink .pr small,.pc.pink .per{color:#8a4a62}
+.pc.pink .tag{background:#fff;color:#b83a68}
+.prices.n7{grid-template-columns:repeat(12,1fr)}
+.prices.n7 .pc{grid-column:span 3}.prices.n7 .pc:nth-child(n+5){grid-column:span 4}
+@media (max-width:1180px){.prices.n7 .pc,.prices.n7 .pc:nth-child(n+5){grid-column:span 6}.prices.n7 .pc:nth-child(7){grid-column:span 12;min-height:220px}}
+@media (max-width:760px){.prices.n7{grid-template-columns:1fr}.prices.n7 .pc,.prices.n7 .pc:nth-child(n){grid-column:auto;min-height:0}}
