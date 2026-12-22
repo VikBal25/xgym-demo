@@ -451,7 +451,7 @@ route('GET', '/api/public/info', () => {
     gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), open_now: isOpen(h, now), today_hours: h, today_special: specialFor(td), specials: upcomingSpecials(td),
     plans: plans.map(p => ({ id: p.id, code: p.code, kind: p.kind, price: p.price, days: p.days, style: p.style,
       name: { ru: p.name_ru, sr: p.name_sr, en: p.name_en }, desc: { ru: p.desc_ru, sr: p.desc_sr, en: p.desc_en }, tag: { ru: p.tag_ru, sr: p.tag_sr, en: p.tag_en } })),
-    google: getSetting(db, 'google'), reviews: getSetting(db, 'reviews'),
+    google: getSetting(db, 'google'), reviews: getSetting(db, 'reviews'), gallery: galDto(),
   };
 });
 
@@ -671,11 +671,45 @@ const moneyOf = (from, to) => {
   for (const k of ['gym', 'bar']) { o[k].debt = Math.max(0, o[k].sold - o[k].own); o[k].back = o[k].got - o[k].own; }
   return { ...o, sold: o.gym.sold + o.bar.sold, got: o.gym.got + o.bar.got, debt: o.gym.debt + o.bar.debt, back: o.gym.back + o.bar.back };
 };
+const MKS = ['gym', 'bar'], MFS = ['sold', 'got', 'debt', 'back'];
+const moneyMonths = (from, to) => {
+  const out = [];
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7);) {
+    const [y, n] = m.split('-').map(Number), nx = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`, f = m + '-01', l = addDays(nx + '-01', -1);
+    out.push({ m, ...moneyOf(f < from ? from : f, l > to ? to : l) });
+    m = nx;
+  }
+  return out;
+};
+const oweList = () => {
+  const td = today(), a = dayStart(td), names = Object.fromEntries(qa('SELECT id, name FROM admins').map(x => [x.id, x.name]));
+  return debtors().map(({ id, name, phone, total, fee, bar, since }) => {
+    const d = debtOf(id), c = q1('SELECT * FROM clients WHERE id = ?', id);
+    const items = [
+      ...d.fee.list.map(x => ({ k: 'fee', at: x.created_at, plan: { ru: x.name_ru, sr: x.name_sr, en: x.name_en }, full: x.due, paid: x.paid, left: x.left, by: names[q1('SELECT admin_id a FROM payments WHERE id = ?', x.id)?.a] || '' })),
+      ...d.list.map(x => ({ k: 'bar', at: x.created_at, items: x.items || '', full: x.full, paid: x.paid, left: x.total, by: names[q1('SELECT admin_id a FROM sales WHERE id = ?', x.id)?.a] || '' })),
+    ].sort((p, q) => q.at.localeCompare(p.at));
+    return { id, name, phone, has_photo: !!c.has_photo, in_gym: !!q1("SELECT 1 FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL", id), total, fee, bar, since, items, today: items.filter(x => x.at > a).reduce((p, x) => p + x.left, 0) };
+  });
+};
 A('GET', '/api/admin/money', null, ({ query, admin }) => {
-  const td = today(), month = query?.p === 'month' && can(admin, 'stats');
-  const list = debtors().map(({ id, name, phone, total, fee, bar, since }) => ({ id, name, phone, total, fee, bar, since }));
-  const sum = (k) => list.reduce((a, x) => a + x[k], 0);
-  return { p: month ? 'month' : 'day', from: month ? td.slice(0, 8) + '01' : td, to: td, ...moneyOf(month ? td.slice(0, 8) + '01' : td, td), owe: { total: sum('total'), fee: sum('fee'), bar: sum('bar'), n: list.length, list } };
+  const td = today(), okD = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) && !Number.isNaN(Date.parse(x));
+  const back = (n) => { const d = new Date(td.slice(0, 7) + '-01T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+  const min = (q1('SELECT MIN(d) d FROM (SELECT MIN(created_at) d FROM payments UNION ALL SELECT MIN(created_at) d FROM sales)').d || td).slice(0, 10);
+  let p = can(admin, 'stats') && ['month', 'm3', 'm6', 'y', 'c'].includes(query?.p) ? query.p : 'day', from = td, to = td;
+  if (p === 'c' && !(okD(query.from) && okD(query.to))) p = 'month';
+  if (p === 'c') { [from, to] = [query.from, query.to].sort(); if (to > td) to = td; if (from > to) from = to; if (from < min) from = min < to ? min : to; }
+  else if (p !== 'day') from = back({ month: 0, m3: 2, m6: 5, y: 11 }[p]);
+  const months = p === 'day' || p === 'month' ? [] : moneyMonths(from, to);
+  let tot;
+  if (months.length > 1) {
+    const sum = (f) => months.reduce((a, x) => a + f(x), 0);
+    tot = { cash: sum(x => x.cash), card: sum(x => x.card) };
+    for (const f of MFS) tot[f] = sum(x => x[f]);
+    for (const k of MKS) tot[k] = Object.fromEntries(MFS.map(f => [f, sum(x => x[k][f])]));
+  } else tot = moneyOf(from, to);
+  const list = oweList(), sum = (k) => list.reduce((a, x) => a + x[k], 0);
+  return { p, from, to, min, ...tot, months: months.length > 1 ? months.map(x => ({ m: x.m, sold: x.sold, debt: x.debt, back: x.back, got: x.got })) : [], owe: { total: sum('total'), fee: sum('fee'), bar: sum('bar'), today: sum('today'), n: list.length, n_today: list.filter(x => x.today > 0).length, list } };
 });
 if (!process.env.XGYM_PROD && (process.env.RENDER || process.env.XGYM_DEMO) && !getSetting(db, 'mig_demo_people')) demoPeople();
 function demoPeople() {
@@ -748,6 +782,8 @@ function demoPeople() {
     feePart(r1, 600, ago(35));
     sale(radovan, ago(30), [['Voda 1,5 l', 1], ['Banana', 2]], 'debt', a2);
     sale(null, ago(20), [['Kafa', 1], ['Proteinska čokoladica', 1]], 'cash', a2);
+    const by = (y, n) => y + addDays(td, n).slice(4);
+    for (const [cid, y, n] of [[goran, '1996', 0], [snezana, '1988', 0], [milena, '1991', 1], [vesna, '1999', 1], [zoran, '1979', 1]]) run('UPDATE clients SET birthday = ? WHERE id = ?', by(y, n), cid);
     const jasna = person('Jasna', 'Obradović', '064 210 33 09', 'f', '1997-04-19', 0);
     pay(jasna, 'kf', td, 3500, 6000, ago(15));
     setSetting(db, 'mig_demo_people', 1);
@@ -766,8 +802,7 @@ A('DELETE', '/api/admin/visits/:id', 'payments_edit', ({ params, admin }) => {
 });
 A('GET', '/api/admin/dashboard', null, ({ admin }) => {
   const td = today();
-  const pay = q1("SELECT COALESCE(SUM(amount), 0) s FROM payments WHERE substr(created_at, 1, 10) = ?", td).s;
-  const bar = q1("SELECT COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td).s;
+  const mo = moneyOf(td, td), pay = mo.gym.got, bar = mo.bar.got;
   const md = td.slice(5);
   return {
     in_gym: q1("SELECT COUNT(*) n FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND c.staff = 0").n + q1("SELECT COUNT(*) n FROM visits WHERE status = 'in' AND checkout_at IS NULL AND client_id IS NULL").n,
@@ -778,8 +813,8 @@ A('GET', '/api/admin/dashboard', null, ({ admin }) => {
     expired_recent: q1('SELECT COUNT(*) n FROM clients WHERE end_date < ? AND end_date >= ?', td, addDays(td, -30)).n,
     active: q1('SELECT COUNT(*) n FROM clients WHERE end_date >= ?', td).n,
     total_clients: q1('SELECT COUNT(*) n FROM clients').n,
-    birthdays_today: qa("SELECT id, first_name, last_name, birthday FROM clients WHERE substr(birthday, 6) = ? AND consent_bday = 1", md),
-    birthdays_tomorrow: q1('SELECT COUNT(*) n FROM clients WHERE substr(birthday, 6) = ? AND consent_bday = 1', addDays(td, 1).slice(5)).n,
+    birthdays_today: qa("SELECT id, first_name, last_name, birthday FROM clients WHERE substr(birthday, 6) = ?", md),
+    birthdays_tomorrow: q1('SELECT COUNT(*) n FROM clients WHERE substr(birthday, 6) = ?', addDays(td, 1).slice(5)).n,
     low_stock: q1('SELECT COUNT(*) n FROM products WHERE active = 1 AND stock <= min_stock').n,
     today_hours: hoursFor(td),
   };
@@ -1140,14 +1175,15 @@ A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
   broadcast('stats_layout', next);
   return next;
 });
-const HB_KEYS = ['actions', 'money', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
+const HB_MONEY = ['m_sold', 'm_got', 'm_unpaid', 'm_owe'];
+const HB_KEYS = ['actions', ...HB_MONEY, 'owes', 'bdays', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
 const CPOS = ['bottom', 'left', 'right'];
 const ownSet = (key, admin) => getSetting(db, `${key}_${admin.id}`) || getSetting(db, key);
-const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
+const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.flatMap(k => k === 'money' ? HB_MONEY : [k]).filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
 A('GET', '/api/admin/home-blocks', null, ({ admin }) => homeBlocks(admin));
 A('PUT', '/api/admin/home-blocks', null, ({ body, admin }) => {
   const cur = homeBlocks(admin);
-  const next = { hidden: body.hidden !== undefined ? [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => HB_KEYS.includes(k)))] : cur.hidden, cash_pos: CPOS.includes(body.cash_pos) ? body.cash_pos : cur.cash_pos };
+  const next = { hidden: body.hidden !== undefined ? [...new Set((Array.isArray(body.hidden) ? body.hidden : []).flatMap(k => k === 'money' ? HB_MONEY : [k]).filter(k => HB_KEYS.includes(k)))] : cur.hidden, cash_pos: CPOS.includes(body.cash_pos) ? body.cash_pos : cur.cash_pos };
   setSetting(db, `home_blocks_${admin.id}`, next);
   broadcast('home_blocks', { ...next, by: admin.id });
   return next;
@@ -1571,11 +1607,12 @@ A('POST', '/api/admin/sales', 'bar_sell', ({ body, admin }) => {
 });
 A('GET', '/api/admin/clients/:id/debt', null, ({ params }) => debtOf(+params.id));
 A('POST', '/api/admin/clients/:id/debt/pay', null, ({ params, body, admin }) => {
-  const fee = body.kind === 'fee';
-  if (!can(admin, fee ? 'payments' : 'bar_sell')) fail(403, 'forbidden');
+  const all = body.kind === 'all', fee = body.kind === 'fee';
+  if (all ? !can(admin, 'payments') || !can(admin, 'bar_sell') : !can(admin, fee ? 'payments' : 'bar_sell')) fail(403, 'forbidden');
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
-  const d0 = debtOf(c.id), dbt = fee ? d0.fee : d0;
+  const d0 = debtOf(c.id), parts = [...(fee || all ? d0.fee.list.map(x => ({ ...x, f: 1, rem: x.left })) : []), ...(fee ? [] : d0.list.map(x => ({ ...x, f: 0, rem: x.total })))];
+  const dbt = { total: parts.reduce((a, x) => a + x.rem, 0) };
   if (!dbt.total) return { ok: true, paid: 0, left: 0 };
   const amount = body.amount === undefined || body.amount === null || body.amount === '' ? dbt.total : Math.round(+body.amount);
   if (!(amount > 0)) fail(400, 'bad_amount');
@@ -1584,11 +1621,12 @@ A('POST', '/api/admin/clients/:id/debt/pay', null, ({ params, body, admin }) => 
   const m = body.method === 'card' ? 'card' : 'cash', now = nowLocal();
   tx(() => {
     let rest = amount;
-    for (const x of dbt.list) {
+    const got = [0, 0];
+    for (const x of parts) {
       if (!rest) break;
-      const left = fee ? x.left : x.total, take = Math.min(rest, left);
-      rest -= take;
-      if (fee) run("INSERT INTO payments(client_id, plan_id, kind, amount, method, created_at, admin_id, ref_id) SELECT client_id, plan_id, 'part', ?, ?, ?, ?, id FROM payments WHERE id = ?", take, m, now, admin.id, x.id);
+      const left = x.rem, take = Math.min(rest, left);
+      rest -= take; got[x.f] += take;
+      if (x.f) run("INSERT INTO payments(client_id, plan_id, kind, amount, method, created_at, admin_id, ref_id) SELECT client_id, plan_id, 'part', ?, ?, ?, ?, id FROM payments WHERE id = ?", take, m, now, admin.id, x.id);
       else if (take === left && !x.paid) run('UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE id = ?', m, now, admin.id, x.id);
       else {
         run('INSERT INTO sale_pays(sale_id, amount, method, created_at, admin_id) VALUES(?,?,?,?,?)', x.id, take, m, now, admin.id);
@@ -1596,7 +1634,7 @@ A('POST', '/api/admin/clients/:id/debt/pay', null, ({ params, body, admin }) => 
         if (take === left) run('UPDATE sales SET method = ?, paid_at = ?, paid_by = ? WHERE id = ?', m, now, admin.id, x.id);
       }
     }
-    audit(admin.id, fee ? 'fee.debt_paid' : 'bar.debt_paid', `${clientName(c)} #${c.id} · ${fmtDin(amount)} · ${m === 'card' ? 'kartica' : 'gotovina'}${amount < dbt.total ? ` · ostalo ${fmtDin(dbt.total - amount)}` : ''}`);
+    for (const f of [1, 0]) if (got[f]) audit(admin.id, f ? 'fee.debt_paid' : 'bar.debt_paid', `${clientName(c)} #${c.id} · ${fmtDin(got[f])} · ${m === 'card' ? 'kartica' : 'gotovina'}${amount < dbt.total ? ` · ostalo ${fmtDin(dbt.total - amount)}` : ''}`);
   });
   broadcast('visit', { type: 'debt_paid', client_id: c.id });
   broadcast('cash', { paid: now });
@@ -1987,6 +2025,43 @@ A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
 });
 
 A('GET', '/api/admin/settings', 'settings', () => ({ special_days: specialDays().filter(x => x.date >= addDays(today(), -1)).sort((a, b) => a.date.localeCompare(b.date)), hours: getSetting(db, 'hours'), door: getSetting(db, 'door'), gym: getSetting(db, 'gym'), plans: qa('SELECT * FROM plans ORDER BY sort') }));
+const GAL_DEF = [['g16', 1], ['g15', 2], ['g10', 4], ['g6', 6], ['g7', 3], ['g14', 1], ['g5', 5], ['g3', 2], ['g11', 1], ['g9', 4], ['g1', 3], ['g20', 1], ['g13', 2], ['g12', 1], ['g2', 1], ['g8', 2], ['g17', 6]].map(([id, cat]) => ({ id, cat }));
+const GAL_DIR = path.join(DATA, 'gallery'), GAL_MAX = 80;
+const galList = () => { const g = getSetting(db, 'gallery'); return Array.isArray(g) ? g : GAL_DEF; };
+const galSrc = (x) => x.up ? `/gallery/${x.id}.jpg` : `/shared/img/${x.id}.jpg`;
+const galDto = () => galList().map(x => ({ id: x.id, src: galSrc(x), cat: x.cat, text: { ru: x.ru || '', sr: x.sr || '', en: x.en || '' } }));
+const galText = (b) => Object.fromEntries(['ru', 'sr', 'en'].map(k => [k, String(b[k] || '').trim().slice(0, 60)]).filter(x => x[1]));
+const galCat = (v) => Math.min(6, Math.max(1, Math.round(+v) || 1));
+const galSave = (list, admin, what) => { setSetting(db, 'gallery', list); if (what) audit(admin.id, 'settings.gallery', what); broadcast('settings', {}); return { list: galDto(), missing: GAL_DEF.filter(d => !list.some(x => x.id === d.id)).length, max: GAL_MAX }; };
+A('GET', '/api/admin/gallery', 'gallery', () => { const l = galList(); return { list: galDto(), missing: GAL_DEF.filter(d => !l.some(x => x.id === d.id)).length, max: GAL_MAX }; });
+A('POST', '/api/admin/gallery', 'gallery', ({ body, admin }) => {
+  const list = galList();
+  if (list.length >= GAL_MAX) fail(400, 'gallery_full');
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || '')), buf = m && Buffer.from(m[1], 'base64');
+  if (!buf || buf.length < 500 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) fail(400, 'photo_bad');
+  if (buf.length > 3e6) fail(413, 'photo_too_big');
+  const id = 'u' + crypto.randomBytes(8).toString('hex');
+  fs.mkdirSync(GAL_DIR, { recursive: true });
+  fs.writeFileSync(path.join(GAL_DIR, id + '.jpg'), buf);
+  return { id, ...galSave([...list, { id, up: 1, cat: galCat(body.cat), ...galText(body) }], admin, 'nova fotografija') };
+});
+A('POST', '/api/admin/gallery/restore', 'gallery', ({ admin }) => { const l = galList(); return galSave([...l, ...GAL_DEF.filter(d => !l.some(x => x.id === d.id))], admin, 'vraćene početne fotografije'); });
+A('PUT', '/api/admin/gallery', 'gallery', ({ body, admin }) => {
+  const l = galList(), order = Array.isArray(body.order) ? body.order : [], rk = (x) => { const i = order.indexOf(x.id); return i < 0 ? 1e6 : i; };
+  return galSave(l.slice().sort((a, b) => rk(a) - rk(b)), admin);
+});
+A('PUT', '/api/admin/gallery/:id', 'gallery', ({ params, body, admin }) => {
+  const l = galList();
+  if (!l.some(x => x.id === params.id)) fail(404, 'not_found');
+  return galSave(l.map(x => x.id === params.id ? { id: x.id, ...(x.up ? { up: 1 } : {}), cat: galCat(body.cat), ...galText(body) } : x), admin, 'izmenjen potpis');
+});
+A('DELETE', '/api/admin/gallery/:id', 'gallery', ({ params, admin }) => {
+  const l = galList(), x = l.find(z => z.id === params.id);
+  if (!x) fail(404, 'not_found');
+  const r = galSave(l.filter(z => z.id !== x.id), admin, 'obrisana fotografija');
+  if (x.up) fs.rmSync(path.join(GAL_DIR, x.id + '.jpg'), { force: true });
+  return r;
+});
 A('PUT', '/api/admin/settings', 'settings', ({ body, admin }) => {
   const okT = (t) => /^\d{2}:\d{2}$/.test(t);
   if (body.hours) {
@@ -2028,6 +2103,15 @@ function serveStatic(req, res, pathname) {
   if (p === '/' + ADMIN_PATH) { res.writeHead(301, { Location: p + '/' }).end(); return; }
   if (p.startsWith('/' + ADMIN_PATH + '/')) p = '/admin/' + p.slice(ADMIN_PATH.length + 2);
   else if (ADMIN_PATH !== 'admin' && /^\/admin(\/|$)/.test(p)) p = '/site/404';
+  const gm = /^\/gallery\/(u[0-9a-f]{16}\.jpg)$/.exec(p);
+  if (gm) {
+    fs.stat(path.join(GAL_DIR, gm[1]), (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('404'); return; }
+      res.writeHead(200, { 'X-Robots-Tag': 'noindex, nofollow', 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' });
+      fs.createReadStream(path.join(GAL_DIR, gm[1])).pipe(res);
+    });
+    return;
+  }
   if (p === '/' || p === '') p = '/site/index.html';
   else if (/^\/(admin|app)\/?$/.test(p)) p = p.replace(/\/?$/, '/index.html');
   else if (!/^\/(site|admin|app|shared|vendor)\//.test(p)) p = '/site' + p;

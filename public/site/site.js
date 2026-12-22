@@ -17,7 +17,7 @@ const L = {
     appL: ['Ulaz preko QR', 'Trajanje članarine', 'Istorija dolazaka', 'SR · RU · EN'], appBtn: 'Instaliraj aplikaciju', appSoon: 'Uskoro', appSoonP: 'Aplikacija je u pripremi — javićemo na recepciji kada bude spremna.', appHow: ['iPhone: uperite običnu kameru u QR na recepciji — otvara se u Safari-ju', 'Android: Chrome → ⋮ → „Instaliraj aplikaciju“'],
     appShot: ['Važi do', 'Skeniraj QR', 'Dolazaka', 'U teretani'],
     rvH: 'Šta <em>kažu</em>', rvP: 'Prave recenzije naših članova sa Google Maps.', rvDist: (a, b) => `ocena 5★ — ${a} od ${b}`, rvTr: '', rvBtn: (n) => `Svih ${n} recenzija na Google-u`,
-    galH: 'Galerija', galMore: 'Cela galerija', galN: (n) => `${n} fotografija`,
+    galH: 'Galerija', galMore: 'Cela galerija', galN: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'fotografija' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? 'fotografije' : 'fotografija'}`,
     ctH: 'Kako do <em>nas</em>', ctP: '', photoBtn: 'Pogledaj na mapi',
     ciAddr: 'Adresa', ciPhone: 'Telefon', ciHrs: 'Radno vreme', route: 'Otvori u Google Maps',
     mapNote: 'Interaktivna Google mapa se učitava tek na vaš klik — tako stranica radi brže i bez kolačića trećih strana.', mapBtn: 'Prikaži mapu',
@@ -63,7 +63,7 @@ const L = {
     appL: ['QR check-in', 'Membership', 'Visit history', 'SR · RU · EN'], appBtn: 'Install the app', appSoon: 'Coming soon', appSoonP: 'The app is on its way — we will let you know at reception when it is ready.', appHow: ['iPhone: point the regular camera at the QR at reception — opens in Safari', 'Android: Chrome → ⋮ → “Install app”'],
     appShot: ['Valid until', 'Scan QR', 'Visits', 'In gym'],
     rvH: 'What people <em>say</em>', rvP: 'Real reviews from our members on Google Maps.', rvDist: (a, b) => `5★ ratings — ${a} of ${b}`, rvTr: 'translated from Serbian', rvBtn: (n) => `All ${n} reviews on Google`,
-    galH: 'Gallery', galMore: 'Full gallery', galN: (n) => `${n} photos`,
+    galH: 'Gallery', galMore: 'Full gallery', galN: (n) => `${n} photo${n === 1 ? '' : 's'}`,
     ctH: 'Find <em>us</em>', ctP: '', photoBtn: 'View on the map',
     ciAddr: 'Address', ciPhone: 'Phone', ciHrs: 'Opening hours', route: 'Open in Google Maps',
     mapNote: 'The interactive Google map loads only when you click — faster page, no third-party cookies.', mapBtn: 'Show map',
@@ -73,7 +73,9 @@ const L = {
   },
 };
 
-const GAL = [['g15', 2], ['g7', 3], ['g10', 4], ['g14', 1], ['g6', 6], ['g5', 5], ['g16', 1], ['g3', 2], ['g11', 1], ['g9', 4], ['g1', 3], ['g20', 1], ['g13', 2], ['g12', 1], ['g2', 1], ['g8', 2], ['g17', 6]];
+const GAL0 = [['g15', 2], ['g7', 3], ['g10', 4], ['g14', 1], ['g6', 6], ['g5', 5], ['g16', 1], ['g3', 2], ['g11', 1], ['g9', 4], ['g1', 3], ['g20', 1], ['g13', 2], ['g12', 1], ['g2', 1], ['g8', 2], ['g17', 6]];
+const gal = () => Array.isArray(info?.gallery) ? info.gallery : GAL0.map(([id, cat]) => ({ id, cat, src: `/shared/img/${id}.jpg`, text: {} }));
+const cap = (x) => x.text?.[lang] || L[lang].chips[x.cat] || '';
 const img = (g) => `/shared/img/${g}.jpg`;
 
 let lang = (() => { try { return localStorage.xg_site_lang; } catch { return null; } })() || ((navigator.language || '').startsWith('ru') ? 'ru' : (navigator.language || '').startsWith('en') ? 'en' : 'sr');
@@ -171,10 +173,9 @@ function home() {
     <div style="margin-top:20px"><a class="btn g" href="${g.maps}" target="_blank" rel="noopener">${t.rvBtn(gg.count)} ${ic('arrow')}</a></div>
   </section>
 
-  <section class="sec" id="galerija"><div class="sh"><h2>${t.galH}</h2></div>
-    <div class="gt">${['g16', 'g15', 'g10', 'g6'].map(x => `<a href="/galerija.html" style="background-image:url(${img(x)})"></a>`).join('')}
-      <a href="/galerija.html" class="more" style="background-image:url(${img('g7')})"><span>${t.galMore}<small>${t.galN(GAL.length)}</small></span></a></div>
-  </section>
+  ${gal().length ? `<section class="sec" id="galerija"><div class="sh"><h2>${t.galH}</h2></div>
+    <div class="gt ${gal().length < 5 ? 'few' : ''}">${gal().slice(0, 5).map((x, i, a) => i < a.length - 1 ? `<a href="/galerija.html" aria-label="${esc(cap(x))}" style="background-image:url(${esc(x.src)})"></a>` : `<a href="/galerija.html" class="more" style="background-image:url(${esc(x.src)})"><span>${t.galMore}<small>${t.galN(gal().length)}</small></span></a>`).join('')}</div>
+  </section>` : ''}
 
   <section class="sec" id="kontakt"><div class="sh"><h2>${t.ctH}</h2></div>
     <div class="ct"><a class="gph" href="${g.maps}" target="_blank" rel="noopener"><span>${ic('pin')}${t.photoBtn}</span></a>
@@ -191,19 +192,21 @@ function home() {
 let galFilter = 0;
 function gallery() {
   const t = L[lang];
-  const list = GAL.filter(([, c]) => !galFilter || c === galFilter);
+  const all = gal();
+  if (galFilter && !all.some(x => x.cat === galFilter)) galFilter = 0;
+  const list = all.filter(x => !galFilter || x.cat === galFilter);
   return header(true) + `<div class="gal-h"><h1><small><a href="/">${t.back}</a></small>${t.galT}</h1>
-      <div class="chips">${t.chips.map((c, i) => `<button data-f="${i}" class="${i === galFilter ? 'on' : ''}">${c}</button>`).join('')}</div></div>
+      <div class="chips">${t.chips.map((c, i) => i && !all.some(x => x.cat === i) ? '' : `<button data-f="${i}" class="${i === galFilter ? 'on' : ''}">${c}</button>`).join('')}</div></div>
     <p style="padding:16px clamp(18px,5.5vw,80px) 0;max-width:1440px;margin:0 auto;color:var(--dm)">${t.galS}</p>
-    <div class="mas">${list.map(([g, c]) => `<a href="${img(g)}" data-g="${g}"><img src="${img(g)}" alt="X-GYM — ${esc(t.chips[c])}" loading="lazy"><span>${t.chips[c]}</span></a>`).join('')}</div>` + footer();
+    <div class="mas">${list.map(x => `<a href="${esc(x.src)}" data-g="${esc(x.id)}"><img src="${esc(x.src)}" alt="X-GYM — ${esc(cap(x))}" loading="lazy"><span>${esc(cap(x))}</span></a>`).join('')}</div>` + footer();
 }
 
 function lightbox(g) {
-  const list = $$('.mas a').map(a => a.dataset.g);
-  let i = list.indexOf(g);
+  const all = gal(), list = $$('.mas a').map(a => all.find(x => x.id === a.dataset.g)).filter(Boolean);
+  let i = list.findIndex(x => x.id === g);
   const d = document.createElement('div');
   d.className = 'lbx';
-  const show = () => { d.innerHTML = `<img src="${img(list[i])}" alt=""><button class="x" aria-label="close">×</button><button class="pv" aria-label="prev">‹</button><button class="nx" aria-label="next">›</button>`; };
+  const show = () => { d.innerHTML = `<figure><img src="${esc(list[i].src)}" alt="${esc(cap(list[i]))}"><figcaption>${esc(cap(list[i]))}</figcaption></figure><button class="x" aria-label="close">×</button><button class="pv" aria-label="prev">‹</button><button class="nx" aria-label="next">›</button>`; };
   const close = () => { d.remove(); document.removeEventListener('keydown', key); };
   const go = (s) => { i = (i + s + list.length) % list.length; show(); };
   const key = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };

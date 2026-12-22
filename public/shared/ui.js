@@ -121,3 +121,9 @@ export function hl(text, q, digits = false) {
   chars.forEach((ch, i) => { if (on[i] && !open) { out += '<mark class="qhl">'; open = true; } if (!on[i] && open) { out += '</mark>'; open = false; } out += esc(ch); });
   return out + (open ? '</mark>' : '');
 }
+
+const ROLES = [
+  ['Тренер', 'Trener', 'Coach', 'Trainer'], ['Администратор', 'Administrator', 'Receptionist'], ['Уборка', 'Higijena', 'Cleaning', 'Čišćenje'], ['Владелец', 'Vlasnik', 'Owner'],
+  ['Главный администратор', 'Glavni administrator', 'Main administrator'], ['Администратор смены', 'Administrator smene', 'Shift administrator'], ['Менеджер', 'Menadžer', 'Manager'], ['Уборщица', 'Spremačica', 'Cleaner'], ['Ресепшен', 'Recepcija', 'Reception'], ['Массажист', 'Maser', 'Massage therapist'],
+];
+export const roleName = (v, lang) => { const k = String(v || '').trim().toLowerCase(), r = k && ROLES.find(x => x.some(n => n.toLowerCase() === k)); return r ? r[{ ru: 0, sr: 1, en: 2 }[lang] ?? 1] : v || ''; };
