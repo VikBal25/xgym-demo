@@ -944,7 +944,7 @@ A('PUT', '/api/admin/home-blocks', 'settings', ({ body }) => {
   return next;
 });
 const HOME_KEYS = ['a_arrive', 'a_guest', 'a_pay', 'visits', 'new', 'clients', 'exp', 'bday', 'bar', 'stats', 'door', 'admins', 'settings'];
-const TSZ = ['n', 'w', 't', 'b'];
+const TSZ = ['s', 'sw', 'n', 'w', 't', 'b'];
 const cleanSizes = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, x]) => HOME_KEYS.includes(k) && TSZ.includes(x)));
 const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [], sizes: cleanSizes(h?.sizes) }; };
 A('GET', '/api/admin/home-layout', null, () => homeLayout());

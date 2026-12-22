@@ -463,42 +463,24 @@ function homeTiles(main) {
   const def = all.map(el => el.dataset.k);
   const rk = (k) => { const i = saved.indexOf(k); return i >= 0 ? i : k.startsWith('a_') ? -10 + def.indexOf(k) : 99 + def.indexOf(k); };
   if (saved.length) all.slice().sort((a, b) => rk(a.dataset.k) - rk(b.dataset.k)).forEach(el => box.appendChild(el));
-  const SZ = { n: [1, 1], w: [2, 1], t: [1, 2], b: [2, 2] }, SZN = ['n', 'w', 't', 'b'];
+  const SZ = { s: [1, 1], sw: [2, 1], n: [1, 2], w: [2, 2], t: [1, 4], b: [2, 4] }, SZN = ['s', 'sw', 'n', 'w', 't', 'b'];
   const SZT = { n: L('Обычный', 'Običan', 'Normal'), w: L('Широкий ×2', 'Širok ×2', 'Wide ×2'), t: L('Высокий ×2', 'Visok ×2', 'Tall ×2'), b: L('Большой 2×2', 'Veliki 2×2', 'Large 2×2') };
   const szIc = (z) => `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="${z === 'w' || z === 'b' ? 18 : 9}" height="${z === 't' || z === 'b' ? 18 : 9}" rx="2"/></svg>`;
   const szOf = (el) => (S.home?.sizes || {})[el.dataset.k];
   const szDraw = (el) => { if (el.querySelector('.trs')) return; const b = document.createElement('span'); b.className = 'trs'; b.dataset.rs = el.dataset.k; b.dataset.tt = L('Потяните за угол, чтобы изменить размер', 'Povucite ugao da promenite veličinu', 'Drag the corner to resize'); b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M21 11v10H11M21 21L13 13M21 3v4M3 21h4"/></svg>'; el.appendChild(b); };
   [...box.children].forEach(szDraw);
   const fit = () => {
-    const kids = [...box.children];
-    kids.forEach(el => { if (!el.classList.contains('big') || szOf(el)) { el.style.gridColumn = ''; el.style.gridRow = ''; } });
-    const big = [...box.querySelectorAll('.tile.big')].find(el => !szOf(el)) || null;
     const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 4;
     const ph = document.documentElement.classList.contains('ph');
-    const sim = (bw, bh) => {
-      const g = [], pos = new Map(), free = (r, c, w, h) => { if (c + w > cols) return false; for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (g[y]?.[x]) return false; return true; };
-      let rows = 0;
-      for (const el of kids) {
-        const ez = szOf(el), [w, h] = el === big ? [bw, bh] : ez ? [Math.min(SZ[ez][0], cols), ph ? 1 : SZ[ez][1]] : [1, 1];
-        let done = false;
-        for (let r = 0; !done; r++) for (let c = 0; c < cols && !done; c++) if (free(r, c, w, h)) {
-          for (let y = r; y < r + h; y++) { g[y] = g[y] || []; for (let x = c; x < c + w; x++) g[y][x] = 1; }
-          pos.set(el, r); rows = Math.max(rows, r + h); done = true;
-        }
-      }
-      const filled = (y) => Array.from({ length: cols }, (_, x) => g[y]?.[x] ? 1 : 0).reduce((s, v) => s + v, 0);
-      const ok = Array.from({ length: Math.max(0, rows - 1) }, (_, y) => filled(y) === cols).every(Boolean);
-      return { ok, pos, last: rows - 1, used: filled(rows - 1) };
-    };
-    const opts = (big ? (ph ? [[cols, 1]] : [[1, 2], [2, 1], [cols, 1]]) : [[0, 0]]).filter(([w]) => w <= cols);
-    let best = opts[opts.length - 1], res = null;
-    for (const o of opts) { const r = sim(...o); if (r.ok) { best = o; res = r; break; } }
-    res = res || sim(...best);
-    if (big) { big.style.gridColumn = `span ${best[0]}`; big.style.gridRow = `span ${best[1]}`; big.classList.toggle('low', !ph && best[1] === 1); big.classList.toggle('tall', !ph && best[0] === 1 && best[1] === 2); }
-    kids.forEach(el => { const ez = szOf(el); if (!ez) return; const [w, h] = [Math.min(SZ[ez][0], cols), ph ? 1 : SZ[ez][1]]; el.style.gridColumn = w > 1 ? `span ${w}` : ''; el.style.gridRow = h > 1 ? `span ${h}` : ''; el.classList.toggle('low', el.classList.contains('big') && h === 1); el.classList.toggle('tall', h === 2 && w === 1); el.classList.toggle('szb', h === 2); });
-    const lastRow = kids.filter(el => el !== big && !szOf(el) && res.pos.get(el) === res.last);
-    const spare = cols - res.used;
-    if (spare > 0 && lastRow.length) lastRow.forEach((el, i) => { const n = 1 + Math.floor(spare / lastRow.length) + (i < spare % lastRow.length ? 1 : 0); if (n > 1) el.style.gridColumn = `span ${n}`; });
+    for (const el of box.children) {
+      const big = el.classList.contains('big'), z = szOf(el) || (big ? 'b' : 'n');
+      let [w, h] = SZ[z] || SZ.n; w = Math.min(w, cols); if (ph) h = Math.min(h, 2);
+      el.style.gridColumn = `span ${w}`; el.style.gridRow = `span ${h}`;
+      el.classList.toggle('half', h === 1);
+      el.classList.toggle('low', big && h === 2);
+      el.classList.toggle('tall', big && h === 4 && w === 1);
+      el.classList.toggle('szb', !big && h === 4 && w === 2);
+    }
   };
   fit();
   if (S.homeFit) removeEventListener('resize', S.homeFit);
@@ -594,9 +576,10 @@ function homeTiles(main) {
   const rsMove = (e) => {
     if (!rsz) return;
     e.preventDefault();
-    const { el, left, top, cw, rh, cols } = rsz;
-    const w = Math.min(cols, e.clientX - left > cw * 1.45 ? 2 : 1), h = document.documentElement.classList.contains('ph') ? 1 : e.clientY - top > rh * 1.45 ? 2 : 1;
-    const z = w === 2 ? (h === 2 ? 'b' : 'w') : h === 2 ? 't' : 'n';
+    const { el, left, top, cw, unit, gap, cols } = rsz;
+    const w = Math.min(cols, e.clientX - left > cw * 1.45 ? 2 : 1);
+    const n = Math.max(1, Math.round((e.clientY - top + gap) / unit)), h = n <= 1 ? 1 : n <= 2 || document.documentElement.classList.contains('ph') ? 2 : 4;
+    const z = Object.keys(SZ).find(k => SZ[k][0] === w && SZ[k][1] === h) || 'n';
     if (z === rsz.z) return;
     rsz.z = z;
     const first = rects();
@@ -617,9 +600,8 @@ function homeTiles(main) {
       const r = el.getBoundingClientRect(), br = box.getBoundingClientRect(), sc = br.width / box.offsetWidth || 1;
       const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 4, gap = (parseFloat(getComputedStyle(box).columnGap) || 12) * sc;
       const cw = (br.width - gap * (cols - 1)) / cols;
-      const one = [...box.children].find(x => x !== el && !x.style.gridRow && !x.classList.contains('big'));
-      const rh = one ? one.getBoundingClientRect().height : 150 * sc;
-      rsz = { el, left: r.left, top: r.top, cw, rh, cols, z: szOf(el) || null };
+      const unit = ((parseFloat(getComputedStyle(box).gridAutoRows) || 69) + (parseFloat(getComputedStyle(box).rowGap) || 12)) * sc;
+      rsz = { el, left: r.left, top: r.top, cw, unit, gap, cols, z: szOf(el) || null };
       el.classList.add('trsz'); box.classList.add('resizing');
       addEventListener('pointermove', rsMove, { passive: false }); addEventListener('pointerup', rsEnd); addEventListener('pointercancel', rsEnd);
       return;
@@ -1494,18 +1476,21 @@ async function pageClient(id, main = $('#main')) {
   const wdh = [1, 2, 3, 4, 5, 6, 0].map(i => `<span>${t.days[i]}</span>`).join('');
   const months = [3, 2, 1, 0].map(k => { const x = new Date(Date.UTC(+td.slice(0, 4), +td.slice(5, 7) - 1 - k, 1)); return [x.getUTCFullYear(), x.getUTCMonth() + 1]; });
   let vTotal = 0;
+  const pers = [...(d.payments || []).filter(p => p.start_date && p.end_date && p.kind === 'membership').map(p => ({ s: p.start_date, e: p.end_date }))];
+  if (c.start_date && c.end_date && !pers.some(p => p.s === c.start_date && p.e === c.end_date)) pers.push({ s: c.start_date, e: c.end_date });
+  const inPer = (ds) => pers.find(p => ds >= p.s && ds <= p.e) || null;
   const cal = months.map(([y, m]) => {
     const mo = `${y}-${String(m).padStart(2, '0')}`, first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
     let n = 0, cells = '';
     for (let k = 0; k < first; k++) cells += '<i class="e"></i>';
-    for (let k = 1; k <= dim; k++) { const ds = `${mo}-${String(k).padStart(2, '0')}`, v = vd.has(ds); if (v) n++; cells += `<i class="${ds > td ? 'f' : v ? 'v' : ''} ${ds === td ? 't' : ''}" title="${dmy(ds)}${v ? ' · ' + t.cc.vWas : ''}">${k}</i>`; }
+    for (let k = 1; k <= dim; k++) { const ds = `${mo}-${String(k).padStart(2, '0')}`, v = vd.has(ds), pr = inPer(ds); if (v) n++; cells += `<i class="${v ? 'v' : ds > td ? 'f' : ''}${pr ? ' p' + (pr.s === ds ? ' ps' : '') + (pr.e === ds ? ' pe' : '') : ''} ${ds === td ? 't' : ''}" title="${dmy(ds)}${v ? ' · ' + t.cc.vWas : ''}${pr ? ' · ' + L('абонемент', 'članarina', 'membership') + ' ' + dmy(pr.s) + ' – ' + dmy(pr.e) : ''}">${k}</i>`; }
     vTotal += n;
     return `<div class="vm"><div class="vmh"><b>${mName(y, m)}</b><span class="${n ? 'on' : ''}">${n}</span></div><div class="vmw">${wdh}</div><div class="vmd">${cells}</div></div>`;
   }).join('');
   const lastV = d.visit_days.length ? d.visit_days.slice().sort().pop() : null;
   const from0 = `${months[0][0]}-${String(months[0][1]).padStart(2, '0')}-01`, since = c.created_at ? c.created_at.slice(0, 10) : from0;
   const weeks = Math.max(1, (new Date(td + 'T12:00:00Z') - new Date((since > from0 ? since : from0) + 'T12:00:00Z')) / 6048e5);
-  const vSum = `<div class="vsum"><span><small>${t.cc.vTot}</small><b>${vTotal}</b></span><span><small>${t.cc.vWeek}</small><b>${(vTotal / weeks).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span><span><small>${t.cc.vLast}</small><b>${lastV ? dmy(lastV) : '—'}</b></span><span class="vlg"><i class="v"></i>${t.cc.vWas}<i class="t"></i>${t.cc.vToday}</span></div>`;
+  const vSum = `<div class="vsum"><span><small>${t.cc.vTot}</small><b>${vTotal}</b></span><span><small>${t.cc.vWeek}</small><b>${(vTotal / weeks).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}</b></span><span><small>${t.cc.vLast}</small><b>${lastV ? dmy(lastV) : '—'}</b></span><span class="vlg"><i class="v"></i>${t.cc.vWas}<i class="p"></i>${L('Абонемент', 'Članarina', 'Membership')}<i class="t"></i>${t.cc.vToday}</span></div>`;
   main.innerHTML = `<div class="ph1"><h1><small><a href="#/clients">${t.cc.crumb}</a> › ${esc(c.name)}</small>${esc(c.name)}</h1>
     <div class="acts">${can('clients') ? `<a class="b w" href="#/client/${c.id}/edit">${ic('edit')}${t.cc.edit}</a><button class="b w" id="acc">${ic('qr')}${t.cc.access}</button>` : ''}
       ${can('checkin') ? `<button class="b ${c.in_gym ? 'w' : 'k'}" id="tg">${ic(c.in_gym ? 'logout' : 'login')}${c.in_gym ? t.cc.checkout : t.cc.checkin}</button>` : ''}
@@ -1829,8 +1814,8 @@ function debtPay(cid, name, done) {
   api(`/api/admin/clients/${cid}/debt`).then(d => {
     const dlg = modal(`<div class="mh"><div><h2>${L('Оплата мини-бара', 'Plaćanje mini-bara', 'Mini-bar payment')}</h2><small>${esc(name)}</small></div><button class="x" data-close>${ic('x')}</button></div>
       <div class="mb">${d.list.map(x => `<div class="dbr"><span class="mono muted">${hm(x.created_at)}</span><span>${esc(x.items || '')}</span><b class="mono">${din(x.total)} ${cu()}</b></div>`).join('')}
-        <div class="dbr dbt"><span></span><span>${L('Итого к оплате', 'Ukupno za plaćanje', 'Total due')}</span><b class="mono">${din(d.total)} ${cu()}</b></div></div>
-      <div class="mf"><button class="b w" data-close>${t.reg.cancel}</button><button class="b w" data-dp="card">${ic('card')}${L('Оплатил картой', 'Platio karticom', 'Paid by card')}</button><button class="b o" data-dp="cash">${ic('cash')}${L('Оплатил наличными', 'Platio gotovinom', 'Paid in cash')}</button></div>`, { cls: 'sm' });
+        <div class="dbr dbt"><span></span><span>${L('Итого к оплате', 'Ukupno za plaćanje', 'Total due')}</span><b class="mono">${din(d.total)} ${cu()}</b></div>
+        <div class="dbacts"><button class="b w big" data-close>${t.reg.cancel}</button><button class="b w big" data-dp="card">${ic('card')}${L('Оплатил картой', 'Platio karticom', 'Paid by card')}</button><button class="b o big" data-dp="cash">${ic('cash')}${L('Оплатил наличными', 'Platio gotovinom', 'Paid in cash')}</button></div></div>`, { cls: 'dbm' });
     $$('[data-dp]', dlg).forEach(b => b.onclick = async () => { try { await api(`/api/admin/clients/${cid}/debt/pay`, { method: 'POST', body: { method: b.dataset.dp } }); dlg.close(); toast(L('Оплачено — клиент может выйти по QR', 'Plaćeno — član može izaći preko QR', 'Paid — the member can exit by QR'), 'ok'); done?.(); } catch (e) { toast(errMsg(e), 'bad'); } });
   }).catch(e => toast(errMsg(e), 'bad'));
 }
