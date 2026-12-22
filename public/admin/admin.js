@@ -1028,6 +1028,9 @@ async function doorPrint(el, alive, cleanup) {
 const CSV_IC = fileIc('#1f6fc5', 'CSV');
 const JSON_IC = fileIc('#7b3fd0', 'JSON', 5.1);
 const VCF_IC = '<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><rect x="2" y="4" width="20" height="16" rx="3" fill="#ea6a1f"/><circle cx="8.4" cy="10.3" r="2.5" fill="#fff"/><path d="M4.6 16.8c.5-2.2 2-3.4 3.8-3.4s3.3 1.2 3.8 3.4z" fill="#fff"/><rect x="13.4" y="8.6" width="5.8" height="1.7" rx=".85" fill="#fff"/><rect x="13.4" y="11.7" width="5.8" height="1.7" rx=".85" fill="#fff" fill-opacity=".8"/><rect x="13.4" y="14.8" width="3.8" height="1.7" rx=".85" fill="#fff" fill-opacity=".6"/></svg>';
+const sortRows = (rows, key, dir) => { const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true }); return rows.slice().sort((a, b) => { const x = key(a), y = key(b); const r = typeof x === 'string' || typeof y === 'string' ? coll.compare(String(x ?? ''), String(y ?? '')) : (x ?? -Infinity) - (y ?? -Infinity); return dir === 'desc' ? -r : r; }); };
+const sortHdr = (stt, attr) => (k, label) => `<button class="sth ${stt.k === k ? 'on' : ''}" ${attr}="${k}">${esc(label)}${SORT_IC[stt.k === k ? stt.dir : '']}</button>`;
+const sortBind = (root, stt, attr, numeric, redraw) => $$(`[${attr}]`, root).forEach(b => b.onclick = (e) => { e.stopPropagation(); const k = b.getAttribute(attr); if (stt.k === k) stt.dir = stt.dir === 'asc' ? 'desc' : 'asc'; else { stt.k = k; stt.dir = numeric.includes(k) ? 'desc' : 'asc'; } redraw(); });
 const SORT_IC = { '': '<svg class="ic so" viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>', asc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', desc: '<svg class="ic so on" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' };
 const CARET = '<svg class="ic cr" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
 function ddMenu(anchor, html, onPick, cls = '') {
@@ -1105,7 +1108,7 @@ async function pageClients(main, alive) {
   const stName = (k) => k === 'frozen' ? L('Заморожен', 'Zamrznuta', 'Frozen') : k === 'future' ? L('Начнётся позже', 'Počinje kasnije', 'Starts later') : t.st[k];
   const qs = (extra = {}) => new URLSearchParams(Object.entries({ filter, q, status: st.status, plan: st.plan, sort: st.sort, dir: st.dir, ...extra }).filter(([, v]) => v !== '' && v != null)).toString();
   const hdr = (k, label) => `<button class="sth ${st.sort === k ? 'on' : ''}" data-s="${k}">${esc(label)}${SORT_IC[st.sort === k ? st.dir : '']}</button>`;
-  const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k || cur ? 'on' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
+  const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k ? 'on' : ''} ${cur ? 'fl' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
   let last = null, seq = 0;
   const canDel = can('clients_delete'), sel = new Map();
   let selMode = false;
@@ -1447,19 +1450,23 @@ async function pageStaff(main, alive) {
   const now = d.staff.filter(s => s.at_work);
   const total = d.staff.reduce((a, s) => a + s.minutes, 0);
   const cols = 'grid-template-columns:minmax(0,1.6fr) 150px 170px 110px 110px 36px';
+  const sst = S.stfSort || (S.stfSort = { k: 'name', dir: 'asc' }), sh = sortHdr(sst, 'data-ss');
+  const SK = { name: s => s.name, role: s => s.role || '', now: s => s.at_work || '', days: s => s.days_count, hours: s => s.minutes };
+  const staffRows = sortRows(d.staff, SK[sst.k] || SK.name, sst.dir);
   main.innerHTML = `<div class="ph1"><h1><small>${L('Учёт рабочего времени', 'Evidencija radnog vremena', 'Working time')}</small>${t.nav.staff}</h1>
     <div class="acts"><button class="b w" id="pm">‹</button><b style="min-width:170px;text-align:center;text-transform:capitalize">${esc(mName(st.month))}</b><button class="b w" id="nm" ${st.month >= localToday().slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
     <div class="kp"><div class="kpi lm"><div class="k">${L('Сейчас на работе', 'Sada na poslu', 'At work now')}</div><div class="v">${now.length}</div><div class="d">${esc(now.map(s => s.first_name).join(', ') || '—')}</div></div>
       <div class="kpi"><div class="k">${L('Сотрудников', 'Zaposlenih', 'Staff')}</div><div class="v">${d.staff.length}</div></div>
       <div class="kpi"><div class="k">${L('Часов за месяц', 'Sati ovog meseca', 'Hours this month')}</div><div class="v">${hh(total)}</div></div></div>
-    <div class="cardw tbl">${d.staff.length ? `<div class="tr th stfh" style="${cols}"><span>${L('Сотрудник', 'Zaposleni', 'Employee')}</span><span>${L('Должность', 'Pozicija', 'Position')}</span><span>${L('Сейчас', 'Sada', 'Now')}</span><span>${L('Дней', 'Dana', 'Days')}</span><span>${L('Часов', 'Sati', 'Hours')}</span><span></span></div>` +
-      d.staff.map(s => `<div class="tr stfr" data-id="${s.id}" style="${cols};cursor:pointer"><span class="who">${avatar(s)}<span><b>${esc(s.name)}</b><small>№ ${s.id} · ${esc(s.phone || '')}</small></span></span><span class="muted">${esc(s.role || '—')}</span>
+    <div class="cardw tbl">${d.staff.length ? `<div class="tr th stfh" style="${cols}">${sh('name', L('Сотрудник', 'Zaposleni', 'Employee'))}${sh('role', L('Должность', 'Pozicija', 'Position'))}${sh('now', L('Сейчас', 'Sada', 'Now'))}${sh('days', L('Дней', 'Dana', 'Days'))}${sh('hours', L('Часов', 'Sati', 'Hours'))}<span></span></div>` +
+      staffRows.map(s => `<div class="tr stfr" data-id="${s.id}" style="${cols};cursor:pointer"><span class="who">${avatar(s)}<span><b>${esc(s.name)}</b><small>№ ${s.id} · ${esc(s.phone || '')}</small></span></span><span class="muted">${esc(s.role || '—')}</span>
         <span>${s.at_work ? `<span class="pill ok">● ${L('на работе с', 'na poslu od', 'at work since')} ${hm(s.at_work)}</span>` : '<span class="muted">—</span>'}</span><span class="mono">${s.days_count}</span><span class="mono"><b>${hh(s.minutes)}</b></span><span>${ic(st.open === s.id ? 'x' : 'arrow', 'ic tiny')}</span></div>
         ${st.open === s.id ? `<div class="stfd">${s.days.length ? `<div class="tr th stfdr" style="grid-template-columns:150px 110px 110px 110px minmax(0,1fr)"><span>${L('Дата', 'Datum', 'Date')}</span><span>${L('Пришёл', 'Došao', 'In')}</span><span>${L('Ушёл', 'Otišao', 'Out')}</span><span>${L('Часов', 'Sati', 'Hours')}</span><span></span></div>` + s.days.map(x => `<div class="tr stfdr" style="grid-template-columns:150px 110px 110px 110px minmax(0,1fr);min-height:40px"><span class="mono">${dmy(x.date)} <span class="muted">${t.days[new Date(x.date + 'T12:00:00Z').getUTCDay()]}</span></span><span class="mono">${hm(x.from)}</span><span class="mono">${x.open ? `<span class="pill ok">${L('на работе', 'na poslu', 'at work')}</span>` : x.to ? hm(x.to) : '—'}</span><span class="mono"><b>${hh(x.minutes)}</b></span><span class="muted">${x.auto ? L('уход не отмечен — закрыто автоматически', 'odlazak nije zabeležen — zatvoreno automatski', 'no check-out — closed automatically') : ''}</span></div>`).join('') : `<div class="empty">${L('В этом месяце не приходил', 'Ovog meseca nije dolazio', 'No days this month')}</div>`}</div>` : ''}`).join('')
       : `<div class="empty" style="padding:28px;line-height:1.6">${L('Сотрудников пока нет. Откройте карточку человека в «Клиентах» и нажмите «Тариф «Сотрудник»». После этого он отмечает приход и уход тем же QR-кодом на двери.', 'Još nema zaposlenih. Otvorite karton osobe u „Članovima“ i pritisnite „Tarif „Zaposleni““. Posle toga dolazak i odlazak beleži istim QR kodom na vratima.', 'No staff yet. Open a person’s card in “Members” and press “Staff rate”. They then check in and out with the same QR code at the door.')}</div>`}</div>`;
   $('#pm').onclick = () => shift(-1);
   $('#nm').onclick = () => shift(1);
   $$('.stfr', main).forEach(r => r.onclick = () => { st.open = st.open === +r.dataset.id ? null : +r.dataset.id; render(); });
+  sortBind(main, sst, 'data-ss', ['now', 'days', 'hours'], render);
   onLive = (type) => { if (type === 'visit') render(); };
 }
 async function pageClient(id, main = $('#main')) {
@@ -1828,6 +1835,8 @@ async function pageBar(main, alive) {
     if (!alive()) return;
     const sum = [...cart.values()].reduce((s, x) => s + x.qty * x.p.price, 0);
     const stkCols = can('bar_manage') ? 'minmax(0,1fr) 110px 90px 250px' : 'minmax(0,1fr) 110px 90px';
+    const kst = S.stkSort || (S.stkSort = { k: 'name', dir: 'asc' }), kh = sortHdr(kst, 'data-ks');
+    const KK = { name: p => p.name, price: p => p.price, left: p => p.stock };
     main.innerHTML = `<div class="ph1"><h1><small>${t.bar.sub}</small>${t.bar.title}</h1>
       <div class="acts">${can('export') ? `<button class="b xsel" id="bxl" title="${esc(t.bar.repT)}">${PDF_IC}<span class="xl">${t.bar.rep}</span><span class="xcr">${CARET}</span></button>` : can('bar_sell') ? `<button class="b fp" id="bpdf" title="${esc(t.bar.pdfT)}">${PDF_IC}${t.bar.pdf}</button>` : ''}${can('bar_manage') ? `<button class="b o np" id="np">${ic('add')}${t.bar.add}</button>` : ''}</div></div>
       ${d.shift_open === false ? `<div class="shcl">${ic('lock')}<div><b>${L('Смена закрыта', 'Smena je zatvorena', 'The shift is closed')}</b><small>${L('Продавать и принимать оплату нельзя, пока смена не открыта', 'Prodaja i naplata nisu mogući dok smena nije otvorena', 'You can’t sell or take payments until the shift is open')}</small></div><button class="b g sm" id="bso">${ic('check')}${L('Открыть смену', 'Otvori smenu', 'Open shift')}</button></div>` : ''}
@@ -1837,8 +1846,8 @@ async function pageBar(main, alive) {
         <div style="display:flex;flex-direction:column;gap:16px">
           ${can('bar_sell') ? `<div class="prods">${d.products.map(p => `<button class="prod ${p.stock <= 0 ? 'out' : ''}" data-p="${p.id}" ${p.stock <= 0 || (cart.get(p.id)?.qty || 0) >= p.stock ? 'disabled' : ''}>${cart.get(p.id) ? `<span class="q">${cart.get(p.id).qty}</span>` : ''}<b>${esc(p.name)}</b><span class="st ${p.stock <= p.min_stock ? 'low' : ''}">${p.stock <= 0 ? t.bar.outSt : `${t.bar.left}: ${p.stock}${p.stock <= p.min_stock ? ' · ' + t.bar.low : ''}`}</span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}</div>` : ''}
           <div class="cardw tbl stk ${can('bar_manage') ? '' : 'nom'}"><div class="ch"><h3>${t.bar.stock}</h3></div>
-            <div class="tr th" style="grid-template-columns:${stkCols}"><span>${t.bar.name}</span><span>${t.bar.price}</span><span>${t.bar.left}</span>${can('bar_manage') ? '<span></span>' : ''}</div>
-            ${d.products.map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} ${cu()}</span>
+            <div class="tr th" style="grid-template-columns:${stkCols}">${kh('name', t.bar.name)}${kh('price', t.bar.price)}${kh('left', t.bar.left)}${can('bar_manage') ? '<span></span>' : ''}</div>
+            ${sortRows(d.products, KK[kst.k] || KK.name, kst.dir).map(p => `<div class="tr ${p.stock <= 0 ? 'zero' : ''}" style="grid-template-columns:${stkCols}"><b>${esc(p.name)}</b><span class="mono">${din(p.price)} ${cu()}</span>
               <span>${p.stock <= p.min_stock ? `<span class="pill bad">${p.stock}</span>` : `<span class="mono">${p.stock}</span>`}</span>
               ${can('bar_manage') ? `<span class="acts" style="justify-content:flex-end"><button class="b w sm" data-rc="${p.id}">${ic('box', 'ic tiny')}<span class="bt">${t.bar.recv}</span></button><button class="b w sm" data-ct="${p.id}" title="${esc(t.bar.countT)}">${t.bar.countBtn}</button><button class="b w sm" style="width:34px;padding:0" data-ed="${p.id}">${ic('edit', 'ic tiny')}</button></span>` : ''}</div>`).join('')}</div>
         </div>
@@ -1880,6 +1889,7 @@ async function pageBar(main, alive) {
       $$('#bcr a').forEach(a => a.onmousedown = () => { client = { id: +a.dataset.c, name: a.dataset.n }; bc.value = client.name; box.hidden = true; if (pm === 'debt') load(); });
     }, 150); }; }
     $('#np') && ($('#np').onclick = () => productModal(null, load));
+    sortBind(main, kst, 'data-ks', ['price', 'left'], load);
     $$('[data-ed]').forEach(b => b.onclick = () => productModal(prods[b.dataset.ed], load));
     $$('[data-ct]').forEach(b => b.onclick = () => {
       const p = prods[b.dataset.ct];

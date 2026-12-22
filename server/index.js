@@ -456,6 +456,7 @@ C('GET', '/api/app/history', ({ client, query }) => {
   return {
     month,
     visits: qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ? ORDER BY checkin_at DESC", client.id, month),
+    periods: (() => { const a = month + '-01', b = month + '-31'; const ps = qa("SELECT start_date s, end_date e FROM payments WHERE client_id = ? AND kind = 'membership' AND start_date IS NOT NULL AND end_date IS NOT NULL AND start_date <= ? AND end_date >= ?", client.id, b, a); const c = q1('SELECT start_date, end_date FROM clients WHERE id = ?', client.id); if (c?.start_date && c?.end_date && c.start_date <= b && c.end_date >= a && !ps.some(p => p.s === c.start_date && p.e === c.end_date)) ps.push({ s: c.start_date, e: c.end_date }); return ps; })(),
   };
 });
 C('POST', '/api/app/scan', ({ client, body }) => {

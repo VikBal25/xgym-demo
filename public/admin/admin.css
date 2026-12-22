@@ -1785,3 +1785,10 @@ html.ph .home .tiles{grid-auto-rows:66px}
 .dbacts{display:grid;grid-template-columns:auto 1fr 1fr;gap:10px;margin-top:22px}
 .dbacts .b{white-space:nowrap;justify-content:center;min-width:0}
 html.ph .dbacts{grid-template-columns:1fr}
+.tr.th .sth.on,.tr.th .sth.dd.on{background:#111!important;color:#fff!important;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.tr.th .sth.on .ic,.tr.th .sth.on .ic.so.on{color:var(--lime)!important;opacity:1}
+.tr.th .sth.dd.fl:not(.on){background:#f1f6d6;color:#111;box-shadow:inset 0 0 0 1.5px #c9d98a}
+:root[data-theme=dark] .tr.th .sth.on,:root[data-theme=dark] .tr.th .sth.dd.on{background:var(--lime)!important;color:#111!important}
+:root[data-theme=dark] .tr.th .sth.on .ic,:root[data-theme=dark] .tr.th .sth.on .ic.so.on{color:#111!important}
+:root[data-theme=dark] .tr.th .sth.dd.fl:not(.on){background:#2a2f14;color:#fff;box-shadow:inset 0 0 0 1.5px #55621f}
+.tr.th .sth{margin:0 -4px;padding:5px 10px}
