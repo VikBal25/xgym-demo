@@ -937,7 +937,8 @@ const HB_KEYS = ['actions', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
 const CPOS = ['bottom', 'left', 'right'];
 const homeBlocks = () => { const h = getSetting(db, 'home_blocks'); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
 A('GET', '/api/admin/home-blocks', null, () => homeBlocks());
-A('PUT', '/api/admin/home-blocks', 'settings', ({ body }) => {
+A('PUT', '/api/admin/home-blocks', null, ({ body, admin }) => {
+  if (body.hidden !== undefined && !can(admin, 'settings')) fail(403, 'forbidden');
   const cur = homeBlocks();
   const next = { hidden: body.hidden !== undefined ? [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => HB_KEYS.includes(k)))] : cur.hidden, cash_pos: CPOS.includes(body.cash_pos) ? body.cash_pos : cur.cash_pos };
   setSetting(db, 'home_blocks', next);
@@ -949,7 +950,7 @@ const TSZ = ['s', 'sw', 'n', 'w', 'n3', 'w3', 't', 'b'];
 const cleanSizes = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, x]) => HOME_KEYS.includes(k) && TSZ.includes(x)));
 const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [], sizes: cleanSizes(h?.sizes) }; };
 A('GET', '/api/admin/home-layout', null, () => homeLayout());
-A('PUT', '/api/admin/home-layout', 'settings', ({ body, admin }) => {
+A('PUT', '/api/admin/home-layout', null, ({ body, admin }) => {
   const cur = homeLayout(), clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter(k => HOME_KEYS.includes(k)))];
   const next = { order: body.order !== undefined ? clean(body.order) : cur.order, hidden: body.hidden !== undefined ? clean(body.hidden) : cur.hidden, sizes: body.sizes !== undefined ? cleanSizes(body.sizes) : cur.sizes };
   setSetting(db, 'home_layout', next);

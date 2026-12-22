@@ -285,6 +285,23 @@ function globalSearch() {
   };
   inp.onblur = () => setTimeout(() => { items = []; draw(); }, 200);
 }
+const CLR_SEL = '#gs, #ms, #cq:not([type=number]), #a_q, #pf_q, #bc';
+const clrPlace = (inp) => { const b = inp._clr; if (!b) return; const p = inp.offsetParent; if (!p) return; b.hidden = !inp.value; inp.parentElement.classList.toggle('hasv', !!inp.value); const ir = inp.getBoundingClientRect(), pr = p.getBoundingClientRect(), k = pr.width / (p.offsetWidth || pr.width) || 1; b.style.top = ((ir.top - pr.top) / k + (inp.offsetHeight - 28) / 2) + 'px'; b.style.left = ((ir.right - pr.left) / k - 34) + 'px'; };
+const clrAttach = (inp) => {
+  if (inp._clr) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sclr'; b.hidden = true; b.tabIndex = -1;
+  b.setAttribute('aria-label', L('Очистить', 'Obriši', 'Clear')); b.title = L('Очистить поиск', 'Obriši pretragu', 'Clear search');
+  b.innerHTML = '<svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); clrPlace(inp); };
+  inp._clr = b; inp.insertAdjacentElement('afterend', b);
+  if (getComputedStyle(inp.offsetParent || inp.parentElement).position === 'static') inp.parentElement.style.position = 'relative';
+  inp.classList.add('hclr');
+  inp.addEventListener('input', () => clrPlace(inp));
+  requestAnimationFrame(() => clrPlace(inp));
+};
+new MutationObserver(() => { document.querySelectorAll(CLR_SEL).forEach(i => { clrAttach(i); clrPlace(i); }); }).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', () => document.querySelectorAll(CLR_SEL).forEach(clrPlace));
 document.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); $('#gs')?.focus(); } });
 
 function connectEvents() {
@@ -376,12 +393,12 @@ async function pageHome(main, alive) {
   ].filter(Boolean);
   main.innerHTML = `<div class="home">
     <div class="hello"><div class="hl"><p>${t.days[new Date(td + 'T12:00:00Z').getUTCDay()]}, ${longDate(td)} · ${open ? t.open(...d.today_hours) : t.closed}</p><h1>${esc(t.hello(S.me.name.split(' ')[0]))}</h1></div>
-      ${can('settings') ? `<div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div>` : ''}</div>
+      <div class="hed"><span class="hlay"><button class="hib" id="hed">${MOVE_IC}</button></span></div></div>
     ${hkStats.length ? `<div class="hk hks" style="grid-template-columns:repeat(${hkStats.length},1fr)">${hkStats.join('')}</div>` : ''}
     ${(() => { const cp = hbOn('cash') ? (S.homeBlk?.cash_pos || 'bottom') : 'bottom';
       const QA = { a_arrive: 'arrive', a_guest: 'guest', a_pay: 'pay' };
       const tl = `<div class="tiles" id="tiles">${defs.map(([k]) => { let h = tile(...TL[k]).replace('data-k="barS"', 'data-k="bar"'); if (QA[k]) h = h.replace(`data-k="${k}"`, `data-k="${k}" data-qa="${QA[k]}"`); if (k === 'a_guest') h = h.replace(`<small>${t.tiles.a_guest[1]}</small>`, `<small>${t.tiles.a_guest[1]} · ${gp} ${cu()}</small>`); return h; }).join('')}</div>`;
-      const pb = can('settings') ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas”', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['bottom', L('Снизу', 'Dole', 'Bottom')], ['right', L('Справа', 'Desno', 'Right')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
+      const pb = true ? `<div class="cposb"><span>${MOVE_IC}${L('Где показывать «Кассу за сегодня»', 'Gde prikazati „Kasu za danas”', 'Where to show “Today’s takings”')}</span><div class="segl">${[['left', L('Слева', 'Levo', 'Left')], ['bottom', L('Снизу', 'Dole', 'Bottom')], ['right', L('Справа', 'Desno', 'Right')]].map(([k, n]) => `<button type="button" data-cp="${k}" class="${cp === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : '';
       const dc = hbOn('cash') ? `<div class="dcwrap ${cp === 'bottom' ? '' : 'vert'}">${pb}<div class="dayc" id="dayc"></div></div>` : '';
       return cp === 'bottom' ? tl + dc : `<div class="hbody cp-${cp}">${cp === 'left' ? dc + tl : tl + dc}</div>`; })()}</div>`;
   dayCash($('#dayc', main));
