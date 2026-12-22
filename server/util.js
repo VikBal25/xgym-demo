@@ -13,6 +13,12 @@ export function addDays(date, n) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+export function addMonths(date, n) {
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last), 12)).toISOString().slice(0, 10);
+}
+export const planMonths = (days) => days === 365 ? 12 : days % 30 === 0 ? days / 30 : 0;
+export const planEnd = (start, days) => planMonths(days) ? addMonths(start, planMonths(days)) : addDays(start, days - 1);
 export const daysBetween = (a, b) => Math.round((Date.parse(b.slice(0, 10) + 'T12:00:00Z') - Date.parse(a.slice(0, 10) + 'T12:00:00Z')) / 86400000);
 export const weekday = (date) => new Date(date.slice(0, 10) + 'T12:00:00Z').getUTCDay();
 export const minutesBetween = (a, b) => Math.round((Date.parse(b.replace(' ', 'T') + 'Z') - Date.parse(a.replace(' ', 'T') + 'Z')) / 60000);

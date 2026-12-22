@@ -9,7 +9,7 @@ import { openDb, getSetting, setSetting, ALL_PERMS } from './db.js';
 import { makeVapid, sendPush } from './push.js';
 import { Pdf, textWidth } from './pdf.js';
 import { sendMail, smtpConf } from './mail.js';
-import { nowLocal, today, addDays, daysBetween, weekday, minutesBetween, hashPassword, checkPassword, token, sha, shortCode, signToken, readToken, derive } from './util.js';
+import { nowLocal, today, addDays, addMonths, planEnd, daysBetween, weekday, minutesBetween, hashPassword, checkPassword, token, sha, shortCode, signToken, readToken, derive } from './util.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
@@ -352,12 +352,13 @@ const baseUrl = (req) => PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'h
 function clientDto(c, lang = 'sr') {
   const plan = c.plan_id ? q1('SELECT * FROM plans WHERE id = ?', c.plan_id) : null;
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", c.id);
+  const per0 = c.end_date ? q1("SELECT MIN(start_date) s FROM payments WHERE client_id = ? AND kind = 'membership' AND end_date >= ? AND start_date IS NOT NULL", c.id, today())?.s : null;
   return {
     id: c.id, first_name: c.first_name, last_name: c.last_name, name: clientName(c), phone: c.phone, birthday: c.birthday,
     address: c.address, note: c.note, gender: c.gender, has_photo: !!c.has_photo, card_no: c.card_no, lang: c.lang, staff: !!c.staff, staff_role: c.staff_role || null, custom_price: c.custom_price || null,
     consent_data: !!c.consent_data, consent_bday: !!c.consent_bday,
     plan_id: c.plan_id, plan: plan ? { id: plan.id, code: plan.code, name: planName(plan, lang), days: plan.days, price: plan.price } : null,
-    start_date: c.start_date, end_date: c.end_date, created_at: c.created_at, ...membership(c),
+    start_date: c.start_date, end_date: c.end_date, period_days: per0 && per0 <= c.end_date ? daysBetween(per0, c.end_date) + 1 : null, created_at: c.created_at, ...membership(c),
     in_gym: open ? { visit_id: open.id, since: open.checkin_at, keys: keysOf(open), unpaid: open.reason === 'unpaid' } : null,
   };
 }
@@ -366,8 +367,11 @@ try { db.exec('ALTER TABLE sales ADD COLUMN paid_at TEXT'); } catch {}
 try { db.exec('ALTER TABLE sales ADD COLUMN paid_by INTEGER'); } catch {}
 const debtOf = (cid) => {
   const list = cid ? qa("SELECT s.id, s.created_at, s.total, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at", cid) : [];
-  return { total: list.reduce((a, x) => a + x.total, 0), list };
+  const lines = list.length ? qa("SELECT s.id sale_id, s.created_at at, p.name, i.qty, i.price, i.qty * i.price sum FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p ON p.id = i.product_id WHERE s.client_id = ? AND s.method = 'debt' ORDER BY s.created_at, i.rowid", cid) : [];
+  return { total: list.reduce((a, x) => a + x.total, 0), list, lines };
 };
+const debtMap = () => new Map(qa("SELECT client_id id, SUM(total) t FROM sales WHERE method = 'debt' AND client_id IS NOT NULL GROUP BY client_id HAVING SUM(total) > 0").map(x => [x.id, x.t]));
+const debtors = () => qa("SELECT c.*, SUM(s.total) debt, MIN(s.created_at) since FROM sales s JOIN clients c ON c.id = s.client_id WHERE s.method = 'debt' GROUP BY c.id HAVING SUM(s.total) > 0 ORDER BY debt DESC").map(c => ({ id: c.id, name: clientName(c), phone: c.phone, total: c.debt, since: c.since, lines: debtOf(c.id).lines }));
 function toggleVisit(client, source, adminId, keys) {
   const now = nowLocal();
   const open = q1("SELECT * FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL ORDER BY id DESC LIMIT 1", client.id);
@@ -449,7 +453,8 @@ C('GET', '/api/app/me', ({ client, query }) => {
   const st = q1("SELECT COUNT(*) n, SUM((julianday(checkout_at) - julianday(checkin_at)) * 1440) mins FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", client.id, month);
   const last = qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' ORDER BY checkin_at DESC LIMIT 5", client.id);
   const week = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", client.id, addDays(td, -((weekday(td) + 6) % 7))).n;
-  return { debt: debtOf(client.id).total, client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
+  const dbt = debtOf(client.id);
+  return { debt: dbt.total, debt_list: dbt.lines.map(({ at, name, qty, price, sum }) => ({ at, name, qty, price, sum })), client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
 });
 C('GET', '/api/app/history', ({ client, query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
@@ -864,6 +869,65 @@ function reportPdf(day) {
   brk(20); pdf.text(L0, y, `${gym.name || 'X-GYM'} · izveštaj je napravljen automatski ${dmyS(today())} u ${nowLocal().slice(11, 16)}`, { size: 8, color: '#aaaaaa' });
   return { pdf: pdf.build(`X-GYM izveštaj ${dmyS(day)}`), data: d, name: `X-GYM_izvestaj_${day}.pdf` };
 }
+const MES_SR = ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'];
+const mesSr = (mo) => `${MES_SR[+mo.slice(5, 7) - 1]} ${mo.slice(0, 4)}.`;
+function debtsPdf(mo) {
+  const list = debtors(), total = list.reduce((a, x) => a + x.total, 0), pdf = new Pdf();
+  const L0 = 40, R0 = pdf.W - 40, CW = R0 - L0, MUT = '#77777a';
+  pdf.rect(0, 0, pdf.W, 92, '#111111');
+  pdf.rect(0, 92, pdf.W, 4, '#ff6a1a');
+  pdf.text(L0, 44, 'X-GYM', { size: 26, bold: true, color: '#ffffff' });
+  pdf.text(L0 + textWidth('X-GYM', 26, true) + 10, 44, 'Dužnici', { size: 15, color: '#d8ff3a', bold: true });
+  pdf.text(L0, 68, `${mesSr(mo)} · stanje ${dmyS(today())} u ${nowLocal().slice(11, 16)}`, { size: 10.5, color: '#cfcfcf' });
+  pdf.text(R0, 44, nf(total) + ' din', { size: 20, bold: true, color: '#ffffff', align: 'right' });
+  pdf.text(R0, 66, `ukupan dug · članova: ${list.length}`, { size: 9.5, color: '#9a9a9a', align: 'right' });
+  let y = 118;
+  const X = { at: L0 + 8, name: L0 + 120, qty: R0 - 190, price: R0 - 95, sum: R0 - 8 };
+  const brk = (h) => { if (y + h > pdf.H - 50) { pdf.add(); y = 50; } };
+  if (!list.length) { pdf.rect(L0, y, CW, 28, '#e3f4e8', 6); pdf.text(L0 + 12, y + 18, 'Nema dužnika — svi su platili.', { size: 11, bold: true, color: '#1d7a46' }); }
+  for (const c of list) {
+    brk(66);
+    pdf.rect(L0, y, CW, 26, '#f4f4ef', 6);
+    pdf.text(L0 + 8, y + 17, `${c.name} · br. ${c.id}`, { size: 11, bold: true, maxW: 270 });
+    pdf.text(L0 + 290, y + 17, c.phone || '', { size: 9.5, color: MUT });
+    pdf.text(R0 - 8, y + 17, nf(c.total) + ' din', { size: 11.5, bold: true, color: '#b3261e', align: 'right' });
+    y += 40;
+    [['at', 'Datum i vreme'], ['name', 'Artikal'], ['qty', 'Kol.'], ['price', 'Cena'], ['sum', 'Iznos']].forEach(([k, t]) => pdf.text(X[k], y, t, { size: 8.5, bold: true, color: MUT, align: ['at', 'name'].includes(k) ? 'left' : 'right' }));
+    y += 6;
+    for (const l of c.lines) {
+      brk(20);
+      pdf.text(X.at, y + 11, `${dmyS(l.at.slice(0, 10))} ${l.at.slice(11, 16)}`, { size: 9.5 });
+      pdf.text(X.name, y + 11, l.name, { size: 9.5, maxW: 200 });
+      pdf.text(X.qty, y + 11, String(l.qty), { size: 9.5, align: 'right' });
+      pdf.text(X.price, y + 11, nf(l.price), { size: 9.5, align: 'right' });
+      pdf.text(X.sum, y + 11, nf(l.sum), { size: 9.5, bold: true, align: 'right' });
+      y += 17; pdf.line(L0, y - 2, R0, y - 2, '#e6e6e0');
+    }
+    y += 16;
+  }
+  return { pdf: pdf.build(`X-GYM dužnici ${mo}`), name: `X-GYM_duznici_${mo}.pdf`, list, total };
+}
+async function sendDebts(mo, to) {
+  const r = debtsPdf(mo);
+  const text = r.list.length ? `X-GYM · dužnici za ${mesSr(mo)}\n\nUkupan dug: ${nf(r.total)} din\nČlanova: ${r.list.length}\n\n${r.list.map(c => `${c.name} (br. ${c.id}) — ${nf(c.total)} din`).join('\n')}\n\nDetaljan spisak je u PDF prilogu.` : `X-GYM · dužnici za ${mesSr(mo)}\n\nNema dužnika — svi su platili.`;
+  await sendMail({ to, subject: `X-GYM dužnici — ${mesSr(mo)}`, text, attachments: [{ name: r.name, type: 'application/pdf', data: r.pdf }] });
+}
+let debtBusy = false;
+async function debtsTick() {
+  if (debtBusy) return;
+  const c = repCfg();
+  if (!c.confirmed || !c.email || !smtpConf()) return;
+  const td = today(), now = nowLocal(), lastDay = addDays(td, 1).slice(8) === '01', close = hoursFor(td)?.[1] || '20:00';
+  const mins = (x) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
+  const mo = lastDay && mins(now.slice(11, 16)) >= Math.min(mins(close) + 15, 1439) ? td.slice(0, 7) : +td.slice(8) <= 3 ? addMonths(td.slice(0, 7) + '-01', -1).slice(0, 7) : null;
+  if (!mo || c.debt_last === mo || (c.debt_try && c.debt_try > nowLocal(new Date(Date.now() - 30 * 60000)))) return;
+  debtBusy = true;
+  try { await sendDebts(mo, c.email); setSetting(db, 'report_mail', { ...repCfg(), debt_last: mo, debt_try: null }); }
+  catch (e) { setSetting(db, 'report_mail', { ...repCfg(), debt_try: nowLocal(), last_err: String(e.message || e).slice(0, 200) }); }
+  finally { debtBusy = false; }
+}
+setInterval(() => { debtsTick().catch(() => {}); }, 60000).unref?.();
+A('GET', '/api/admin/debts/pdf', 'bar_sell', () => { const r = debtsPdf(today().slice(0, 7)); return { __download: { name: r.name, type: 'application/pdf', body: r.pdf } }; });
 const repCfg = () => { const r = getSetting(db, 'report_mail'); return r && typeof r === 'object' ? r : { email: '', confirmed: false }; };
 const validMail = (e) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
 async function sendReport(day, to) {
@@ -908,7 +972,7 @@ A('POST', '/api/admin/report-mail/confirm', 'settings', ({ body, admin }) => {
   if (!c.code || !c.email) fail(400, 'no_code');
   if ((c.tries || 0) >= 5) fail(429, 'too_many');
   if (sha(String(body.code || '').trim()) !== c.code) { setSetting(db, 'report_mail', { ...c, tries: (c.tries || 0) + 1 }); fail(400, 'bad_code'); }
-  setSetting(db, 'report_mail', { email: c.email, confirmed: true, confirmed_at: nowLocal() });
+  setSetting(db, 'report_mail', { email: c.email, confirmed: true, confirmed_at: nowLocal(), debt_last: +today().slice(8) <= 3 ? addMonths(today().slice(0, 7) + '-01', -1).slice(0, 7) : null });
   audit(admin.id, 'report.confirm', c.email);
   return repOut();
 });
@@ -935,25 +999,26 @@ A('PUT', '/api/admin/stats-layout', 'settings', ({ body }) => {
 });
 const HB_KEYS = ['actions', 'cash', 's_in', 's_vis', 's_rev', 's_exp'];
 const CPOS = ['bottom', 'left', 'right'];
-const homeBlocks = () => { const h = getSetting(db, 'home_blocks'); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
-A('GET', '/api/admin/home-blocks', null, () => homeBlocks());
+const ownSet = (key, admin) => getSetting(db, `${key}_${admin.id}`) || getSetting(db, key);
+const homeBlocks = (admin) => { const h = ownSet('home_blocks', admin); return { hidden: Array.isArray(h?.hidden) ? h.hidden.filter(k => HB_KEYS.includes(k)) : ['s_in', 's_vis', 's_rev', 's_exp'], cash_pos: CPOS.includes(h?.cash_pos) ? h.cash_pos : 'bottom' }; };
+A('GET', '/api/admin/home-blocks', null, ({ admin }) => homeBlocks(admin));
 A('PUT', '/api/admin/home-blocks', null, ({ body, admin }) => {
   if (body.hidden !== undefined && !can(admin, 'settings')) fail(403, 'forbidden');
-  const cur = homeBlocks();
+  const cur = homeBlocks(admin);
   const next = { hidden: body.hidden !== undefined ? [...new Set((Array.isArray(body.hidden) ? body.hidden : []).filter(k => HB_KEYS.includes(k)))] : cur.hidden, cash_pos: CPOS.includes(body.cash_pos) ? body.cash_pos : cur.cash_pos };
-  setSetting(db, 'home_blocks', next);
-  broadcast('home_blocks', next);
+  setSetting(db, `home_blocks_${admin.id}`, next);
+  broadcast('home_blocks', { ...next, by: admin.id });
   return next;
 });
 const HOME_KEYS = ['a_arrive', 'a_guest', 'a_pay', 'visits', 'new', 'clients', 'exp', 'bday', 'bar', 'stats', 'door', 'admins', 'settings'];
 const TSZ = ['s', 'sw', 'n', 'w', 'n3', 'w3', 't', 'b'];
 const cleanSizes = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, x]) => HOME_KEYS.includes(k) && TSZ.includes(x)));
-const homeLayout = () => { const h = getSetting(db, 'home_layout'); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [], sizes: cleanSizes(h?.sizes) }; };
-A('GET', '/api/admin/home-layout', null, () => homeLayout());
+const homeLayout = (admin) => { const h = ownSet('home_layout', admin); return { order: Array.isArray(h?.order) ? h.order : [], hidden: Array.isArray(h?.hidden) ? h.hidden : [], sizes: cleanSizes(h?.sizes) }; };
+A('GET', '/api/admin/home-layout', null, ({ admin }) => homeLayout(admin));
 A('PUT', '/api/admin/home-layout', null, ({ body, admin }) => {
-  const cur = homeLayout(), clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter(k => HOME_KEYS.includes(k)))];
+  const cur = homeLayout(admin), clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter(k => HOME_KEYS.includes(k)))];
   const next = { order: body.order !== undefined ? clean(body.order) : cur.order, hidden: body.hidden !== undefined ? clean(body.hidden) : cur.hidden, sizes: body.sizes !== undefined ? cleanSizes(body.sizes) : cur.sizes };
-  setSetting(db, 'home_layout', next);
+  setSetting(db, `home_layout_${admin.id}`, next);
   broadcast('home', { ...next, by: admin.id });
   return next;
 });
@@ -1001,12 +1066,14 @@ function listClients(query) {
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
+  const debts = debtMap();
   rows = rows.filter(c => {
     const m = ms.get(c.id).status;
     if (f === 'active') return m === 'active' || m === 'expiring';
     if (f === 'expiring') return m === 'expiring';
     if (f === 'expired') return m === 'expired' || m === 'none';
     if (f === 'staff') return !!c.staff;
+    if (f === 'debt') return debts.has(c.id);
     if (f === 'birthday') return c.birthday && [0, 1, 2, 3, 4, 5, 6].some(d => addDays(td, d).slice(5) === c.birthday.slice(5));
     return true;
   });
@@ -1037,11 +1104,11 @@ function listClients(query) {
 }
 A('GET', '/api/admin/clients', null, ({ query, admin }) => {
   if (!can(admin, 'clients') && !can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
-  const { rows, lastVisit } = listClients(query);
+  const { rows, lastVisit } = listClients(query), dm = debtMap();
   const total = rows.length;
   const limit = Math.max(1, Math.min(+query.limit || 200, 500));
   const offset = Math.max(0, Math.min(+query.offset || 0, Math.max(0, total - 1)));
-  return { total, offset, limit, clients: rows.slice(offset, offset + limit).map(c => ({ ...clientDto(c), last_visit: lastVisit[c.id] || null })) };
+  return { total, offset, limit, debt_total: [...dm.values()].reduce((a, x) => a + x, 0), clients: rows.slice(offset, offset + limit).map(c => ({ ...clientDto(c), debt: dm.get(c.id) || 0, last_visit: lastVisit[c.id] || null })) };
 });
 A('POST', '/api/admin/clients/check-dup', null, ({ body }) => {
   const p = normPhone(body.phone);
@@ -1055,7 +1122,7 @@ A('GET', '/api/admin/clients/:id', null, ({ params, admin }) => {
   const st = q1("SELECT COUNT(*) n, SUM((julianday(checkout_at) - julianday(checkin_at)) * 1440) mins FROM visits WHERE client_id = ? AND status = 'in' AND checkout_at IS NOT NULL", c.id);
   const month = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND substr(checkin_at, 1, 7) = ?", c.id, today().slice(0, 7)).n;
   return {
-    client: clientDto(c),
+    client: clientDto(c), debt: debtOf(c.id),
     payments: can(admin, 'stats') ? qa('SELECT p.*, pl.name_sr, pl.name_ru, a.name admin_name FROM payments p LEFT JOIN plans pl ON pl.id = p.plan_id LEFT JOIN admins a ON a.id = p.admin_id WHERE client_id = ? ORDER BY p.created_at DESC', c.id) : null,
     visits: qa("SELECT * FROM visits WHERE client_id = ? ORDER BY checkin_at DESC LIMIT 40", c.id),
     visit_days: qa("SELECT DISTINCT substr(checkin_at, 1, 10) d FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", c.id, addDays(today(), -125)).map(r => r.d),
@@ -1082,18 +1149,23 @@ function validateClient(b) {
   const bday = b.birthday && /^\d{4}-\d{2}-\d{2}$/.test(b.birthday) ? b.birthday : null;
   return { first, last: String(b.last_name || '').trim() || null, phone, bday, address: String(b.address || '').trim() || null, note: String(b.note || '').trim() || null };
 }
+function clearUnpaid(cid) {
+  const c = q1('SELECT * FROM clients WHERE id = ?', cid);
+  if (c && ['active', 'expiring', 'staff'].includes(membership(c).status)) run("UPDATE visits SET reason = NULL WHERE client_id = ? AND status = 'in' AND checkout_at IS NULL AND reason IN ('unpaid', 'expired')", cid);
+}
 function applyPlan(clientId, planId, method, adminId, amountOverride) {
   needShift();
   const p = q1("SELECT * FROM plans WHERE id = ? AND kind = 'membership'", +planId);
   if (!p) fail(400, 'plan_invalid');
   const c = q1('SELECT * FROM clients WHERE id = ?', clientId);
   const td = today();
-  const start = c.end_date && c.end_date >= td ? addDays(c.end_date, 1) : td;
-  const end = addDays(start, p.days - 1);
+  const start = c.end_date && c.end_date >= td ? c.end_date : td;
+  const end = planEnd(start, p.days);
   const amount = Number.isFinite(+amountOverride) && amountOverride !== '' && amountOverride != null ? Math.max(0, Math.round(+amountOverride)) : p.price;
   const pid = run('INSERT INTO payments(client_id, plan_id, kind, amount, method, start_date, end_date, created_at, admin_id) VALUES(?,?,?,?,?,?,?,?,?)',
     clientId, p.id, 'membership', amount, method === 'card' ? 'card' : 'cash', start, end, nowLocal(), adminId).lastInsertRowid;
   run('UPDATE clients SET plan_id = ?, start_date = CASE WHEN end_date IS NULL OR end_date < ? THEN ? ELSE start_date END, end_date = ? WHERE id = ?', p.id, td, start, end, clientId);
+  clearUnpaid(clientId);
   audit(adminId, 'payment.create', `${clientName(c)} #${clientId} · ${p.name_sr} · ${fmtDin(amount)} · ${start} → ${end}`);
   return { payment_id: pid, start, end, amount };
 }
@@ -1217,6 +1289,8 @@ A('POST', '/api/admin/clients/:id/term', 'term', ({ params, body, admin }) => {
   const end = body.end_date && /^\d{4}-\d{2}-\d{2}$/.test(body.end_date) ? body.end_date : addDays(c.end_date, +body.days || 0);
   const diff = daysBetween(c.end_date, end);
   run('UPDATE clients SET end_date = ? WHERE id = ?', end, c.id);
+  clearUnpaid(c.id);
+  broadcast('client', { id: c.id });
   audit(admin.id, 'client.term', `${clientName(c)} #${c.id} · ${diff >= 0 ? '+' : ''}${diff} · ${c.end_date} → ${end} · ${reason}`);
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
 });
@@ -1261,6 +1335,7 @@ A('PUT', '/api/admin/payments/:id', null, ({ params, body, admin }) => {
   tx(() => {
     run('UPDATE payments SET amount = ?, method = ?, start_date = ?, end_date = ? WHERE id = ?', amount, method, sd, ed, p.id);
     if (datesCh && c && p.kind === 'membership' && c.end_date === p.end_date) run('UPDATE clients SET end_date = ?, start_date = CASE WHEN start_date = ? OR start_date IS NULL THEN ? ELSE start_date END WHERE id = ?', ed, p.start_date, sd, c.id);
+    if (c) clearUnpaid(c.id);
   });
   const parts = [];
   if (amount !== p.amount || method !== p.method) parts.push(`${fmtDin(p.amount)}${p.method !== method ? ' ' + p.method : ''} → ${fmtDin(amount)}${p.method !== method ? ' ' + method : ''}`);

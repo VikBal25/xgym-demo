@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { nowLocal, today, addDays, hashPassword } from './util.js';
+import { nowLocal, today, addDays, planEnd, hashPassword } from './util.js';
 
 export const ALL_PERMS = ['checkin', 'clients', 'clients_delete', 'payments', 'term', 'payments_fix', 'payments_dates', 'payments_edit', 'bar_sell', 'bar_manage', 'stats', 'export', 'settings', 'admins'];
 
@@ -162,7 +162,7 @@ function seed(db) {
     let guard = 0;
     while (guard++ < 30) {
       const p = guard === 1 ? plan : (r() < 0.85 ? plan : plans[female ? 'f' : 'm']);
-      end = addDays(start, p.days - 1);
+      end = planEnd(start, p.days);
       insPay.run(i + 1, p.id, 'membership', p.price, r() < 0.75 ? 'cash' : 'card', start, end, start + ' ' + hm(9 + Math.floor(r() * 12), Math.floor(r() * 60)), r() < 0.7 ? 1 : 2);
       lastEnd = end;
       if (end >= td) break;

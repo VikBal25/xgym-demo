@@ -408,3 +408,9 @@ button,a,.lkp,.lkp *,.bye,.bye *{touch-action:manipulation}
 .calg i{width:14px;height:14px;border-radius:4px;display:inline-block}
 .calg i.v{background:var(--lime)}.calg i.p{background:#333f15;width:22px}
 :root[data-theme=light] .calg i.v{background:#151515}:root[data-theme=light] .calg i.p{background:#eef6cc;box-shadow:inset 0 0 0 1px #d6e59a}
+a.dbtb{color:inherit;text-decoration:none}.dbtb small.dsee{color:inherit;font-weight:600;margin-top:5px}
+.dlist{border-radius:20px;border:1.5px solid rgba(217,72,15,.45);background:rgba(217,72,15,.08);padding:4px 16px}
+.dli{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid rgba(127,127,127,.2)}
+.dli:first-child{border-top:0}
+.dli>div{min-width:0}.dli b{display:block;font-size:15px;overflow-wrap:anywhere}.dli small{display:block;font-size:12.5px;color:var(--dm);margin-top:2px}
+.dli strong{white-space:nowrap;font-size:15px}.dli.tot strong{font-size:18px}

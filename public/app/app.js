@@ -19,7 +19,7 @@ const L = {
     scanT: 'Usmerite kameru na QR kod na ulazu', scanS: 'Kod visi pored recepcije i na vratima', scanLoginT: 'Usmerite kameru na QR kod', scanLoginS: 'Kod je na ekranu administratora',
     camOn: 'Uključi kameru', camDen: 'Pristup kameri je zabranjen. U Chrome-u pritisnite ikonicu levo od adrese → Dozvole → Kamera → Dozvoli, pa pritisnite „Uključi kameru“.', camBusy: 'Kamera je zauzeta drugom aplikacijom ili karticom. Zatvorite je i pritisnite „Uključi kameru“.', photo: 'Fotografiši QR kod', photoT: 'Skeniranje preko fotografije', photoS: 'Pritisnite dugme, uperite kameru u QR kod i snimite fotografiju — kod se prepoznaje automatski.', photoErr: 'Kod nije prepoznat. Fotografišite ga bliže i ravno, da ceo kvadrat stane u kadar.', photoWait: 'Prepoznajem kod…',
     camNo: 'Kamera nije dostupna', camNoS: 'Dozvolite pristup kameri u podešavanjima pregledača. Ili otvorite običnu kameru telefona i skenirajte kod — link će se otvoriti sam.', manual: 'Ili nalepite link iz koda', go: 'Potvrdi',
-    debtT: 'Prvo platite mini-bar', debtS: (s, it) => `Niste platili ${s} din za mini-bar${it ? ' (' + it + ')' : ''}. Platite na recepciji, pa ponovo skenirajte QR za izlaz.`, debtB: (s) => `Mini-bar: ${s} din za plaćanje`, debtBS: 'Platite na recepciji pre izlaska — bez toga izlaz preko QR neće raditi.',
+    debtL: 'Moj dug za mini-bar', debtTot: 'Ukupno za plaćanje', debtSee: 'Spisak u profilu', pcs: 'kom.', debtT: 'Prvo platite mini-bar', debtS: (s, it) => `Niste platili ${s} din za mini-bar${it ? ' (' + it + ')' : ''}. Platite na recepciji, pa ponovo skenirajte QR za izlaz.`, debtB: (s) => `Mini-bar: ${s} din za plaćanje`, debtBS: 'Platite na recepciji pre izlaska — bez toga izlaz preko QR neće raditi.',
     inT: 'Ulaz upisan', inExp: (d) => `Članarina je istekla${d ? ' ' + d : ''}. Produžite je na recepciji.`, inS: (n) => `Dobar trening! Članarina važi još ${n} ${n === 1 ? 'dan' : 'dana'}.`, outT: 'Izlaz upisan', outS: 'Vreme u teretani danas', already: 'Već ste u teretani', alreadyS: 'Ulaz je upisan pre manje od 2 minuta.',
     deniedT: 'Članarina je istekla', deniedS: (d) => `Važila je do ${d}. Produžite je na recepciji — administrator vidi vaš dolazak.`, noneS: 'Obratite se recepciji za članarinu.',
     badDoorT: 'Kod nije prihvaćen', badDoor: 'Ovo nije X-GYM kod sa vrata, ili je kod istekao. Pokušajte ponovo.', ok: 'U redu',
@@ -51,7 +51,7 @@ const L = {
     scanT: 'Наведите камеру на QR-код у входа', scanS: 'Код висит на стойке ресепшена и на двери', scanLoginT: 'Наведите камеру на QR-код', scanLoginS: 'Код на экране администратора',
     camOn: 'Включить камеру', camDen: 'Доступ к камере запрещён. В Chrome нажмите значок слева от адреса → Разрешения → Камера → Разрешить, затем «Включить камеру».', camBusy: 'Камера занята другим приложением или вкладкой. Закройте её и нажмите «Включить камеру».', photo: 'Сфотографировать QR-код', photoT: 'Сканирование через фото', photoS: 'Нажмите кнопку, наведите камеру на QR-код и сделайте снимок — код распознается автоматически.', photoErr: 'Код не распознан. Сфотографируйте ближе и ровнее, чтобы весь квадрат попал в кадр.', photoWait: 'Распознаю код…',
     camNo: 'Камера недоступна', camNoS: 'Разрешите доступ к камере в настройках браузера. Или откройте обычную камеру телефона и отсканируйте код — ссылка откроется сама.', manual: 'Или вставьте ссылку из кода', go: 'Готово',
-    debtT: 'Сначала оплатите мини-бар', debtS: (s, it) => `Вы не оплатили ${s} din за мини-бар${it ? ' (' + it + ')' : ''}. Оплатите на ресепшене и снова отсканируйте QR для выхода.`, debtB: (s) => `Мини-бар: ${s} din к оплате`, debtBS: 'Оплатите на ресепшене перед уходом — без этого выход по QR не сработает.',
+    debtL: 'Мой долг за мини-бар', debtTot: 'Итого к оплате', debtSee: 'Список в профиле', pcs: 'шт.', debtT: 'Сначала оплатите мини-бар', debtS: (s, it) => `Вы не оплатили ${s} din за мини-бар${it ? ' (' + it + ')' : ''}. Оплатите на ресепшене и снова отсканируйте QR для выхода.`, debtB: (s) => `Мини-бар: ${s} din к оплате`, debtBS: 'Оплатите на ресепшене перед уходом — без этого выход по QR не сработает.',
     inT: 'Вход отмечен', inExp: (d) => `Абонемент закончился${d ? ' ' + d : ''}. Продлите его на ресепшене.`, inS: (n) => `Хорошей тренировки! Абонемент действует ещё ${n} ${pl(n, 'день', 'дня', 'дней')}.`, outT: 'Выход отмечен', outS: 'Время в зале сегодня', already: 'Вы уже в зале', alreadyS: 'Вход отмечен меньше 2 минут назад.',
     deniedT: 'Абонемент истёк', deniedS: (d) => `Он действовал до ${d}. Продлите его на ресепшене — администратор видит ваш приход.`, noneS: 'Обратитесь на ресепшен, чтобы оформить абонемент.',
     badDoorT: 'Код не подошёл', badDoor: 'Это не код X-GYM с двери, или код устарел. Попробуйте ещё раз.', ok: 'Понятно',
@@ -83,7 +83,7 @@ const L = {
     scanT: 'Point the camera at the QR code at the entrance', scanS: 'The code is at reception and on the door', scanLoginT: 'Point the camera at the QR code', scanLoginS: 'The code is on the receptionist’s screen',
     camOn: 'Turn on camera', camDen: 'Camera access is blocked. In Chrome tap the icon left of the address → Permissions → Camera → Allow, then tap “Turn on camera”.', camBusy: 'The camera is busy in another app or tab. Close it and tap “Turn on camera”.', photo: 'Take a photo of the QR code', photoT: 'Scan with a photo', photoS: 'Tap the button, point the camera at the QR code and take a photo — the code is read automatically.', photoErr: 'Code not recognised. Take the photo closer and straighter so the whole square fits in the frame.', photoWait: 'Reading the code…',
     camNo: 'Camera unavailable', camNoS: 'Allow camera access in your browser settings. Or open the regular phone camera and scan the code — the link opens by itself.', manual: 'Or paste the link from the code', go: 'Done',
-    debtT: 'Please pay the mini-bar first', debtS: (s, it) => `You haven’t paid ${s} din for the mini-bar${it ? ' (' + it + ')' : ''}. Pay at reception, then scan the QR again to leave.`, debtB: (s) => `Mini-bar: ${s} din to pay`, debtBS: 'Pay at reception before you leave — the QR exit won’t work until then.',
+    debtL: 'My mini-bar debt', debtTot: 'Total to pay', debtSee: 'See the list in Profile', pcs: 'pcs', debtT: 'Please pay the mini-bar first', debtS: (s, it) => `You haven’t paid ${s} din for the mini-bar${it ? ' (' + it + ')' : ''}. Pay at reception, then scan the QR again to leave.`, debtB: (s) => `Mini-bar: ${s} din to pay`, debtBS: 'Pay at reception before you leave — the QR exit won’t work until then.',
     inT: 'Checked in', inExp: (d) => `Your membership ended${d ? ' on ' + d : ''}. Please renew it at reception.`, inS: (n) => `Have a great workout! Membership valid for ${n} more day${n === 1 ? '' : 's'}.`, outT: 'Checked out', outS: 'Time in the gym today', already: 'Already checked in', alreadyS: 'You checked in less than 2 minutes ago.',
     deniedT: 'Membership expired', deniedS: (d) => `It was valid until ${d}. Renew it at reception — they can see you arrived.`, noneS: 'Please ask reception about a membership.',
     badDoorT: 'Code not accepted', badDoor: 'This is not the X-GYM door code, or it has expired. Please try again.', ok: 'OK',
@@ -235,7 +235,7 @@ async function home() {
   const ok = sf || c.status === 'active' || c.status === 'expiring';
   const fz = c.freeze, fza = fz?.active;
   const cls = fza ? 'fz' : ok ? (c.status === 'expiring' ? 'wn' : '') : 'exp';
-  const pct = ok ? Math.max(3, Math.min(100, c.days_left / (c.plan?.days || 30) * 100)) : 0;
+  const pct = ok ? Math.max(3, Math.min(100, c.days_left / (c.period_days || c.plan?.days || 30) * 100)) : 0;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = isStandalone();
   app.innerHTML = `<div class="scr">
@@ -243,9 +243,9 @@ async function home() {
     <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${fza ? t.frozen : ok ? t[c.status] : t.expired}</span></div>
       <div class="type">${esc(sf ? (c.staff_role || t.staff) : c.plan?.name || t.noMem)}</div>
       <div class="until">${sf ? t.staffS : `${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}`}</div>
-      ${ok && !sf ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.plan?.days || '')}</span></div>` : ''}</div>
+      ${ok && !sf ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.period_days || c.plan?.days || '')}</span></div>` : ''}</div>
     ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
-    ${d.debt ? `<div class="dbtb">${ic('cash')}<div><b>${esc(t.debtB(fmtN(d.debt)))}</b><small>${t.debtBS}</small></div></div>` : ''}
+    ${d.debt ? `<a class="dbtb" href="#profile">${ic('cash')}<div><b>${esc(t.debtB(fmtN(d.debt)))}</b><small>${t.debtBS}</small><small class="dsee">${t.debtSee} ›</small></div></a>` : ''}
     ${rmd(c, ok, fza)}
     ${c.in_gym ? `<div class="ingym"><span class="dot"></span><div><b id="tmr">${hms(secsSince(c.in_gym.since))}</b><small>${sf ? t.atWork : t.inGym} · ${t.since(hm(c.in_gym.since))}</small></div></div>` : ''}
     ${c.in_gym?.keys?.length ? `<div class="kbx"><div class="kbh"><span class="kbi">${KEY_IC}</span><div><b>${esc(t.kbT(c.in_gym.keys.length))}</b><small>${esc(t.kbS)}</small></div></div><div class="kbl">${c.in_gym.keys.map(k => `<div class="kbk ${String(k)[0] === 'F' ? 'f' : ''}"><div class="ktg"><img src="/shared/img/key-tag.jpg" alt=""><b>${esc(String(k).slice(1))}</b></div><small>${esc(String(k)[0] === 'F' ? t.kbF : t.kbM)}</small></div>`).join('')}</div></div>` : ''}
@@ -268,7 +268,7 @@ async function home() {
       const el = $('#tmr'); if (!el) return clearInterval(iv);
       el.textContent = hms(secsSince(c.in_gym.since));
       if (++n % 20 === 0 && document.visibilityState === 'visible') {
-        try { await refresh(); const now = st.me.client || st.me; if (!now.in_gym || now.in_gym.visit_id !== c.in_gym.visit_id) { clearInterval(iv); route(); } } catch {}
+        try { await refresh(); const now = st.me.client || st.me; if (!now.in_gym || now.in_gym.visit_id !== c.in_gym.visit_id || st.me.debt !== d.debt || now.end_date !== c.end_date) { clearInterval(iv); route(); } } catch {}
       }
     }, 1000);
   }
@@ -352,6 +352,7 @@ function gym() {
 function profile() {
   const c = st.me.client;
   app.innerHTML = `<div class="scr"><div class="prof">${avaHtml(c)}<h2>${esc(c.name)}</h2></div>
+    ${st.me.debt ? `<h3 class="sec">${t.debtL}</h3><div class="dlist">${(st.me.debt_list || []).map(x => `<div class="dli"><div><b>${esc(x.name)}</b><small>${dmy(x.at.slice(0, 10))} · ${hm(x.at)} · ${x.qty} ${t.pcs} × ${fmtN(x.price)} din</small></div><strong>${fmtN(x.sum)} din</strong></div>`).join('')}<div class="dli tot"><b>${t.debtTot}</b><strong>${fmtN(st.me.debt)} din</strong></div></div>` : ''}
     <div class="list"><div class="li">${ic('phone')}<span>${t.phone}<small>${esc(c.phone)}</small></span></div>
       ${c.birthday ? `<div class="li">${ic('gift')}<span>${t.bday}<small>${dmy(c.birthday)}</small></span></div>` : ''}
       <div class="li">${ic('globe')}<span>${t.lang}</span><span class="end"><span class="lsw">${['sr', 'ru', 'en'].map(l => `<button data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</span></span></div>
