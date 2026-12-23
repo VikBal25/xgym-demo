@@ -609,7 +609,7 @@ const implicitOpen = (td, rows) => { if (rows.length) return false; const h = ho
 const cashClosedToday = (td) => qa('SELECT s.*, a.name ob, b.name cb FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by LEFT JOIN admins b ON b.id = s.closed_by WHERE s.closed_at IS NOT NULL AND substr(s.closed_at, 1, 10) = ? ORDER BY s.closed_at', td);
 const shiftIsOpen = () => { const td = today(); return !!cashOpenRow() || implicitOpen(td, cashClosedToday(td)); };
 const needShift = () => { if (!shiftIsOpen()) fail(409, 'shift_closed_pay'); };
-A('GET', '/api/admin/shift-state', null, () => ({ open: shiftIsOpen() }));
+A('GET', '/api/admin/shift-state', null, () => { const open = shiftIsOpen(), op = cashOpenRow(); return { open, need_cash: open && (op ? op.open_cash : lastCash()) === null, key: op ? 's' + op.id : today() }; });
 A('GET', '/api/admin/day-cash', null, ({ query }) => {
   const now = today(), min = addDays(now, -92);
   let td = /^\d{4}-\d{2}-\d{2}$/.test(query?.date || '') ? query.date : now;
@@ -885,7 +885,7 @@ function demoPeople() {
       run('UPDATE cash_shifts SET open_cash = ?, close_cash = ? WHERE id = ?', start, real, s.id);
       start = real; from = s.closed_at;
     }
-    run('UPDATE cash_shifts SET open_cash = ? WHERE closed_at IS NULL', start);
+    if (!cashOpenRow()) run('UPDATE cash_shifts SET close_cash = NULL WHERE id = (SELECT id FROM cash_shifts ORDER BY closed_at DESC LIMIT 1)');
     setSetting(db, 'mig_demo_people', 1);
   });
 }

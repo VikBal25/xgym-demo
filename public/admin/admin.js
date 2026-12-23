@@ -259,6 +259,7 @@ function shell() {
     document.addEventListener('click', (e) => { const m = $('#ntm'); if (m && !m.hidden && !e.target.closest('.ntw')) m.hidden = true; });
     loadNotif(); clearInterval(S.ntIv); S.ntIv = setInterval(loadNotif, 60000);
   }
+  S.needCash = false; S.nagOb?.disconnect(); S.nagOb = new MutationObserver(nagPut); S.nagOb.observe($('#main'), { childList: true }); setTimeout(nagCheck, 1500); clearInterval(S.nagIv); S.nagIv = setInterval(nagCheck, 60000);
   applyZoom();
   const zmm = $('#zmm');
   const zdraw = () => { const p = zoomPref(); $$('[data-z]', zmm).forEach(b => b.classList.toggle('on', String(p) === b.dataset.z)); };
@@ -337,7 +338,7 @@ function connectEvents() {
   });
   es.addEventListener('home', (e) => { const d = JSON.parse(e.data); if (d.by !== S.me?.id) return; S.home = { order: d.order, hidden: d.hidden, sizes: d.sizes }; if (!S.homeEdit) S.homeLive?.(); });
   es.addEventListener('lockers', () => { if (location.hash.startsWith('#/visits')) S.lkReload && S.lkReload(); });
-  es.addEventListener('cash', () => { const b = $('#dayc'); if (b) dayCash(b); moneyBox(); });
+  es.addEventListener('cash', () => { const b = $('#dayc'); if (b) dayCash(b); moneyBox(); nagCheck(); });
   es.addEventListener('client', (e) => { onLive?.({ type: 'client', client_id: JSON.parse(e.data).id }); });
   es.addEventListener('home_blocks', (e) => { const d = JSON.parse(e.data); if (d.by !== S.me?.id) return; S.homeBlk = d; if (S.homeEdit) return; if (location.hash === '#/' || location.hash === '' ) render(); });
   es.addEventListener('stats_layout', (e) => { S.statsLay = JSON.parse(e.data); if (location.hash.startsWith('#/stats')) render(); });
@@ -561,14 +562,37 @@ async function openShiftDlg(done, edit) {
   const v = d.cur.open_cash;
   const m = modal(`<div class="mh"><div><h2>${edit ? L('Начальная сумма', 'Početno stanje', 'Opening cash') : L('Открыть смену', 'Otvori smenu', 'Open shift')}</h2><small>${esc(S.me.name)} · ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><label class="fld">${L('Сколько наличных в кассе в начале смены', 'Koliko gotovine je u kasi na početku smene', 'Cash in the till at the start of the shift')}, ${cu()}<input class="inp" id="osc" type="number" min="0" step="1" inputmode="numeric" value="${v ?? ''}"></label>
-      <p class="muted" style="font-size:13px;margin:0">${edit ? L('С этой суммой программа сравнит деньги при закрытии смены.', 'Sa ovim iznosom program poredi novac pri zatvaranju smene.', 'The program compares the money with this amount when the shift closes.') : v == null ? L('Прошлую смену закрыли без подсчёта денег — посчитайте и введите.', 'Prošla smena je zatvorena bez brojanja — izbrojte i upišite.', 'The last shift was closed without counting — count and enter it.') : L('Подставлена сумма, которую посчитали при закрытии прошлой смены.', 'Upisan je iznos izbrojan pri zatvaranju prošle smene.', 'This is the amount counted when the last shift was closed.')}</p>
+      <p class="muted" style="font-size:13px;margin:0">${edit && v == null ? L('Смена идёт, а сумма на начало не указана. Посчитайте наличные и введите: без этого программа не сможет сверить кассу в конце смены.', 'Smena je u toku, a početno stanje nije upisano. Izbrojte gotovinu i upišite: bez toga program ne može da uporedi kasu na kraju smene.', 'The shift is running without an opening amount. Count the cash and enter it, otherwise the till cannot be checked at the end.') : edit ? L('С этой суммой программа сравнит деньги при закрытии смены.', 'Sa ovim iznosom program poredi novac pri zatvaranju smene.', 'The program compares the money with this amount when the shift closes.') : v == null ? L('Прошлую смену закрыли без подсчёта денег — посчитайте и введите.', 'Prošla smena je zatvorena bez brojanja — izbrojte i upišite.', 'The last shift was closed without counting — count and enter it.') : L('Подставлена сумма, которую посчитали при закрытии прошлой смены.', 'Upisan je iznos izbrojan pri zatvaranju prošle smene.', 'This is the amount counted when the last shift was closed.')}</p>
       <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b g big" id="osok">${ic('check')}${edit ? t.bar.save : L('Открыть смену', 'Otvori smenu', 'Open shift')}</button></div></div>`, { cls: 'sm' });
   const inp = $('#osc', m); inp.focus(); inp.select();
   $('#osok', m).onclick = async () => {
     const x = inp.value.trim();
-    if (edit && x === '') { inp.classList.add('err'); inp.focus(); return; }
+    if (!/^\d+$/.test(x)) { inp.classList.add('err'); inp.focus(); toast(L('Введите, сколько наличных в кассе', 'Upišite koliko gotovine ima u kasi', 'Enter the cash in the till'), 'bad'); return; }
     try { await api(`/api/admin/cash-shift/${edit ? 'open-cash' : 'open'}`, { method: 'POST', body: { cash: x === '' ? null : +x } }); m.close(); toast(edit ? L('Сохранено', 'Sačuvano', 'Saved') : L('Смена открыта', 'Smena je otvorena', 'Shift opened'), 'ok'); done(); } catch (e) { toast(errMsg(e), 'bad'); }
   };
+}
+const nagPut = () => {
+  const main = $('#main'), old = $('#cnag'), want = S.needCash && !location.hash.startsWith('#/door');
+  if (!main) return;
+  if (!want) { old?.remove(); return; }
+  if (old && old === main.firstElementChild) return;
+  old?.remove();
+  main.insertAdjacentHTML('afterbegin', `<div class="cnag" id="cnag" role="alert">${ic('cash')}<div><b>${L('Введите начальную сумму в кассе', 'Upišite početno stanje kase', 'Enter the opening cash')}</b><small>${L('Смена идёт, а сумма на начало не указана. Посчитайте наличные и впишите.', 'Smena je u toku, a početno stanje nije upisano. Izbrojte gotovinu i upišite.', 'The shift is running without an opening amount. Count the cash and enter it.')}</small></div><button type="button" class="b k" id="cnagb">${ic('edit')}${L('Ввести сумму', 'Upiši iznos', 'Enter amount')}</button></div>`);
+  $('#cnagb').onclick = () => openShiftDlg(nagDone, true);
+};
+const nagDone = () => { nagCheck(); const b = $('#dayc'); if (b) dayCash(b); };
+async function nagCheck() {
+  if (!S.me || !(can('bar_sell') || can('payments'))) return;
+  const r = await api('/api/admin/shift-state').catch(() => null);
+  if (!r) return;
+  S.needCash = !!r.need_cash; nagPut();
+  if (!S.needCash || location.hash.startsWith('#/door') || document.querySelector('.dim')) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value) return;
+  const k = `xgnag:${r.key}`, last = +(sessionStorage.getItem(k) || 0);
+  if (Date.now() - last < 30 * 60000) return;
+  sessionStorage.setItem(k, Date.now());
+  openShiftDlg(nagDone, true);
 }
 async function closeShiftDlg(done) {
   let d, pr, lv;
