@@ -657,6 +657,26 @@ if (process.env.XGYM_PROD && !getSetting(db, 'mig_del8824')) {
   if (dv.length === 1) { run('DELETE FROM visits WHERE id = ?', dv[0].id); audit(null, 'visit.delete', 'Viktor Balanev ' + dv[0].checkin_at.slice(0, 16)); }
   setSetting(db, 'mig_del8824', 1);
 }
+const GFIX = path.join(DATA, 'gender-fix.json');
+if (!getSetting(db, 'mig_gender') && fs.existsSync(GFIX)) {
+  const list = JSON.parse(fs.readFileSync(GFIX, 'utf8')), P = Object.fromEntries(qa("SELECT id, code, price FROM plans WHERE code IN ('m', 'f')").map(p => [p.code, p])), was = [], skip = [];
+  let plans = 0;
+  tx(() => {
+    for (const [id, name] of list) {
+      const c = q1('SELECT id, first_name, gender, plan_id, staff FROM clients WHERE id = ?', id);
+      if (!c || c.staff || c.gender === 'f' || c.first_name !== name) { skip.push(id); continue; }
+      const np = c.plan_id === P.m.id;
+      was.push([c.id, c.gender, c.plan_id]);
+      run("UPDATE clients SET gender = 'f', plan_id = ? WHERE id = ?", np ? P.f.id : c.plan_id, c.id);
+      if (np) plans++;
+    }
+    fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
+    fs.writeFileSync(path.join(DATA, 'backups', 'gender-before.json'), JSON.stringify(was));
+    audit(null, 'client.update', `Ispravljen pol: ${was.length}, članarina: ${plans}`);
+    setSetting(db, 'mig_gender', { done: was.length, plans, skip });
+  });
+  console.log(`[gender] ${was.length} / ${plans} / ${skip.length}`);
+}
 const moneyOf = (from, to) => {
   const a = dayStart(from), b = to + ' 99', inn = (x) => x > a && x <= b;
   const o = { gym: { sold: 0, got: 0, own: 0 }, bar: { sold: 0, got: 0, own: 0 }, cash: 0, card: 0 };

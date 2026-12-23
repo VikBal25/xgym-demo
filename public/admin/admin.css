@@ -2111,3 +2111,4 @@ html.w1300:not(.ph) .ph1:has(#cq){flex-wrap:wrap}html.w1300:not(.ph) .acts:has(#
 html .drm button{min-width:0}html .drm button>span{min-width:0;white-space:normal;overflow-wrap:anywhere}html.w1300 .pays .tr.th .sth{letter-spacing:0;font-size:10px;padding:5px 2px}
 html.w1300:not(.ph) .sellr{flex-wrap:wrap}html.w1300:not(.ph) .sellr #sell{flex:1 1 100%!important}html.w1300:not(.ph) .sellr .frb{flex:1 1 100%!important;min-height:42px}
 .bdn [data-bd='-1'],.bdn [data-bd='1']{width:34px;padding:0;justify-content:center;font-size:18px}.hch .bdn{margin:0}#ct .ch .bdn{margin:0 auto 0 14px}html.ph .hch .bdn,html.ph #ct .ch .bdn{margin:0;width:100%;flex-wrap:wrap}html.ph .bdn .inp{flex:1;height:40px}html.ph .bdn .b{height:40px}html.ph .bdn [data-bd='0']{flex:1 1 100%;justify-content:center}
+.acts>.segl[hidden]{display:none}@media (max-height:760px){html:not(.ph) .rail{gap:2px}html:not(.ph).rl .rail a{height:44px}}

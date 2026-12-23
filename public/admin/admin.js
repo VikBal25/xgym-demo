@@ -122,7 +122,7 @@ function modal(html, { wide = false, cls = '' } = {}) {
 }
 
 const NAV = [
-  ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null],
+  ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null], ['bdays', 'gift', 'bdays', null],
   ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['staff', 'user', 'staff', 'stats'], ['site', 'globe', 'site', 'settings|gallery'],
 ];
 const fileIc = (c, lb, fs = 6.4) => `<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><path d="M5.2 1.5h9.3l5.8 5.8v13.4a1.8 1.8 0 0 1-1.8 1.8H5.2a1.8 1.8 0 0 1-1.8-1.8V3.3a1.8 1.8 0 0 1 1.8-1.8z" fill="${c}"/><path d="M14.5 1.5v4a1.8 1.8 0 0 0 1.8 1.8h4z" fill="#fff" fill-opacity=".5"/><text x="11.85" y="18.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="${fs}" font-weight="900" fill="#fff" stroke="none" letter-spacing="-.15">${lb}</text></svg>`;
@@ -357,7 +357,7 @@ async function render() {
   $('#rmr')?.classList.toggle('cur', !PH_MAIN.includes(cur));
   const main = $('#main');
   main.scrollTop = 0;
-  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, staff: pageStaff, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, bdays: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, staff: pageStaff, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
   const fn = pages[p] || pageHome;
   try { await fn(main, () => id === S.pageId); }
   catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
@@ -394,7 +394,7 @@ async function pageHome(main, alive) {
   const others = defs.filter(x => x[0] !== 'visits' && !x[0].startsWith('a_')).length;
   const bigCls = (4 + others) % 4 !== 0 && (2 + others) % 4 === 0 ? 'big low' : 'big';
   const gp = din(S.info.plans.find(p => p.kind === 'single')?.price || 300);
-  const TL = { a_arrive: ['#/', 'login', 'a_arrive', 'act g', '', 'checkin'], a_guest: ['#/', 'cash', 'a_guest', 'act gu', '', 'payments'], a_pay: ['#/', 'card', 'a_pay', 'act pm', '', 'payments'], visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/clients?f=birthday', 'gift', 'bday', '', d.birthdays_today.length + (d.birthdays_tomorrow || 0) || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
+  const TL = { a_arrive: ['#/', 'login', 'a_arrive', 'act g', '', 'checkin'], a_guest: ['#/', 'cash', 'a_guest', 'act gu', '', 'payments'], a_pay: ['#/', 'card', 'a_pay', 'act pm', '', 'payments'], visits: ['#/visits', 'scan', 'visits', bigCls, d.in_gym, 'checkin'], new: ['#/new', 'add', 'new', 'or', '', 'clients'], clients: ['#/clients', 'users', 'clients', '', d.total_clients], exp: ['#/clients?f=expiring', 'clock', 'exp', '', d.expiring], bday: ['#/bdays', 'gift', 'bday', '', d.birthdays_today.length + (d.birthdays_tomorrow || 0) || ''], bar: ['#/bar', 'cup', can('export') ? 'bar' : 'barS', '', d.low_stock ? '!' : '', 'bar_sell|bar_manage'], stats: ['#/stats', 'chart', 'stats', '', '', 'stats'], door: ['#/door', 'qr', 'door', '', '', 'checkin'], admins: ['#/settings/admins', 'lock', 'admins'], settings: ['#/site', 'globe', 'settings'] };
   const hkStats = [
     hbOn('s_in') && `<div class="dk" data-bk="s_in"><div class="k">${t.hk.in}</div><div class="v">${d.in_gym}</div><div class="d">${d.active} ${t.hk.act}</div></div>`,
     hbOn('s_vis') && `<div class="dk" data-bk="s_vis"><div class="k">${t.hk.visits}</div><div class="v">${d.visits_today}</div><div class="d">&nbsp;</div></div>`,
@@ -478,7 +478,7 @@ function oweTable(box, d) {
   $('#owa', box) && ($('#owa', box).onclick = () => { S.owAll = !S.owAll; oweTable(box, d); });
   $$('[data-op]', box).forEach(b => b.onclick = () => { if (S.homeEdit) return; const x = d.owe.list.find(z => z.id === +b.dataset.id); debtPay(x.id, x.name, () => { moneyBox(); }, 'all', b.dataset.op); });
 }
-const bdNav = (id, date) => { const td = localToday(), x = date || td; return `<div class="dcnav bdn" id="${id}"><button type="button" class="b w sm" data-bd="-1" aria-label="${L('День назад', 'Dan ranije', 'Previous day')}">‹</button><input type="date" class="inp" value="${x}" aria-label="${L('Выбрать дату', 'Izaberite datum', 'Pick a date')}"><button type="button" class="b w sm" data-bd="1" aria-label="${L('День вперёд', 'Dan kasnije', 'Next day')}">›</button>${date ? `<button type="button" class="b w sm" data-bd="0">${L('Сегодня и завтра', 'Danas i sutra', 'Today and tomorrow')}</button>` : ''}</div>`; };
+const bdNav = (id, date, one) => { const td = localToday(), x = date || td; return `<div class="dcnav bdn" id="${id}"><button type="button" class="b w sm" data-bd="-1" aria-label="${L('День назад', 'Dan ranije', 'Previous day')}">‹</button><input type="date" class="inp" value="${x}" aria-label="${L('Выбрать дату', 'Izaberite datum', 'Pick a date')}"><button type="button" class="b w sm" data-bd="1" aria-label="${L('День вперёд', 'Dan kasnije', 'Next day')}">›</button>${date ? `<button type="button" class="b w sm" data-bd="0">${one ? L('Сегодня', 'Danas', 'Today') : L('Сегодня и завтра', 'Danas i sutra', 'Today and tomorrow')}</button>` : ''}</div>`; };
 const bdNavBind = (el, date, fn) => {
   if (!el) return;
   onDate($('input', el), fn);
@@ -486,8 +486,8 @@ const bdNavBind = (el, date, fn) => {
 };
 async function bdayBox(box) {
   if (!box) return;
-  const pick = S.bdDate || '', r = await api(`/api/admin/clients?filter=birthday&limit=500${pick ? `&date=${pick}` : '&days=2'}`).catch(() => null);
-  if (!r || !box.isConnected || pick !== (S.bdDate || '')) return;
+  const pick = S.bdDate || localToday(), r = await api(`/api/admin/clients?filter=birthday&limit=500&date=${pick}`).catch(() => null);
+  if (!r || !box.isConnected || pick !== (S.bdDate || localToday())) return;
   const td = localToday(), lim = 4;
   const rk = (c) => c.in_gym ? 0 : ['staff', 'active', 'expiring'].includes(c.status) ? 1 : 2;
   const day = (k) => {
@@ -500,11 +500,11 @@ async function bdayBox(box) {
         <span class="bdp">${statusPill(c)}<small>${c.plan_id && c.status !== 'staff' ? `${esc(planNameById(c.plan_id))}${c.end_date ? ` · ${L('до', 'do', 'until')} ${dmy(c.end_date)}` : ''}` : ''}</small></span>
         <span class="bdv"><i>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</i><b>${c.last_visit ? dmy(c.last_visit.slice(0, 10)) : '—'}</b></span></div>`; }).join('') };
   };
-  const dd = (pick ? [0] : [0, 1]).map(day), bn = dd.reduce((q, x) => q + x.n, 0), more = dd.some(x => x.n > lim);
-  box.innerHTML = `<div class="hcard"><div class="hch"><h3>${ic('gift')}${L('Дни рождения', 'Rođendani', 'Birthdays')}</h3>${bdNav('bdhn', pick)}<a class="b w sm" href="#/clients?f=birthday&d=${pick}">${L('Открыть списком', 'Otvori spisak', 'Open the list')}</a></div>
+  const dd = [0].map(day), bn = dd.reduce((q, x) => q + x.n, 0), more = dd.some(x => x.n > lim);
+  box.innerHTML = `<div class="hcard"><div class="hch"><h3>${ic('gift')}${L('Дни рождения', 'Rođendani', 'Birthdays')}</h3>${bdNav('bdhn', S.bdDate || '', 1)}<a class="b w sm" href="#/bdays?d=${S.bdDate || ''}">${L('Открыть списком', 'Otvori spisak', 'Open the list')}</a></div>
     ${bn ? `<div class="bdr h"><span>${L('Клиент', 'Član', 'Member')}</span><span>${L('Возраст', 'Godine', 'Age')}</span><span>${L('Телефон', 'Telefon', 'Phone')}</span><span>${L('Абонемент', 'Članarina', 'Membership')}</span><span>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</span></div>` : ''}${dd.map(x => x.html).join('')}
     ${more ? `<button type="button" class="hmore" id="bda">${S.bdAll ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать всех', 'Prikaži sve', 'Show all')} · ${bn}`}</button>` : ''}</div>`;
-  bdNavBind($('#bdhn', box), pick, (x) => { S.bdDate = x; S.bdAll = false; bdayBox(box); });
+  bdNavBind($('#bdhn', box), S.bdDate || '', (x) => { S.bdDate = x === localToday() ? '' : x; S.bdAll = false; bdayBox(box); });
   $('#bda', box) && ($('#bda', box).onclick = () => { S.bdAll = !S.bdAll; bdayBox(box); });
 }
 function moneyDialog() {
@@ -1248,13 +1248,14 @@ function exportMenu(anchor, what, { query = '', title = '', from = localToday(),
   }, 'ex');
 }
 async function pageClients(main, alive) {
-  const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  const st = S.cl || (S.cl = { sort: '', dir: 'asc', plan: '', status: '', page: 0, per: (() => { try { return +localStorage.xg_cl_per || 25; } catch { return 25; } })() });
-  let filter = params.get('f') || st.filter || 'all', q = st.q || '';
-  if (params.get('f')) { st.filter = filter; st.page = 0; if (filter === 'birthday') st.bday = /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') || '') ? params.get('d') : ''; }
+  const params = new URLSearchParams(location.hash.split('?')[1] || ''), bdp = location.hash.startsWith('#/bdays'), sk = bdp ? 'bdl' : 'cl';
+  const st = S[sk] || (S[sk] = { sort: '', dir: 'asc', plan: '', status: '', page: 0, per: (() => { try { return +localStorage.xg_cl_per || 25; } catch { return 25; } })() });
+  let filter = bdp ? 'birthday' : params.get('f') || st.filter || 'all', q = st.q || '';
+  if (bdp && params.has('d')) st.bday = /^\d{4}-\d{2}-\d{2}$/.test(params.get('d')) ? params.get('d') : '';
+  if (!bdp && params.get('f')) { st.filter = filter; st.page = 0; if (filter === 'birthday') st.bday = /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') || '') ? params.get('d') : ''; }
   const PERS = [25, 45, 65, 100];
-  main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
-    <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'debt', 'birthday', 'staff'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
+  main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${bdp ? t.nav.bdays : t.cl.title}</h1>
+    <div class="acts"><div class="segl" id="fl" ${bdp ? 'hidden' : ''}>${['all', 'active', 'expiring', 'expired', 'debt', 'birthday', 'staff'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
     <input class="inp" id="cq" placeholder="${esc(t.search)}" style="width:260px;height:42px" value="${esc(q)}">${can('clients') ? `<a class="b o" href="#/new">${ic('add')}${t.nav.new}</a>` : ''}</div></div>
     <div class="cardw tbl" id="ct"></div>`;
   const act = can('clients') || can('clients_delete');
