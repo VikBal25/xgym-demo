@@ -478,15 +478,21 @@ function oweTable(box, d) {
   $('#owa', box) && ($('#owa', box).onclick = () => { S.owAll = !S.owAll; oweTable(box, d); });
   $$('[data-op]', box).forEach(b => b.onclick = () => { if (S.homeEdit) return; const x = d.owe.list.find(z => z.id === +b.dataset.id); debtPay(x.id, x.name, () => { moneyBox(); }, 'all', b.dataset.op); });
 }
+const bdNav = (id, date) => { const td = localToday(), x = date || td; return `<div class="dcnav bdn" id="${id}"><button type="button" class="b w sm" data-bd="-1" aria-label="${L('День назад', 'Dan ranije', 'Previous day')}">‹</button><input type="date" class="inp" value="${x}" aria-label="${L('Выбрать дату', 'Izaberite datum', 'Pick a date')}"><button type="button" class="b w sm" data-bd="1" aria-label="${L('День вперёд', 'Dan kasnije', 'Next day')}">›</button>${date ? `<button type="button" class="b w sm" data-bd="0">${L('Сегодня и завтра', 'Danas i sutra', 'Today and tomorrow')}</button>` : ''}</div>`; };
+const bdNavBind = (el, date, fn) => {
+  if (!el) return;
+  onDate($('input', el), fn);
+  $$('[data-bd]', el).forEach(b => b.onclick = () => fn(+b.dataset.bd ? addDaysLocal(date || localToday(), +b.dataset.bd) : ''));
+};
 async function bdayBox(box) {
   if (!box) return;
-  const r = await api('/api/admin/clients?filter=birthday&days=5&limit=500').catch(() => null);
-  if (!r || !box.isConnected) return;
+  const pick = S.bdDate || '', r = await api(`/api/admin/clients?filter=birthday&limit=500${pick ? `&date=${pick}` : '&days=2'}`).catch(() => null);
+  if (!r || !box.isConnected || pick !== (S.bdDate || '')) return;
   const td = localToday(), lim = 4;
   const rk = (c) => c.in_gym ? 0 : ['staff', 'active', 'expiring'].includes(c.status) ? 1 : 2;
   const day = (k) => {
-    const ds = addDaysLocal(td, k), all = r.clients.filter(c => c.birthday?.slice(5) === ds.slice(5)).sort((a, b) => rk(a) - rk(b)), list = S.bdAll ? all : all.slice(0, lim);
-    return { n: all.length, html: `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${k > 1 ? t.daysFull[new Date(ds + 'T12:00:00Z').getUTCDay()] : k ? L('Завтра', 'Sutra', 'Tomorrow') : L('Сегодня', 'Danas', 'Today')}</b><span>${dmy(ds)}</span><i></i><em>${all.length || L('нет', 'nema', 'none')}</em></div>` + list.map(c => {
+    const ds = pick || addDaysLocal(td, k), all = r.clients.filter(c => c.birthday?.slice(5) === ds.slice(5)).sort((a, b) => rk(a) - rk(b)), list = S.bdAll ? all : all.slice(0, lim);
+    return { n: all.length, html: `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${bdDayName(ds)}</b><span>${dmy(ds)}</span><i></i><em>${all.length || L('нет', 'nema', 'none')}</em></div>` + list.map(c => {
       const y = +c.birthday.slice(0, 4), age = +ds.slice(0, 4) - y;
       return `<div class="bdr"><a class="owp" href="#/client/${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><small>№ ${c.id}${c.in_gym ? ` · <em>${L('в зале', 'u teretani', 'in the gym')}</em>` : ''}</small></span></a>
         <span class="bda"><b>${y > 1920 && age > 0 ? `${L('исполняется', 'puni', 'turns')} ${t.stt.years(age)}` : '—'}</b><small>${dmy(c.birthday)}</small></span>
@@ -494,10 +500,11 @@ async function bdayBox(box) {
         <span class="bdp">${statusPill(c)}<small>${c.plan_id && c.status !== 'staff' ? `${esc(planNameById(c.plan_id))}${c.end_date ? ` · ${L('до', 'do', 'until')} ${dmy(c.end_date)}` : ''}` : ''}</small></span>
         <span class="bdv"><i>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</i><b>${c.last_visit ? dmy(c.last_visit.slice(0, 10)) : '—'}</b></span></div>`; }).join('') };
   };
-  const dd = [0, 1, 2, 3, 4].map(day), bn = dd.reduce((q, x) => q + x.n, 0), more = dd.some(x => x.n > lim);
-  box.innerHTML = `<div class="hcard"><div class="hch"><h3>${ic('gift')}${L('Дни рождения', 'Rođendani', 'Birthdays')}</h3><a class="b w sm" href="#/clients?f=birthday">${L('Открыть списком', 'Otvori spisak', 'Open the list')}</a></div>
+  const dd = (pick ? [0] : [0, 1]).map(day), bn = dd.reduce((q, x) => q + x.n, 0), more = dd.some(x => x.n > lim);
+  box.innerHTML = `<div class="hcard"><div class="hch"><h3>${ic('gift')}${L('Дни рождения', 'Rođendani', 'Birthdays')}</h3>${bdNav('bdhn', pick)}<a class="b w sm" href="#/clients?f=birthday&d=${pick}">${L('Открыть списком', 'Otvori spisak', 'Open the list')}</a></div>
     ${bn ? `<div class="bdr h"><span>${L('Клиент', 'Član', 'Member')}</span><span>${L('Возраст', 'Godine', 'Age')}</span><span>${L('Телефон', 'Telefon', 'Phone')}</span><span>${L('Абонемент', 'Članarina', 'Membership')}</span><span>${L('Последний визит', 'Poslednji dolazak', 'Last visit')}</span></div>` : ''}${dd.map(x => x.html).join('')}
     ${more ? `<button type="button" class="hmore" id="bda">${S.bdAll ? L('Свернуть', 'Skupi', 'Show less') : `${L('Показать всех', 'Prikaži sve', 'Show all')} · ${bn}`}</button>` : ''}</div>`;
+  bdNavBind($('#bdhn', box), pick, (x) => { S.bdDate = x; S.bdAll = false; bdayBox(box); });
   $('#bda', box) && ($('#bda', box).onclick = () => { S.bdAll = !S.bdAll; bdayBox(box); });
 }
 function moneyDialog() {
@@ -1244,7 +1251,7 @@ async function pageClients(main, alive) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const st = S.cl || (S.cl = { sort: '', dir: 'asc', plan: '', status: '', page: 0, per: (() => { try { return +localStorage.xg_cl_per || 25; } catch { return 25; } })() });
   let filter = params.get('f') || st.filter || 'all', q = st.q || '';
-  if (params.get('f')) { st.filter = filter; st.page = 0; }
+  if (params.get('f')) { st.filter = filter; st.page = 0; if (filter === 'birthday') st.bday = /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') || '') ? params.get('d') : ''; }
   const PERS = [25, 45, 65, 100];
   main.innerHTML = `<div class="ph1"><h1><small>${t.cl.sub}</small>${t.cl.title}</h1>
     <div class="acts"><div class="segl" id="fl">${['all', 'active', 'expiring', 'expired', 'debt', 'birthday', 'staff'].map(f => `<button data-f="${f}">${t.cl[f]}</button>`).join('')}</div>
@@ -1288,7 +1295,7 @@ async function pageClients(main, alive) {
   const plans = S.info?.plans || [];
   const STS = ['active', 'expiring', 'future', 'frozen', 'expired', 'none'];
   const stName = (k) => k === 'frozen' ? L('Заморожен', 'Zamrznuta', 'Frozen') : k === 'future' ? L('Начнётся позже', 'Počinje kasnije', 'Starts later') : t.st[k];
-  const qs = (extra = {}) => new URLSearchParams(Object.entries({ filter, q, status: st.status, plan: st.plan, sort: st.sort, dir: st.dir, ...extra }).filter(([, v]) => v !== '' && v != null)).toString();
+  const qs = (extra = {}) => new URLSearchParams(Object.entries({ filter, q, status: st.status, plan: st.plan, sort: st.sort, dir: st.dir, date: filter === 'birthday' ? st.bday : '', ...extra }).filter(([, v]) => v !== '' && v != null)).toString();
   const hdr = (k, label) => `<button class="sth ${st.sort === k ? 'on' : ''}" data-s="${k}">${esc(label)}${SORT_IC[st.sort === k ? st.dir : '']}</button>`;
   const ddh = (k, label, cur) => `<button class="sth dd ${st.sort === k ? 'on' : ''} ${cur ? 'fl' : ''}" data-dd="${k}"><span>${esc(cur || label)}</span>${st.sort === k ? SORT_IC[st.dir] : ''}${CARET}</button>`;
   let last = null, seq = 0;
@@ -1312,20 +1319,21 @@ async function pageClients(main, alive) {
   };
   const load = async () => {
     const my = ++seq;
-    const r = await api(`/api/admin/clients?${qs({ limit: st.per, offset: st.page * st.per })}`);
+    const bd = filter === 'birthday', per = bd ? 500 : st.per;
+    const r = await api(`/api/admin/clients?${qs({ limit: per, offset: bd ? 0 : st.page * per })}`);
     if (!alive() || my !== seq) return;
     last = r;
-    if (r.offset !== st.page * st.per) st.page = Math.floor(r.offset / st.per);
+    if (bd) st.page = 0; else if (r.offset !== st.page * per) st.page = Math.floor(r.offset / per);
     $$('#fl button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
-    const pages = Math.max(1, Math.ceil(r.total / st.per));
+    const pages = Math.max(1, Math.ceil(r.total / per));
     const planCur = st.plan === 'none' ? L('Без абонемента', 'Bez članarine', 'No membership') : st.plan ? planNameById(+st.plan) : '';
     const from = r.total ? st.page * st.per + 1 : 0, to = Math.min(r.total, (st.page + 1) * st.per);
     const pg = () => { const out = [], cur = st.page; for (let i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - cur) <= 1) out.push(i); else if (out[out.length - 1] !== '…') out.push('…'); } return out; };
-    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3>${filter === 'debt' && r.debt_total ? `<span class="dtot">${L('Всего долгов', 'Ukupan dug', 'Total debt')}: <b>${din(r.debt_total)} ${cu()}</b></span>${can('bar_sell') ? `<a class="b w sm" href="/api/admin/debts/pdf"><span class="xi">${PDF_IC}</span>${L('Список должников', 'Spisak dužnika', 'Debtors list')}</a>` : ''}` : ''}${canDel && r.clients.length ? `<button type="button" class="b sm selm ${selMode ? 'k' : 'w'}" id="selm" data-tt="${esc(selMode ? L('Выйти из режима выбора', 'Izađi iz režima izbora', 'Leave selection mode') : L('Включите, чтобы отметить нескольких клиентов и удалить их одной кнопкой', 'Uključite da označite više članova i obrišete ih jednim klikom', 'Turn on to mark several members and delete them at once'))}">${selMode ? ic('x', 'ic tiny') : SEL_IC}<span>${selMode ? L('Готово', 'Gotovo', 'Done') : L('Выбрать несколько', 'Izaberi više', 'Select several')}</span></button>${selMode ? `<button type="button" class="ckall" id="ckall"><span class="ckb">${ic('check')}</span><em></em></button>` : ''}` : ''}<div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<button type="button" class="b w sm colb" id="colb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}">${COLS_IC}<span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button><label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
+    $('#ct').innerHTML = `<div class="ch"><h3>${t.cl.found(r.total)}</h3>${bd ? bdNav('bdln', st.bday || '') : ''}${filter === 'debt' && r.debt_total ? `<span class="dtot">${L('Всего долгов', 'Ukupan dug', 'Total debt')}: <b>${din(r.debt_total)} ${cu()}</b></span>${can('bar_sell') ? `<a class="b w sm" href="/api/admin/debts/pdf"><span class="xi">${PDF_IC}</span>${L('Список должников', 'Spisak dužnika', 'Debtors list')}</a>` : ''}` : ''}${canDel && r.clients.length ? `<button type="button" class="b sm selm ${selMode ? 'k' : 'w'}" id="selm" data-tt="${esc(selMode ? L('Выйти из режима выбора', 'Izađi iz režima izbora', 'Leave selection mode') : L('Включите, чтобы отметить нескольких клиентов и удалить их одной кнопкой', 'Uključite da označite više članova i obrišete ih jednim klikom', 'Turn on to mark several members and delete them at once'))}">${selMode ? ic('x', 'ic tiny') : SEL_IC}<span>${selMode ? L('Готово', 'Gotovo', 'Done') : L('Выбрать несколько', 'Izaberi više', 'Select several')}</span></button>${selMode ? `<button type="button" class="ckall" id="ckall"><span class="ckb">${ic('check')}</span><em></em></button>` : ''}` : ''}<div class="clr">${st.sort || st.plan || st.status ? `<button class="b w sm" id="clrs">${ic('x', 'ic tiny')}${L('Сбросить', 'Poništi', 'Reset')}</button>` : ''}<button type="button" class="b w sm colb" id="colb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}">${COLS_IC}<span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button><label class="perw"><span>${L('Показывать', 'Prikaži', 'Show')}</span><button class="b w sm" id="perb">${st.per}${CARET}</button></label></div></div>
       <div class="tr th" style="${cols}">${hdr('no', t.cl.no)}${hdr('name', t.cl.name)}${hdr('phone', t.cl.phone)}${ddh('plan', t.cl.plan, planCur)}${hdr('end', t.cl.until)}${ddh('status', t.cl.status, st.status ? stName(st.status) : '')}${hdr('last', t.cl.last)}${act ? '<span></span>' : ''}</div>` +
-      ((filter === 'birthday' ? bdGroups : (a, f) => a.map(f).join(''))(r.clients, c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${q ? hl(String(c.id), q, true) : c.id}</span><span class="who">${canDel ? `<span class="ckb" data-ck="${c.id}" role="checkbox" aria-checked="false" aria-label="${esc(c.name)}">${ic('check')}</span>` : ''}${avatar(c)}<span><b>${q ? hl(c.name, q) : esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}${c.debt ? `<small class="cdebt">${L('Долг', 'Dug', 'Debt')} ${din(c.debt)} ${cu()}</small>` : ''}${hitHint(c)}</span></span>
+      ((bd ? (a, f) => bdGroups(a, f, undefined, st.bday || '') : (a, f) => a.map(f).join(''))(r.clients, c => `<a class="tr" href="#/client/${c.id}" style="${cols}"><span class="cno">${q ? hl(String(c.id), q, true) : c.id}</span><span class="who">${canDel ? `<span class="ckb" data-ck="${c.id}" role="checkbox" aria-checked="false" aria-label="${esc(c.name)}">${ic('check')}</span>` : ''}${avatar(c)}<span><b>${q ? hl(c.name, q) : esc(c.name)}</b>${c.in_gym ? `<small style="color:#15803d;font-weight:700">● ${t.cc.inGym(hm(c.in_gym.since))}</small>` : ''}${c.debt ? `<small class="cdebt">${L('Долг', 'Dug', 'Debt')} ${din(c.debt)} ${cu()}</small>` : ''}${hitHint(c)}</span></span>
         <span class="mono pcl" data-n="№ ${c.id}"><i class="pv">${q ? hl(c.phone, q, true) : esc(c.phone)}</i></span><span>${esc(c.plan ? planNameById(c.plan_id) : '—')}</span><span class="mono">${dmy(c.end_date)}</span><span>${statusPill(c)}</span><span class="mono muted">${c.last_visit ? dmy(c.last_visit) : '—'}</span>${act ? `<span class="cact">${can('clients') ? `<button class="ib" data-ced="${c.id}" data-tt="${esc(t.cl.edit)}" aria-label="${esc(t.cl.edit)}">${ic('edit')}</button>` : ''}${can('clients_delete') ? `<button class="ib del" data-cdl="${c.id}" data-tt="${esc(t.cl.del)}" aria-label="${esc(t.cl.del)}">${ic('trash')}</button>` : ''}</span>` : ''}</a>`) || `<div class="empty">${L('Никого не найдено', 'Nema rezultata', 'Nothing found')}</div>`) +
-      (r.total > st.per ? `<div class="pgn"><span>${from}–${to} ${L('из', 'od', 'of')} ${r.total}</span><div class="pgb"><button class="b w sm" data-pg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button>${pg().map(i => i === '…' ? '<i>…</i>' : `<button class="b sm ${i === st.page ? 'k' : 'w'}" data-pg="${i}">${i + 1}</button>`).join('')}<button class="b w sm" data-pg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '');
+      (r.total > per ? `<div class="pgn"><span>${from}–${to} ${L('из', 'od', 'of')} ${r.total}</span><div class="pgb"><button class="b w sm" data-pg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button>${pg().map(i => i === '…' ? '<i>…</i>' : `<button class="b sm ${i === st.page ? 'k' : 'w'}" data-pg="${i}">${i + 1}</button>`).join('')}<button class="b w sm" data-pg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '');
     const byId = Object.fromEntries(r.clients.map(c => [c.id, c]));
     $$('[data-ced]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); location.hash = `#/client/${b.dataset.ced}/edit`; });
     $$('[data-cdl]').forEach(b => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); deleteClientDialog(byId[b.dataset.cdl], () => { sel.delete(+b.dataset.cdl); paintSel(); load(); }); });
@@ -1337,6 +1345,7 @@ async function pageClients(main, alive) {
     if (selMode) $$('#ct a.tr').forEach(a => a.addEventListener('click', (e) => { const b = a.querySelector('[data-ck]'); if (!b || e.target.closest('.cact')) return; e.preventDefault(); b.click(); }));
     $('#ckall') && ($('#ckall').onclick = () => { const all = r.clients.every(c => sel.has(c.id)); r.clients.forEach(c => all ? sel.delete(c.id) : sel.set(c.id, c)); paintSel(); });
     paintSel();
+    bdNavBind($('#bdln'), st.bday || '', (x) => { st.bday = x; load(); });
     $$('#ct [data-s]').forEach(b => b.onclick = () => {
       const k = b.dataset.s;
       if (st.sort !== k) { st.sort = k; st.dir = k === 'last' || k === 'end' ? 'desc' : 'asc'; }
@@ -1609,9 +1618,10 @@ const onDate = (inp, fn) => {
   inp.onchange = () => { if (!typed) fire(); };
   inp.onblur = () => { if (typed) fire(); };
 };
-const bdGroups = (list, fn, day = (c) => c.birthday?.slice(5) === localToday().slice(5) ? 0 : 1) => [0, 1].map(k => {
-  const g = list.filter(c => day(c) === k), ds = addDaysLocal(localToday(), k);
-  return `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${k ? L('Завтра', 'Sutra', 'Tomorrow') : L('Сегодня', 'Danas', 'Today')}</b><span>${dmy(ds)}</span><i></i><em>${g.length || L('нет', 'nema', 'none')}</em></div>` + g.map(fn).join('');
+const bdDayName = (ds) => { const td = localToday(); return ds === td ? L('Сегодня', 'Danas', 'Today') : ds === addDaysLocal(td, 1) ? L('Завтра', 'Sutra', 'Tomorrow') : t.daysFull[new Date(ds + 'T12:00:00Z').getUTCDay()]; };
+const bdGroups = (list, fn, day = (c) => c.birthday?.slice(5) === localToday().slice(5) ? 0 : 1, pick = '') => (pick ? [0] : [0, 1]).map(k => {
+  const g = pick ? list : list.filter(c => day(c) === k), ds = pick || addDaysLocal(localToday(), k);
+  return `<div class="bdsep ${k ? 'tm' : 'td'}"><b>${bdDayName(ds)}</b><span>${dmy(ds)}</span><i></i><em>${g.length || L('нет', 'nema', 'none')}</em></div>` + g.map(fn).join('');
 }).join('');
 function addDaysLocal(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 

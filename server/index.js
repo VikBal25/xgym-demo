@@ -1245,7 +1245,7 @@ function listClients(query) {
   const ms = new Map(rows.map(c => [c.id, membership(c, td)]));
   const stOf = (c) => { const m = ms.get(c.id); return m.freeze?.active ? 'frozen' : m.status; };
   const f = query.filter || 'all';
-  const bdN = Math.max(2, Math.min(7, Math.round(+query.days) || 2)), bdayIn = (c) => Array.from({ length: bdN }, (_, i) => i).findIndex(d => addDays(td, d).slice(5) === c.birthday.slice(5));
+  const bdD = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') && !Number.isNaN(Date.parse(query.date)) ? query.date : '', bdN = bdD ? 1 : Math.max(2, Math.min(7, Math.round(+query.days) || 2)), bdDays = Array.from({ length: bdN }, (_, i) => addDays(bdD || td, i).slice(5)), bdayIn = (c) => bdDays.indexOf(c.birthday.slice(5));
   const debts = debtMap();
   rows = rows.filter(c => {
     const m = ms.get(c.id).status;
