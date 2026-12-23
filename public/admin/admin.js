@@ -413,7 +413,7 @@ async function pageHome(main, alive) {
       const bd = hbOn('bdays') ? '<div class="hblk" data-bk="bdays"><div id="bdt"></div></div>' : '';
       const dc = hbOn('cash') ? `<div class="dcwrap ${side ? 'vert' : ''}" data-bk="cash">${pb}<div class="dayc" id="dayc"></div></div>` : '';
       if (side) { const mn = `<div class="hmain">${ow}${bd}${tl}</div>`; return `${mny}<div class="hbody cp-${cp}">${dc + mn}</div>`; }
-      return cp === 'low' ? mny + tl + dc + ow + bd : dc + ow + bd + mny + tl; })()}</div>`;
+      return cp === 'low' ? mny + tl + dc + ow + bd : mny + dc + ow + bd + tl; })()}</div>`;
   dayCash($('#dayc', main));
   moneyBox();
   bdayBox($('#bdt', main));
