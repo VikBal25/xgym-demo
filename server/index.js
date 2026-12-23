@@ -677,6 +677,14 @@ if (!getSetting(db, 'mig_gender') && fs.existsSync(GFIX)) {
   });
   console.log(`[gender] ${was.length} / ${plans} / ${skip.length}`);
 }
+if (process.env.XGYM_PROD && !getSetting(db, 'mig_gplan')) {
+  tx(() => {
+    const ids = qa("SELECT c.id FROM clients c JOIN plans p ON p.id = c.plan_id WHERE c.gender = 'f' AND c.staff = 0 AND p.code = 'm'").map(x => x.id);
+    for (const id of ids) run("UPDATE clients SET plan_id = (SELECT id FROM plans WHERE code = 'f') WHERE id = ?", id);
+    if (ids.length) audit(null, 'client.update', `Ispravljena članarina: ${ids.length}`);
+    setSetting(db, 'mig_gplan', { ids });
+  });
+}
 const moneyOf = (from, to) => {
   const a = dayStart(from), b = to + ' 99', inn = (x) => x > a && x <= b;
   const o = { gym: { sold: 0, got: 0, own: 0 }, bar: { sold: 0, got: 0, own: 0 }, cash: 0, card: 0 };
@@ -1399,6 +1407,10 @@ A('PUT', '/api/admin/clients/:id', 'clients', ({ params, body, admin }) => {
   run('UPDATE clients SET first_name = ?, last_name = ?, phone = ?, birthday = ?, address = ?, note = ?, consent_bday = ?, lang = ? WHERE id = ?',
     v.first, v.last, v.phone, v.bday, v.address, v.note, body.consent_bday === undefined ? c.consent_bday : (body.consent_bday ? 1 : 0), body.lang || c.lang, c.id);
   if (body.gender !== undefined) run('UPDATE clients SET gender = ? WHERE id = ?', ['m', 'f'].includes(body.gender) ? body.gender : null, c.id);
+  if (['m', 'f'].includes(body.gender) && body.gender !== c.gender && c.plan_id) {
+    const code = q1('SELECT code FROM plans WHERE id = ?', c.plan_id)?.code, to = (body.gender === 'f' ? { m: 'f', k: 'kf', g: 'gf' } : { f: 'm', kf: 'k', gf: 'g' })[code], np = to && q1('SELECT id FROM plans WHERE code = ? AND active = 1', to);
+    if (np) run('UPDATE clients SET plan_id = ? WHERE id = ?', np.id, c.id);
+  }
   if (body.custom_price !== undefined && can(admin, 'payments_edit')) {
     const cp = body.custom_price === null || body.custom_price === '' ? null : Math.round(+body.custom_price);
     if (cp !== null && !(cp > 0 && cp < 1e7)) fail(400, 'bad_price');
