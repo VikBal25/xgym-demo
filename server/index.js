@@ -685,6 +685,16 @@ if (process.env.XGYM_PROD && !getSetting(db, 'mig_gplan')) {
     setSetting(db, 'mig_gplan', { ids });
   });
 }
+if (process.env.XGYM_PROD && !getSetting(db, 'mig_gpays')) {
+  tx(() => {
+    const ids = qa("SELECT p.id FROM payments p JOIN clients c ON c.id = p.client_id JOIN plans l ON l.id = p.plan_id WHERE c.gender = 'f' AND l.code = 'm'").map(x => x.id);
+    fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
+    fs.writeFileSync(path.join(DATA, 'backups', 'gpays-before.json'), JSON.stringify(ids));
+    run("UPDATE payments SET plan_id = (SELECT id FROM plans WHERE code = 'f') WHERE plan_id = (SELECT id FROM plans WHERE code = 'm') AND client_id IN (SELECT id FROM clients WHERE gender = 'f')");
+    if (ids.length) audit(null, 'client.update', `Ispravljen naziv članarine u uplatama: ${ids.length}`);
+    setSetting(db, 'mig_gpays', { n: ids.length });
+  });
+}
 const moneyOf = (from, to) => {
   const a = dayStart(from), b = to + ' 99', inn = (x) => x > a && x <= b;
   const o = { gym: { sold: 0, got: 0, own: 0 }, bar: { sold: 0, got: 0, own: 0 }, cash: 0, card: 0 };
