@@ -696,7 +696,7 @@ html.w1100.rl .rail{width:172px}
 .ctools{display:none}
 html.w1500 .ph1 .acts .ctb{padding:0 12px}
 html.w1300 .ph1 .acts #cq{width:190px!important}
-html.w1300 .ph1 .acts .segl button{padding:0 10px}
+html.w1300 .ph1 .acts .segl button{padding:8px 10px}
 .hello p{margin:0 0 6px;font-size:14px}
 .hello h1{font-size:34px}
 .sset .sr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-top:1px solid #efefea}
@@ -1844,8 +1844,8 @@ html.ph .pear{flex-wrap:wrap}html.ph .pear .fld{flex:1 1 100%}html.ph .modal.ped
 :root[data-theme=dark]{--card:var(--l1)}
 .tbl>.htn{padding:12px 20px 16px;font-size:12.5px;line-height:1.45;color:var(--dm);border-top:1px solid var(--line)}
 html.w1300 .stk .tr.th .sth,html.w1300 .pays .tr.th .sth{padding:5px 6px;gap:2px}
-html.w1100:not(.ph) #ct .tr>:nth-child(7){display:none!important}
-html.w1100:not(.ph) #ct .tr{gap:10px}
+html:not(.ph) #ct.tg .tr>:nth-child(7){display:none!important}
+html:not(.ph) #ct.tg .tr{gap:10px}
 html.w1100:not(.ph) .g21{grid-template-columns:minmax(0,1fr)}
 html.w1100:not(.ph) .tb .clk small{display:none}
 html.w1100:not(.ph) .calb{grid-template-columns:minmax(0,1fr)}
@@ -2103,3 +2103,10 @@ html.ph .rpg{grid-template-columns:minmax(0,1fr);padding:12px}html.ph .rpp,html.
 .rpw .ch .rpn{display:block;margin-top:3px}.rvtabs button{flex:none}.rvh .dcnav{margin:0}.rvhint{display:inline-flex;align-items:center;gap:6px}
 html.ph .rvh h2{flex:0 1 auto;order:0}html.ph #rvup{order:-1;flex:none}html.ph .lg:has(.rvhint){flex-wrap:wrap;gap:6px 16px}html.ph .rvhint{flex:1 1 100%}html.ph .lg:has(.rvhint) span{white-space:nowrap}
 .home:has(.tiles.edit) .cposb{padding-right:62px}
+html.w1300 .tb{gap:10px}html.w1300 .me>span:not(.av){display:none}html.w1300 .tb .live{padding:7px 10px}.tb .srch{min-width:0}
+@media (max-width:385px){html.ph .rpc{flex-wrap:wrap;gap:8px 12px}html.ph .rpc>span:nth-child(2){flex:1 1 130px}}
+.who .cdebt{white-space:normal}
+.cats .cn{flex-wrap:wrap;gap:2px 8px}
+html.w1300:not(.ph) .ph1:has(#cq){flex-wrap:wrap}html.w1300:not(.ph) .acts:has(#cq){flex-wrap:wrap}.acts>.segl{flex:none;max-width:100%}
+html .drm button{min-width:0}html .drm button>span{min-width:0;white-space:normal;overflow-wrap:anywhere}html.w1300 .pays .tr.th .sth{letter-spacing:0;font-size:10px;padding:5px 2px}
+html.w1300:not(.ph) .sellr{flex-wrap:wrap}html.w1300:not(.ph) .sellr #sell{flex:1 1 100%!important}html.w1300:not(.ph) .sellr .frb{flex:1 1 100%!important;min-height:42px}

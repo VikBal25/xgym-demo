@@ -1252,14 +1252,15 @@ async function pageClients(main, alive) {
     <div class="cardw tbl" id="ct"></div>`;
   const act = can('clients') || can('clients_delete');
   const CW = { no: '44px', name: 'minmax(0,1.6fr)', phone: '150px', plan: '150px', end: '112px', status: '176px', last: '152px' };
-  const CWN = { no: '40px', name: 'minmax(150px,1fr)', phone: '104px', plan: '96px', end: '84px', status: '148px' };
-  const tight = () => document.documentElement.classList.contains('w1100') && !isPh();
+  const CWN = { no: '40px', name: 'minmax(150px,1fr)', phone: '104px', plan: 'minmax(96px,.6fr)', end: '84px', status: '148px' };
+  const tight = () => { if (isPh()) return false; const w = $('#ct')?.clientWidth || 0, on = COLK.filter(k => k !== 'name' && !hid.has(k)); return document.documentElement.classList.contains('w1100') || (w > 0 && w - 40 - on.reduce((s, k) => s + parseInt(CW[k]) + 12, 0) - (act ? 96 : 0) < 180); };
   const COLK = ['no', 'name', 'phone', 'plan', 'end', 'status', 'last'];
   const hid = new Set((() => { try { return JSON.parse(localStorage.xg_cl_hide || '[]'); } catch { return []; } })().filter(k => k !== 'name' && CW[k]));
-  const colsCss = () => `grid-template-columns:${COLK.filter(k => !hid.has(k) && (!tight() || CWN[k])).map(k => (tight() ? CWN : CW)[k]).join(' ')}${act ? ' 84px' : ''}`;
+  const colsCss = () => { const tg = tight(); $('#ct')?.classList.toggle('tg', tg); return `grid-template-columns:${COLK.filter(k => !hid.has(k) && (!tg || CWN[k])).map(k => (tg ? CWN : CW)[k]).join(' ')}${act ? ' 84px' : ''}`; };
   let cols = colsCss();
   const onRs = () => { if (!alive()) return removeEventListener('resize', onRs); applyCols(); };
   addEventListener('resize', onRs);
+  let ctW = 0; const ctRo = new ResizeObserver(() => { const ct = $('#ct'); if (!alive() || !ct) return ctRo.disconnect(); if (ct.clientWidth !== ctW) { ctW = ct.clientWidth; applyCols(); } });
   const COLS_IC = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>';
   const colName = (k) => ({ no: t.cl.no, name: t.cl.name, phone: t.cl.phone, plan: t.cl.plan, end: t.cl.until, status: t.cl.status, last: t.cl.last })[k];
   const applyCols = () => {
@@ -1269,6 +1270,7 @@ async function pageClients(main, alive) {
     $$('#ct .tr:not(.audr)').forEach(r => r.setAttribute('style', cols));
     const cb = $('#colb'); if (cb) { cb.classList.toggle('on', hid.size > 0); cb.querySelector('em').textContent = hid.size ? `${COLK.length - hid.size}/${COLK.length}` : ''; }
   };
+  ctRo.observe($('#ct'));
   const colsMenu = (anchor) => ddMenu(anchor, `<div class="ddt">${L('Что показывать в таблице', 'Šta prikazati u tabeli', 'Show in table')}</div>` + COLK.map(k => `<button data-v="${k}" class="colo" ${k === 'name' ? 'disabled' : ''}><span class="ckb ${hid.has(k) ? '' : 'on'}">${ic('check')}</span>${esc(colName(k))}${k === 'name' ? `<small>${L('всегда', 'uvek', 'always')}</small>` : ''}</button>`).join('') + `<div class="ddn">${L('Поиск ищет по всем данным, даже по скрытым столбцам', 'Pretraga traži po svim podacima, i u skrivenim kolonama', 'Search looks through all data, hidden columns too')}</div>` + (hid.size ? `<button data-v="all" class="colr">${L('Показать все столбцы', 'Prikaži sve kolone', 'Show all columns')}</button>` : ''), (k) => {
     if (k === 'all') hid.clear(); else if (k !== 'name') { if (hid.has(k)) hid.delete(k); else hid.add(k); }
     try { localStorage.xg_cl_hide = JSON.stringify([...hid]); } catch {}
