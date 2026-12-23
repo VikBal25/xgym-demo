@@ -2083,7 +2083,7 @@ A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
     seen.add(np); res.added++;
     if (dry) return;
     const end = dateOf(r.end_date), start = dateOf(r.start_date);
-    const plan = r.plan ? plans.find(p => [p.name_sr, p.name_ru, p.name_en].some(n => n && n.toLowerCase() === String(r.plan).trim().toLowerCase())) || (/^(комбо|kombo|combo)\s*3\s*\+\s*1$/i.test(String(r.plan).trim()) ? plans.find(p => p.code === 'k') : null) : null;
+    const plan = r.plan ? plans.find(p => [p.name_sr, p.name_ru, p.name_en].some(n => n && n.toLowerCase() === String(r.plan).trim().toLowerCase())) || (/^(комбо|kombo|combo)\s*3\s*\+\s*1$/i.test(String(r.plan).trim()) ? plans.find(p => p.code === 'k') : /^(годовой|godi[sš]nja|yearly)$/i.test(String(r.plan).trim()) ? plans.find(p => p.code === 'g') : null) : null;
     run(`INSERT INTO clients(id, first_name, last_name, phone, birthday, address, note, consent_data, consent_bday, lang, card_no, plan_id, start_date, end_date, created_at, created_by)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, nextClientId(), first, last || null, phone, dateOf(r.birthday), String(r.address || '').trim() || null, String(r.note || '').trim() || null,
       1, 1, 'sr', String(r.card_no || '').trim() || null, plan ? plan.id : null, end ? (start || null) : null, end, nowLocal(), admin.id);

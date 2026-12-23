@@ -96,10 +96,10 @@ function planTags(db) {
 }
 
 function planMen(db) {
-  if (getSetting(db, 'mig_men31')) return;
+  if (getSetting(db, 'mig_men')) return;
   db.exec('BEGIN');
-  for (const [col, old, name] of [['name_ru', 'Комбо 3+1', 'Мужской 3+1'], ['name_sr', 'Kombo 3+1', 'Muška 3+1'], ['name_en', 'Combo 3+1', "Men's 3+1"]]) db.prepare(`UPDATE plans SET ${col} = ? WHERE code = 'k' AND ${col} = ?`).run(name, old);
-  setSetting(db, 'mig_men31', 1);
+  for (const [code, col, old, name] of [['k', 'name_ru', 'Комбо 3+1', 'Мужской 3+1'], ['k', 'name_sr', 'Kombo 3+1', 'Muška 3+1'], ['k', 'name_en', 'Combo 3+1', "Men's 3+1"], ['g', 'name_ru', 'Годовой', 'Мужской годовой'], ['g', 'name_sr', 'Godišnja', 'Muška godišnja'], ['g', 'name_en', 'Yearly', "Men's yearly"]]) db.prepare(`UPDATE plans SET ${col} = ? WHERE code = ? AND ${col} = ?`).run(name, code, old);
+  setSetting(db, 'mig_men', 1);
   db.exec('COMMIT');
 }
 
@@ -156,7 +156,7 @@ function seed(db) {
   insPlan.run('f', 'membership', 'Женский', 'Ženska', "Women's", 'Безлимитное посещение в часы работы зала', 'Neograničeno u radnom vremenu', 'Unlimited during opening hours', '', '', '', '', 2000, 30, 2);
   insPlan.run('k', 'membership', 'Мужской 3+1', 'Muška 3+1', "Men's 3+1", 'Оплатите 3 месяца — четвёртый в подарок', 'Platite 3 meseca — četvrti gratis', 'Pay for 3 months — the 4th is free', 'Выгодно', 'Isplativo', 'Best value', 'lime', 7500, 120, 3);
   insPlan.run('d', 'single', 'Разовая тренировка', 'Dnevni trening', 'Day pass', 'Один визит без абонемента', 'Jedan dolazak bez članarine', 'One visit, no membership', '', '', '', '', 300, 1, 4);
-  insPlan.run('g', 'membership', 'Годовой', 'Godišnja', 'Yearly', 'Целый год тренировок по лучшей цене', 'Cela godina treninga po najboljoj ceni', 'A full year at the best price', 'Лучшая цена', 'Najbolja cena', 'Best price', 'orange', 16000, 365, 5);
+  insPlan.run('g', 'membership', 'Мужской годовой', 'Muška godišnja', "Men's yearly", 'Целый год тренировок по лучшей цене', 'Cela godina treninga po najboljoj ceni', 'A full year at the best price', 'Лучшая цена', 'Najbolja cena', 'Best price', 'orange', 16000, 365, 5);
   const plans = Object.fromEntries(db.prepare('SELECT * FROM plans').all().map(p => [p.code, p]));
 
   const insAdmin = db.prepare('INSERT INTO admins(username, name, role, pass_hash, pass_salt, is_owner, perms, created_at) VALUES(?,?,?,?,?,?,?,?)');

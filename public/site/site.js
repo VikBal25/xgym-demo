@@ -127,9 +127,11 @@ function home() {
   const addr = g['address_' + lang];
   const abImg = ['g15', null, 'g10', 'g5'];
   const rating = String(gg.rating).replace('.', lang === 'en' ? '.' : ',');
+  const short = { k: { ru: 'Комбо 3+1', sr: 'Kombo 3+1', en: 'Combo 3+1' }, g: { ru: 'Годовой', sr: 'Godišnja', en: 'Yearly' } };
+  short.kf = short.k; short.gf = short.g;
   const plans = info.plans.map(p => `<div class="pc ${esc(p.style)}">
       ${p.tag[lang] ? `<span class="tag">${esc(p.tag[lang])}</span>` : ''}
-      <div class="nm">${esc(p.name[lang])}</div><div class="ds">${esc(p.desc[lang])}</div>
+      <div class="nm">${esc((p.tag[lang] && short[p.code]?.[lang]) || p.name[lang])}</div><div class="ds">${esc(p.desc[lang])}</div>
       <div class="pr">${price(p.price)}<small>${t.din}</small></div>
       <div class="per">${['g', 'gf'].includes(p.code) ? `≈ ${price(Math.round(p.price / 12))} ${t.din} / ${lang === 'ru' ? 'мес' : lang === 'en' ? 'mo' : 'mes'}` : t.per(p.days)}</div></div>`).join('');
   const dist = gg.dist.map((n, i) => `<div><span>${5 - i}★</span><i><b style="width:${(n / gg.count * 100).toFixed(1)}%"></b></i><em>${n}</em></div>`).join('');
