@@ -421,8 +421,8 @@ a.dbtb{color:inherit;text-decoration:none}.dbtb small.dsee{color:inherit;font-we
 :root[data-theme=light] .cn{color:var(--acc)}
 .top>div:first-child{min-width:0;flex:1}.top h2{overflow-wrap:anywhere}
 .hall{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
-.hall i{font:700 18px/1 var(--head);display:flex;align-items:center;justify-content:center;gap:5px}
-.hall svg{width:19px;height:19px;fill:currentColor;color:#4aa3ff}.hall .f svg{color:#ff6fae}
+.hall i{font:500 13px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--fg2);display:flex;align-items:center;justify-content:center;gap:3px}
+.hall svg{width:14px;height:14px;fill:currentColor;color:#4aa3ff}.hall .f svg{color:#ff6fae}
 :root[data-theme=light] .hall svg{color:#1873d3}:root[data-theme=light] .hall .f svg{color:#d6337c}
 .top h2.xl{font-size:23px}.top h2.xl .cn{font-size:.8em}
 @media(max-width:400px){.top h2.lg{font-size:28px}}
