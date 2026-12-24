@@ -275,8 +275,8 @@ async function home() {
 }
 const MAN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M8.2 8.4h7.6A2.2 2.2 0 0 1 18 10.6V15a1.1 1.1 0 0 1-2.2 0v-3.6h-.6V22a1.2 1.2 0 0 1-2.4 0v-6h-1.6v6a1.2 1.2 0 0 1-2.4 0V11.4h-.6V15A1.1 1.1 0 0 1 6 15v-4.4a2.2 2.2 0 0 1 2.2-2.2z"/></svg>';
 const WOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M10 8.4h4a2 2 0 0 1 1.9 1.4l1.9 5a1.1 1.1 0 0 1-2 .8l-1-2.6 2 5.4h-2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-1.2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-2l2-5.4-1 2.6a1.1 1.1 0 0 1-2-.8l1.9-5A2 2 0 0 1 10 8.4z"/></svg>';
-const HALL = { sr: ['Sada u sali', 'Muškaraca', 'Žena'], ru: ['Сейчас в зале', 'Мужчин', 'Женщин'], en: ['In the gym now', 'Men', 'Women'] };
-const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall"><small>${w[0]}</small><i class="m">${MAN}<span>${w[1]}</span><b>${h.m}</b></i><i class="f">${WOM}<span>${w[2]}</span><b>${h.f}</b></i></div>` : ''; };
+const HALL = { sr: 'Sada u sali', ru: 'Сейчас в зале', en: 'In the gym now' };
+const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall"><small>${w}</small><i class="m">${MAN}<b>${h.m}</b></i><i class="f">${WOM}<b>${h.f}</b></i></div>` : ''; };
 let hallIv;
 const fitName = () => { const e = $('#nm'); if (!e) return; let f = 32; e.style.fontSize = ''; e.style.overflowWrap = 'normal'; while (f > 15 && e.scrollWidth > e.clientWidth) e.style.fontSize = --f + 'px'; e.style.overflowWrap = ''; };
 addEventListener('resize', () => { fitName(); setTimeout(fitName, 150); }); document.fonts?.ready.then(fitName);

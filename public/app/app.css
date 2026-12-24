@@ -422,9 +422,9 @@ a.dbtb{color:inherit;text-decoration:none}.dbtb small.dsee{color:inherit;font-we
 .top>div:first-child{min-width:0;flex:1}.top h2{overflow-wrap:anywhere}
 .hall{flex:none;display:flex;flex-direction:column;gap:5px;padding:7px 10px 8px;border-radius:14px;background:var(--d2);border:1px solid rgba(128,128,128,.28)}
 .hall small{font-size:11px;line-height:1.1;color:var(--dm);text-align:center;white-space:nowrap}
-.hall i{font:500 13px/1 var(--body);color:var(--fg2);display:flex;align-items:center;gap:4px;white-space:nowrap}
-.hall b{margin-left:auto;padding-left:6px;font:600 15px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--fg)}
-.hall svg{width:15px;height:15px;flex:none;fill:currentColor;color:#4aa3ff}.hall .f svg{color:#ff6fae}
+.hall i{display:flex;align-items:center;justify-content:center;gap:7px}
+.hall b{min-width:1.2em;font:600 16px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--fg)}
+.hall svg{width:17px;height:17px;flex:none;fill:currentColor;color:#4aa3ff}.hall .f svg{color:#ff6fae}
 :root[data-theme=light] .hall svg{color:#1873d3}:root[data-theme=light] .hall .f svg{color:#d6337c}
 .top h2 .cn{font-size:19px}
-@media(max-width:360px){.top{gap:9px}.hall{padding:6px 8px 7px}.hall i{font-size:12px}}
+@media(max-width:360px){.top{gap:9px}.hall{padding:6px 8px 7px}}
