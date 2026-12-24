@@ -2130,3 +2130,13 @@ details.csb{display:block}details.csb>summary{list-style:none;cursor:pointer;dis
 :root[data-theme=dark] .cnag{background:#33270a;border-color:#7a5a12;color:#ffe3a1}:root[data-theme=dark] .cnag>.ic{color:#fbbf24}
 html.ph .cnag{flex-wrap:wrap}html.ph .cnag .b{width:100%;justify-content:center}
 html .cnag+.home,html.ph .cnag+.home{margin-top:0;padding-top:4px}
+
+.obox{display:flex;gap:18px;align-items:center;padding:16px 20px;border-top:1px solid #efefea}
+:root[data-theme=dark] .obox{border-color:#232327}
+.oqr{width:148px;flex:none;background:#fff;border-radius:14px;padding:8px;border:1px solid #e6e6e0}.oqr svg{display:block;width:100%;height:auto}
+.otx{min-width:0;display:flex;flex-direction:column;gap:10px;font-size:13.5px;line-height:1.4}.otx p{margin:0}
+.osteps{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4}.osteps span{display:block}.osteps b{display:inline-block;margin-right:8px}
+.oact{display:flex;flex-wrap:wrap;gap:8px}
+.oinst[hidden]{display:none}
+.oins{display:flex;flex-direction:column;gap:10px;margin-top:6px;padding:14px 16px;border-radius:14px;border:1px solid rgba(128,128,128,.35);font-size:13.5px}
+html.ph .obox{flex-direction:column;align-items:stretch;padding:16px}html.ph .oqr{width:170px;align-self:center}

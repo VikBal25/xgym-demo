@@ -1,0 +1,31 @@
+{
+  "name": "X-GYM Vlasnik",
+  "short_name": "X-GYM Vlasnik",
+  "id": "./vlasnik.html",
+  "start_url": "./vlasnik.html",
+  "scope": "./vlasnik.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121214",
+  "theme_color": "#0b0b0c",
+  "icons": [
+    {
+      "src": "vlasnik-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "vlasnik-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "vlasnik-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

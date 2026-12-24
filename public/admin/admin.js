@@ -365,15 +365,37 @@ async function render() {
 }
 window.addEventListener('hashchange', () => S.me && render());
 
-function pageLogin() {
+const OWN = document.documentElement.dataset.own === '1';
+const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let instEv = null;
+window.addEventListener('beforeinstallprompt', (e) => { if (!OWN) return; e.preventDefault(); instEv = e; $$('.oinst').forEach(b => { b.hidden = false; }); });
+window.addEventListener('appinstalled', () => { instEv = null; $$('.oinst').forEach(b => { b.hidden = true; }); });
+const ownSteps = () => `<div class="osteps"><span><b>iPhone</b>${L('Safari → «Поделиться» → «На экран „Домой“»', 'Safari → „Podeli“ → „Dodaj na početni ekran“', 'Safari → Share → Add to Home Screen')}</span><span><b>Android</b>${L('Chrome → меню ⋮ → «Установить приложение»', 'Chrome → meni ⋮ → „Instaliraj aplikaciju“', 'Chrome → menu ⋮ → Install app')}</span></div>`;
+const instBtn = () => `<button type="button" class="b lm oinst" ${instEv ? '' : 'hidden'}>${ic('phone')}${L('Установить приложение', 'Instaliraj aplikaciju', 'Install the app')}</button>`;
+const bindInst = (el) => $$('.oinst', el).forEach(b => b.onclick = async () => { const e = instEv; if (!e) return; instEv = null; b.hidden = true; e.prompt(); await e.userChoice.catch(() => {}); });
+const ownCard = () => {
+  if (!S.me.is_owner && !can('stats')) return '';
+  const url = new URL('vlasnik.html', location.origin + location.pathname).href, here = OWN && inApp();
+  return `<div class="cardw sset" id="ownc"><div class="ch"><div><h3>${L('Приложение для хозяина', 'Aplikacija za vlasnika', 'Owner app')}</h3><small>${here ? L('Вы сейчас в приложении', 'Trenutno ste u aplikaciji', 'You are in the app now') : L('Эта же программа отдельной иконкой на телефоне', 'Isti program kao posebna ikonica na telefonu', 'The same program as its own icon on the phone')}</small></div></div>
+    <div class="obox"><div class="oqr">${qrSvg(url, { margin: 1 })}</div><div class="otx"><p>${L('Наведите камеру телефона на код, откройте ссылку и добавьте её на экран:', 'Usmerite kameru telefona na kod, otvorite link i dodajte ga na ekran:', 'Point the phone camera at the code, open the link and add it to the home screen:')}</p>${ownSteps()}<div class="oact">${here ? '' : instBtn()}<button type="button" class="b w sm" id="ocp" data-u="${esc(url)}">${L('Скопировать ссылку', 'Kopiraj link', 'Copy link')}</button></div></div></div>
+    <div class="htn">${L('Войти могут хозяин и те, кому открыты статистика и выручка. Не пересылайте ссылку посторонним.', 'Prijaviti se mogu vlasnik i oni kojima su otvoreni statistika i prihod. Ne šaljite link drugima.', 'The owner and those with access to statistics and revenue can sign in. Do not share the link.')}</div></div>`;
+};
+const bindOwn = () => {
+  const c = $('#ownc'); if (!c) return;
+  bindInst(c);
+  $('#ocp', c).onclick = async (e) => { try { await navigator.clipboard.writeText(e.currentTarget.dataset.u); toast(L('Ссылка скопирована', 'Link je kopiran', 'Link copied'), 'ok'); } catch { toast(L('Не удалось скопировать', 'Kopiranje nije uspelo', 'Could not copy'), 'bad'); } };
+};
+function pageLogin(note = '') {
   root.innerHTML = `<div class="login"><div class="pic"></div><form class="f" id="lf">
-    ${LOGO()}<h1>${t.login.title}</h1><p>${t.login.sub}</p>
+    ${LOGO()}<h1>${t.login.title}</h1><p>${OWN ? L('Приложение хозяина X-GYM', 'Aplikacija vlasnika X-GYM', 'X-GYM owner app') : t.login.sub}</p>
     <label class="fld">${t.login.user}<input class="inp" name="u" autocomplete="username" autofocus></label>
     <label class="fld">${t.login.pass}<span class="pwb"><input class="inp" name="p" type="password" autocomplete="current-password"><button type="button" class="pwe" id="pwe" aria-label="${esc(L('Показать пароль', 'Prikaži lozinku', 'Show password'))}" title="${esc(L('Показать пароль', 'Prikaži lozinku', 'Show password'))}"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
     <div class="er" id="le"></div>
     <button class="b lm big">${ic('login')}${t.login.btn}</button>
     <div class="lsw" style="align-self:flex-start">${['sr', 'ru', 'en'].map(l => `<button type="button" data-l="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+    ${OWN && !inApp() ? `<div class="oins"><b>${L('Добавьте программу на экран телефона', 'Dodajte program na ekran telefona', 'Add the program to your home screen')}</b>${ownSteps()}${instBtn()}</div>` : ''}
   </form></div>`;
+  bindInst(root); if (note) $('#le').textContent = note;
   $$('.lsw button').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.xg_admin_lang = lang; t = T[lang]; pageLogin(); });
   $('#pwe').onclick = () => { const p = $('#lf').p, show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#pwe').innerHTML = show ? '<svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>' : '<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'; $('#pwe').classList.toggle('on', show); const L0 = show ? L('Скрыть пароль', 'Sakrij lozinku', 'Hide password') : L('Показать пароль', 'Prikaži lozinku', 'Show password'); $('#pwe').title = L0; $('#pwe').setAttribute('aria-label', L0); p.focus(); };
   $('#lf').onsubmit = async (e) => {
@@ -2976,11 +2998,11 @@ function pageAppSettings(main, tab, selId) {
         ${isPh() ? '' : row(t.aset.rail, t.aset.railS, `<button class="tgl ${railLbl() ? 'on' : ''}" id="s_rl"></button>`)}
         ${row(t.aset.theme, t.aset.themeS, `<div class="segl"><button data-th="light" class="${admTheme() === 'light' ? 'on' : ''}">${t.aset.light}</button><button data-th="dark" class="${admTheme() === 'dark' ? 'on' : ''}">${t.aset.dark}</button></div>`)}
         ${row(t.aset.lang, t.aset.langS, `<div class="segl">${['sr', 'ru', 'en'].map(l => `<button data-lg="${l}" class="${l === lang ? 'on' : ''}">${{ sr: 'Srpski', ru: 'Русский', en: 'English' }[l]}</button>`).join('')}</div>`)}
-      </div>${curCard()}${can('settings') && can('stats') ? statsCard() : ''}</div>
+      </div>${ownCard()}${curCard()}${can('settings') && can('stats') ? statsCard() : ''}</div>
       <div class="scol"><div class="cardw sset"><div class="ch"><div><h3>${L('Главный экран', 'Početni ekran', 'Home screen')}</h3><small>${L('Какие блоки и плитки показывать на главной', 'Koje blokove i pločice prikazati na početnoj', 'Which blocks and tiles to show on the home screen')}</small></div><a class="b w sm" href="#/" id="s_ho">${MOVE_IC}${L('Изменить порядок', 'Promeni raspored', 'Rearrange')}</a></div>
         ${homeCard()}${homeTileDefs().map(([k, icn]) => { const nm = t.tiles[k === 'bar' && !can('export') ? 'barS' : k]; return `<div class="sr htl"><span class="hti">${ic(icn)}</span><span><b>${esc(nm[0])}</b><small>${esc(nm[1])}</small></span><button class="tgl ${homeHidden().includes(k) ? '' : 'on'}" data-ht="${k}" aria-label="${esc(nm[0])}"></button></div>`; }).join('')}
         <div class="htn">${L('У каждого администратора своя главная: порядок, размер и видимость плиток меняются только в вашем профиле. Скрытые плитки остаются доступны через меню слева.', 'Svaki administrator ima svoju početnu: raspored, veličina i vidljivost pločica menjaju se samo u vašem profilu. Skrivene pločice ostaju dostupne iz menija levo.', 'Every administrator has their own home screen: tile order, size and visibility change only in your profile. Hidden tiles stay available in the left menu.')}</div></div>${can('settings') ? `<div class="cardw sset rmc" id="rmc"></div>` : ''}${can('clients') || can('export') ? ioCard() : ''}</div></div>`;
-    exportPeriod();
+    exportPeriod(); bindOwn();
     if (S.toRep) { S.toRep = false; $('#rpw')?.scrollIntoView({ block: 'start' }); }
     if ($('#rmc')) mailCard($('#rmc'));
     $('#io_imp') && ($('#io_imp').onclick = () => importDialog(() => toast(L('Клиенты загружены', 'Članovi su učitani', 'Members loaded'), 'ok')));
@@ -3142,6 +3164,7 @@ async function pageSettings(main) {
 async function boot() {
   try { S.me = await api('/api/admin/me'); } catch { S.me = null; }
   if (!S.me) return pageLogin();
+  if (OWN && !S.me.is_owner && !can('stats')) return pageLogin(L('Это приложение для хозяина. Войдите под его логином.', 'Ovo je aplikacija za vlasnika. Prijavite se njegovim nalogom.', 'This app is for the owner. Sign in with the owner account.'));
   S.info = await api('/api/public/info');
   S.cur = await api('/api/admin/currency').catch(() => null);
   S.statsLay = await api('/api/admin/stats-layout').catch(() => ({ hidden: [] }));
