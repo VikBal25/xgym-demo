@@ -239,7 +239,7 @@ async function home() {
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = isStandalone();
   app.innerHTML = `<div class="scr">
-    <div class="top"><div><div class="hi">${hi}</div><h2 class="${c.first_name.length > 10 ? 'xl' : c.first_name.length > 7 ? 'lg' : ''}">${esc(c.first_name)} <span class="cn">№ ${c.id}</span></h2></div>${hallHtml()}${avaHtml(c)}</div>
+    <div class="top"><div><div class="hi">${hi}</div><h2 id="nm">${esc(c.first_name)} <span class="cn">№ ${c.id}</span></h2></div>${hallHtml()}${avaHtml(c)}</div>
     <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${fza ? t.frozen : ok ? t[c.status] : t.expired}</span></div>
       <div class="type">${esc(sf ? (roleName(c.staff_role, lang) || t.staff) : c.plan?.name || t.noMem)}</div>
       <div class="until">${sf ? t.staffS : `${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}`}</div>
@@ -259,7 +259,7 @@ async function home() {
   </div>${tabbar()}`;
   $('#sb').onclick = () => scanner('door');
   $('#fab').onclick = () => scanner('door');
-  hallTick();
+  fitName(); hallTick();
   $('#inst') && ($('#inst').onclick = async () => { st.deferredInstall.prompt(); st.deferredInstall = null; });
   if (c.in_gym) {
     let n = 0;
@@ -275,15 +275,17 @@ async function home() {
 }
 const MAN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M8.2 8.4h7.6A2.2 2.2 0 0 1 18 10.6V15a1.1 1.1 0 0 1-2.2 0v-3.6h-.6V22a1.2 1.2 0 0 1-2.4 0v-6h-1.6v6a1.2 1.2 0 0 1-2.4 0V11.4h-.6V15A1.1 1.1 0 0 1 6 15v-4.4a2.2 2.2 0 0 1 2.2-2.2z"/></svg>';
 const WOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M10 8.4h4a2 2 0 0 1 1.9 1.4l1.9 5a1.1 1.1 0 0 1-2 .8l-1-2.6 2 5.4h-2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-1.2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-2l2-5.4-1 2.6a1.1 1.1 0 0 1-2-.8l1.9-5A2 2 0 0 1 10 8.4z"/></svg>';
-const HALL = { sr: ['U sali', 'muškarci', 'žene'], ru: ['В зале', 'мужчины', 'женщины'], en: ['In gym', 'men', 'women'] };
-const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall" role="img" aria-label="${w[0]}: ${w[1]}: ${h.m}, ${w[2]}: ${h.f}"><i class="m">${MAN}${h.m}</i><i class="f">${WOM}${h.f}</i></div>` : ''; };
+const HALL = { sr: ['Sada u sali', 'Muškaraca', 'Žena'], ru: ['Сейчас в зале', 'Мужчин', 'Женщин'], en: ['In the gym now', 'Men', 'Women'] };
+const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall"><small>${w[0]}</small><i class="m">${MAN}<span>${w[1]}</span><b>${h.m}</b></i><i class="f">${WOM}<span>${w[2]}</span><b>${h.f}</b></i></div>` : ''; };
 let hallIv;
+const fitName = () => { const e = $('#nm'); if (!e) return; let f = 32; e.style.fontSize = ''; e.style.overflowWrap = 'normal'; while (f > 15 && e.scrollWidth > e.clientWidth) e.style.fontSize = --f + 'px'; e.style.overflowWrap = ''; };
+addEventListener('resize', () => { fitName(); setTimeout(fitName, 150); }); document.fonts?.ready.then(fitName);
 const hallTick = () => {
   clearInterval(hallIv);
   hallIv = setInterval(async () => {
     const el = $('#hall'); if (!el) return clearInterval(hallIv);
     if (document.visibilityState !== 'visible') return;
-    try { st.me.hall = await call('/api/app/hall'); const e2 = $('#hall'); if (e2) e2.outerHTML = hallHtml(); } catch {}
+    try { st.me.hall = await call('/api/app/hall'); const e2 = $('#hall'); if (e2) e2.outerHTML = hallHtml(); fitName(); } catch {}
   }, 30000);
 };
 function visitRow(v) {
