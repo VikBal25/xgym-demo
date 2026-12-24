@@ -1553,7 +1553,8 @@ async function pageForm(id, main = $('#main')) {
         <button class="b lm" id="cb">${ic('cam')}${t.reg.camStart}</button>
         <label class="b w" style="background:#1c1c1f;border-color:#26262a;color:#fff;cursor:pointer">${ic('img')}${t.reg.upload}<input type="file" accept="image/*" id="cf" hidden></label>
       </div>
-      <div class="cardw" style="padding:20px"><h3 style="font:600 19px var(--head);text-transform:uppercase;margin-bottom:14px">${t.reg.data}</h3>
+      <div class="cardw" style="padding:20px"><div class="cnoh"><h3>${t.reg.data}</h3>${c ? `<span class="cno"><small>№</small><b>${c.id}</b></span>` : S.me.is_owner ? `<label class="cno ed" title="${esc(L('Номер клиента. Можно изменить', 'Broj člana. Može se promeniti', 'Member number. Can be changed'))}"><small>№</small><input id="cno" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="${esc(L('Номер клиента', 'Broj člana', 'Member number'))}">${ic('edit')}</label>` : `<span class="cno"><small>№</small><b id="cno">…</b></span>`}</div>
+        ${c ? '' : '<div class="cnom" id="cnom" hidden></div>'}
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
           <label class="fld"><span>${t.reg.last} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
@@ -1596,6 +1597,31 @@ async function pageForm(id, main = $('#main')) {
   $$('#pl .plan').forEach(b => b.onclick = (e) => { e.preventDefault(); st.plan = b.dataset.p === 'staff' ? 'staff' : b.dataset.p ? +b.dataset.p : null; drawPlan(); });
   $$('[data-nr]').forEach(b => b.onclick = () => { $('#nc_role').value = b.dataset.nr; });
   if (!c) drawPlan();
+  const no = c ? null : $('#cno'), noEd = no?.tagName === 'INPUT';
+  let next = null, noTm;
+  const noOwn = () => noEd && next && no.value !== '' && +no.value !== next ? +no.value : null;
+  const noMsg = (m, bad) => { const b = $('#cnom'); if (!b) return; b.hidden = !m; b.textContent = m || ''; b.classList.toggle('bad', !!bad); no.closest('.cno').classList.toggle('bad', !!bad); };
+  const noLoad = async () => {
+    const r = await api('/api/admin/clients/next-id').catch(() => null);
+    if (!r || !no.isConnected) return;
+    const keep = noOwn(); next = r.next;
+    if (noEd) { if (!keep && document.activeElement !== no) no.value = next; } else no.textContent = next;
+  };
+  const noCheck = async () => {
+    const v = noOwn();
+    if (!v) return noMsg('');
+    const r = await api(`/api/admin/clients/next-id?id=${v}`).catch(() => null);
+    if (!r || noOwn() !== v) return;
+    if (r.taken) noMsg(L(`Номер ${v} уже занят`, `Broj ${v} je zauzet`, `Number ${v} is taken`), true);
+    else noMsg(v > r.next ? L(`Свободен. Следующие клиенты получат номера с ${v + 1}`, `Slobodan. Sledeći članovi dobijaju brojeve od ${v + 1}`, `Free. The next members will get numbers from ${v + 1}`) : L('Номер свободен', 'Broj je slobodan', 'The number is free'));
+  };
+  if (no) { noLoad(); every(noLoad, 20000); }
+  if (noEd) {
+    no.addEventListener('input', () => { const w = no.value.replace(/\D/g, '').replace(/^0+/, ''); if (w !== no.value) no.value = w; clearTimeout(noTm); noTm = setTimeout(noCheck, 250); });
+    no.addEventListener('blur', () => { if (!no.value && next) { no.value = next; noMsg(''); } });
+    no.addEventListener('focus', () => no.select());
+    no.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); no.blur(); } });
+  }
   const stopCam = () => { st.stream?.getTracks().forEach(tr => tr.stop()); st.stream = null; };
   window.addEventListener('hashchange', stopCam, { once: true });
   const setPhoto = (url) => { st.photo = url; $('#cv').classList.add('done'); $('#cv').innerHTML = `<img src="${url}">`; $('#cb').innerHTML = `${ic('cam')}${t.reg.retake}`; };
@@ -1652,12 +1678,12 @@ async function pageForm(id, main = $('#main')) {
     $('#save').disabled = true;
     try {
       if (c) { await api(`/api/admin/clients/${c.id}`, { method: 'PUT', body }); S.photoVer = Date.now(); toast(t.reg.saved); location.hash = `#/client/${c.id}`; return; }
-      Object.assign(body, { consent_data: true, card_no: f.card_no.value || null, plan_id: can('payments') && st.plan !== 'staff' ? st.plan : null, method: st.method, amount: now0 && typeof st.plan === 'number' ? $('#npa').value : undefined, on_debt: !!now0?.on, staff: st.plan === 'staff', staff_role: st.plan === 'staff' ? $('#nc_role').value : undefined });
+      Object.assign(body, { consent_data: true, card_no: f.card_no.value || null, plan_id: can('payments') && st.plan !== 'staff' ? st.plan : null, method: st.method, amount: now0 && typeof st.plan === 'number' ? $('#npa').value : undefined, on_debt: !!now0?.on, staff: st.plan === 'staff', staff_role: st.plan === 'staff' ? $('#nc_role').value : undefined, id: noOwn() || undefined });
       const r = await api('/api/admin/clients', { method: 'POST', body });
-      stopCam(); toast(t.reg.saved);
+      stopCam(); toast(`${t.reg.saved} · № ${r.id}`);
       location.hash = `#/client/${r.id}`;
       if (f.give_access.checked) setTimeout(() => openAccess(r.client), 400);
-    } catch (err) { $('#fe').textContent = errMsg(err); $('#save').disabled = false; }
+    } catch (err) { $('#fe').textContent = errMsg(err); $('#save').disabled = false; if (err.code === 'id_taken' && no) { noMsg(errMsg(err), true); no.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
   };
 }
 const normPhoneJs = (p) => String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+381/, '0').replace(/^381/, '0');
@@ -1869,7 +1895,7 @@ async function pageClient(id, main = $('#main')) {
   const td = localToday();
   const sf = c.status === 'staff';
   const mcls = sf ? 'stf' : c.freeze?.active ? 'fz' : c.status === 'expired' || c.status === 'none' ? 'exp' : c.status === 'expiring' ? 'wn' : '';
-  const canFrz = can('term') && c.end_date && (c.status === 'active' || c.status === 'expiring');
+  const canFrz = S.me.is_owner && c.end_date && (c.status === 'active' || c.status === 'expiring');
   const total = c.period_days || c.plan?.days || 30;
   const pct = Math.max(0, Math.min(100, (c.days_left / total) * 100));
   const vd = new Set(d.visit_days);
@@ -1905,7 +1931,7 @@ async function pageClient(id, main = $('#main')) {
           <div class="until">${sf ? L('Вход без абонемента. Приход и уход записываются как рабочее время.', 'Ulaz bez članarine. Dolazak i odlazak se beleže kao radno vreme.', 'Entry without membership. Check-in and check-out are recorded as working time.') : `${c.end_date ? `${t.cc.until} ${dmy(c.end_date)}` : ''}${c.status === 'expired' ? ' · ' + t.cc.expiredAgo(c.expired_days) : ''}`}</div>
           ${c.status === 'active' || c.status === 'expiring' ? `<div class="big">${c.days_left}<small>${t.cc.left}</small></div><div class="bar"><i style="width:${pct}%"></i></div>` : ''}
           <div class="acts" style="margin-top:16px">${can('payments') ? `<button class="b k sm" id="rn2">${ic('cash')}${t.cc.renew}</button>` : ''}${can('term') && c.end_date ? `<button class="b w sm" id="tm">${ic('cal')}${t.cc.term}</button>` : ''}${canFrz && !c.freeze ? `<button class="b w sm" id="fzb">${ic('snow')}${t.cc.frz}</button>` : ''}${can('admins') ? `<button class="b w sm" id="stf">${ic('user')}${sf ? L('Сотрудник: изменить', 'Zaposleni: izmeni', 'Staff: change') : L('Тариф «Сотрудник»', 'Tarifa „Zaposleni“', 'Staff rate')}</button>` : ''}${sf && can('stats') ? `<a class="b w sm" href="#/staff">${ic('clock')}${L('Рабочее время', 'Radno vreme', 'Working time')}</a>` : ''}</div>
-          ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${can('term') ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
+          ${c.freeze ? `<div class="fzr">${ic('snow')}<span><b>${(c.freeze.active ? t.cc.frzOn : t.cc.frzPlan)(dmy(c.freeze.from), dmy(c.freeze.to))}</b><small>${c.freeze.days} ${L('дн.', 'd.', 'd')} · ${esc([c.freeze.reason, c.freeze.by_client ? t.cc.frzApp : ''].filter(Boolean).join(' · '))}</small></span>${S.me.is_owner ? `<button class="b w sm" id="ufz">${t.cc.unfrz}</button>` : ''}</div>` : ''}</div>
         <div class="kp" style="margin:0"><div class="kpi"><div class="k">${t.cc.month}</div><div class="v">${d.stats.month}</div></div><div class="kpi"><div class="k">${t.cc.total}</div><div class="v">${d.stats.visits}</div></div><div class="kpi"><div class="k">${t.cc.avg}</div><div class="v">${dur(d.stats.avg_minutes)}</div></div></div>
         <div class="cardw"><div class="ch"><h3>${t.cc.visits}</h3><button type="button" class="b w sm" id="yrb">${ic('cal')}${L('Календарь за год', 'Kalendar za godinu', 'Year calendar')}</button></div>${vSum}<div class="vcal">${cal}</div></div>
         ${d.payments ? `<div class="cardw tbl pays" id="pays"></div>` : ''}

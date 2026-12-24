@@ -239,12 +239,12 @@ async function home() {
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = isStandalone();
   app.innerHTML = `<div class="scr">
-    <div class="top"><div><div class="hi">${hi}</div><h2>${esc(c.first_name)}</h2></div>${avaHtml(c)}</div>
+    <div class="top"><div><div class="hi">${hi}</div><h2 class="${c.first_name.length > 10 ? 'xl' : c.first_name.length > 7 ? 'lg' : ''}">${esc(c.first_name)} <span class="cn">№ ${c.id}</span></h2></div>${hallHtml()}${avaHtml(c)}</div>
     <div class="mcard ${cls}"><div class="r1"><span class="club">${GLOGO()}<span>Novi Sad</span></span><span class="st">● ${fza ? t.frozen : ok ? t[c.status] : t.expired}</span></div>
       <div class="type">${esc(sf ? (roleName(c.staff_role, lang) || t.staff) : c.plan?.name || t.noMem)}</div>
       <div class="until">${sf ? t.staffS : `${c.end_date ? t.until(dmy(c.end_date)) : ''}${ok ? '' : `<br>${t.expS}`}`}</div>
       ${ok && !sf ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="lr"><span>${t.left(c.days_left)}</span><span>${fz ? `❄ +${fz.days}` : t.of(c.period_days || c.plan?.days || '')}</span></div>` : ''}</div>
-    ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div><button id="ufz">${t.unfrz}</button></div>` : ''}
+    ${fz ? `<div class="fzb">${ic('snow')}<div><b>${fza ? t.frzOn(dmy(fz.to)) : t.frzPlan(dmy(fz.from))}</b><small>${t.frzOnS}</small></div></div>` : ''}
     ${d.fee_debt ? `<a class="dbtb" href="#profile">${ic('cash')}<div><b>${esc(t.feeB(fmtN(d.fee_debt)))}</b><small>${t.debtBS}</small><small class="dsee">${t.debtSee} ›</small></div></a>` : ''}
     ${d.debt ? `<a class="dbtb" href="#profile">${ic('cash')}<div><b>${esc(t.debtB(fmtN(d.debt)))}</b><small>${t.debtBS}</small><small class="dsee">${t.debtSee} ›</small></div></a>` : ''}
     ${rmd(c, ok, fza)}
@@ -254,14 +254,12 @@ async function home() {
     <button class="bigbtn ${c.in_gym ? 'exit' : ''}" id="sb">${ic(c.in_gym ? 'logout' : 'scan')}${c.in_gym ? t.scanOut : t.scanIn}</button>
     <div class="row2"><div class="box"><div class="k">${sf ? t.wDays : t.mVisits}</div><div class="v">${d.month_visits}</div></div><div class="box"><div class="k">${sf ? t.wTime : t.mTime}</div><div class="v">${Math.floor(d.month_minutes / 60)}<small>${t.h}</small> ${d.month_minutes % 60}<small>${t.min}</small></div></div></div>
     ${iosWeb() ? `<div class="install">${ic('scan')}<span>${t.iosTip}</span></div>` : !standalone ? `<div class="install">${ic('phone')}<span>${t.install}</span>${st.deferredInstall ? `<button id="inst">${t.installBtn}</button>` : ''}</div>` : ''}
-    ${!fz && ok && !sf && !c.in_gym ? `<button class="fzlink" id="fzb">${ic('snow')}<span>${t.frzBtn}</span></button>` : ''}
     <div class="sec-h"><h3>${t.last}</h3><a href="#history">${t.all} →</a></div>
     <div class="vl">${d.last.length ? d.last.map(visitRow).join('') : `<div class="empty">${t.noVisits}</div>`}</div>
   </div>${tabbar()}`;
   $('#sb').onclick = () => scanner('door');
   $('#fab').onclick = () => scanner('door');
-  $('#fzb') && ($('#fzb').onclick = freezeSheet);
-  $('#ufz') && ($('#ufz').onclick = async () => { if (!confirm(t.unfrzQ)) return; try { await call('/api/app/unfreeze', { method: 'POST' }); toast(t.unfrzDone); await refresh(); home(); } catch { toast(t.frzErr, 'bad'); } });
+  hallTick();
   $('#inst') && ($('#inst').onclick = async () => { st.deferredInstall.prompt(); st.deferredInstall = null; });
   if (c.in_gym) {
     let n = 0;
@@ -275,39 +273,19 @@ async function home() {
   }
   loadPhoto();
 }
-async function freezeSheet() {
-  const c = st.me.client;
-  const f = await call('/api/app/freeze').catch(() => null);
-  if (!f) return toast(t.net, 'bad');
-  const left = f.max - f.used;
-  const sel = { days: left >= 7 ? 7 : 0, from: 0, why: 0 };
-  const ov = document.createElement('div'); ov.className = 'shov';
-  document.body.appendChild(ov);
-  const close = () => { ov.classList.remove('on'); setTimeout(() => ov.remove(), 220); };
-  const draw = () => {
-    const end = sel.days ? new Date(Date.parse(c.end_date) + sel.days * 864e5).toISOString().slice(0, 10) : c.end_date;
-    ov.innerHTML = `<div class="sheet"><i class="grab"></i><div class="shh">${ic('snow')}<h3>${t.frzT}</h3><button class="shx" id="shx">${ic('x')}</button></div>
-      <p class="shs">${t.frzS(f.max)}</p><div class="shrule">${ic('shield')}<span>${t.frzRule(f.max)}</span></div>
-      ${left < 7 ? `<div class="shn">${t.frzNone}</div>` : `
-      <div class="seg">${[7, 14].map(n => `<button data-d="${n}" class="${sel.days === n ? 'on' : ''}" ${n > left ? 'disabled' : ''}>${t.frzDays(n)}</button>`).join('')}</div>
-      <div class="seg sm">${t.frzStart.map((x, i) => `<button data-f="${i}" class="${sel.from === i ? 'on' : ''}">${x}</button>`).join('')}</div>
-      <div class="chips">${t.frzWhy.map((x, i) => `<button data-w="${i}" class="${sel.why === i ? 'on' : ''}">${x}</button>`).join('')}</div>
-      <div class="shsum">${t.frzEnd(`<b>${dmy(end)}</b>`)}${f.used ? `<small>${t.frzLeft(left)}</small>` : ''}</div>
-      <button class="bigbtn" id="fok" ${sel.days ? '' : 'disabled'}>${ic('snow')}${t.frzOk}</button>`}</div>`;
-    $('#shx', ov).onclick = close;
-    $$('[data-d]', ov).forEach(b => b.onclick = () => { sel.days = +b.dataset.d; draw(); });
-    $$('[data-f]', ov).forEach(b => b.onclick = () => { sel.from = +b.dataset.f; draw(); });
-    $$('[data-w]', ov).forEach(b => b.onclick = () => { sel.why = +b.dataset.w; draw(); });
-    $('#fok', ov) && ($('#fok', ov).onclick = async (e) => {
-      e.currentTarget.disabled = true;
-      try { await call('/api/app/freeze', { method: 'POST', body: { days: sel.days, from: sel.from ? 'tomorrow' : 'today', reason: ['ill', 'trip', 'other'][sel.why] } }); close(); toast(t.frzDone); await refresh(); home(); }
-      catch { toast(t.frzErr, 'bad'); e.currentTarget.disabled = false; }
-    });
-  };
-  draw();
-  ov.onclick = (e) => { if (e.target === ov) close(); };
-  requestAnimationFrame(() => ov.classList.add('on'));
-}
+const MAN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M8.2 8.4h7.6A2.2 2.2 0 0 1 18 10.6V15a1.1 1.1 0 0 1-2.2 0v-3.6h-.6V22a1.2 1.2 0 0 1-2.4 0v-6h-1.6v6a1.2 1.2 0 0 1-2.4 0V11.4h-.6V15A1.1 1.1 0 0 1 6 15v-4.4a2.2 2.2 0 0 1 2.2-2.2z"/></svg>';
+const WOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M10 8.4h4a2 2 0 0 1 1.9 1.4l1.9 5a1.1 1.1 0 0 1-2 .8l-1-2.6 2 5.4h-2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-1.2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-2l2-5.4-1 2.6a1.1 1.1 0 0 1-2-.8l1.9-5A2 2 0 0 1 10 8.4z"/></svg>';
+const HALL = { sr: ['U sali', 'muškarci', 'žene'], ru: ['В зале', 'мужчины', 'женщины'], en: ['In gym', 'men', 'women'] };
+const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall" role="img" aria-label="${w[0]}: ${h.total}. ${w[1]}: ${h.m}, ${w[2]}: ${h.f}"><span class="ht">${w[0]}<b>${h.total}</b></span><span class="hg"><i class="m">${MAN}${h.m}</i><i class="f">${WOM}${h.f}</i></span></div>` : ''; };
+let hallIv;
+const hallTick = () => {
+  clearInterval(hallIv);
+  hallIv = setInterval(async () => {
+    const el = $('#hall'); if (!el) return clearInterval(hallIv);
+    if (document.visibilityState !== 'visible') return;
+    try { st.me.hall = await call('/api/app/hall'); const e2 = $('#hall'); if (e2) e2.outerHTML = hallHtml(); } catch {}
+  }, 30000);
+};
 function visitRow(v) {
   const d = v.checkin_at.slice(0, 10);
   const wd = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
@@ -352,7 +330,7 @@ function gym() {
 
 function profile() {
   const c = st.me.client;
-  app.innerHTML = `<div class="scr"><div class="prof">${avaHtml(c)}<h2>${esc(c.name)}</h2></div>
+  app.innerHTML = `<div class="scr"><div class="prof">${avaHtml(c)}<h2>${esc(c.name)} <span class="cn">№ ${c.id}</span></h2></div>
     ${st.me.fee_debt ? `<h3 class="sec">${t.feeL}</h3><div class="dlist">${(st.me.fee_list || []).map(x => `<div class="dli"><div><b>${esc(x.name || '')}</b><small>${dmy(x.start)} – ${dmy(x.end)} · ${t.paidL} ${fmtN(x.paid)} ${t.ofL} ${fmtN(x.due)} din</small></div><strong>${fmtN(x.left)} din</strong></div>`).join('')}<div class="dli tot"><b>${t.debtTot}</b><strong>${fmtN(st.me.fee_debt)} din</strong></div></div>` : ''}
     ${st.me.debt ? `<h3 class="sec">${t.debtL}</h3><div class="dlist">${(st.me.debt_list || []).map(x => `<div class="dli"><div><b>${esc(x.name)}</b><small>${dmy(x.at.slice(0, 10))} · ${hm(x.at)} · ${x.qty} ${t.pcs} × ${fmtN(x.price)} din</small></div><strong>${fmtN(x.sum)} din</strong></div>`).join('')}${st.me.debt_paid ? `<div class="dli"><b>${t.paidL}</b><strong>−${fmtN(st.me.debt_paid)} din</strong></div>` : ''}<div class="dli tot"><b>${t.debtTot}</b><strong>${fmtN(st.me.debt)} din</strong></div></div>` : ''}
     <div class="list"><div class="li">${ic('phone')}<span>${t.phone}<small>${esc(c.phone)}</small></span></div>

@@ -58,12 +58,8 @@ function hoursFor(date) {
 const isOpen = (h, now) => !!h && now >= h[0] && now < h[1];
 const secondsBetween = (a, b) => Math.max(0, Math.round((Date.parse(b.replace(' ', 'T') + 'Z') - Date.parse(a.replace(' ', 'T') + 'Z')) / 1000));
 db.exec('CREATE TABLE IF NOT EXISTS freezes (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, by_client INTEGER NOT NULL DEFAULT 0, admin_id INTEGER, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0)');
-const SELF_FREEZE_MAX = 14;
 const freezeOf = (cid, td = today()) => q1('SELECT * FROM freezes WHERE client_id = ? AND cancelled = 0 AND to_date >= ? ORDER BY from_date LIMIT 1', cid, td);
 const freezeDto = (f, td = today()) => f ? { id: f.id, from: f.from_date, to: f.to_date, days: f.days, reason: f.reason, by_client: !!f.by_client, active: f.from_date <= td } : null;
-function selfFreezeUsed(c) {
-  return q1('SELECT COALESCE(SUM(days), 0) n FROM freezes WHERE client_id = ? AND by_client = 1 AND cancelled = 0 AND from_date >= ?', c.id, c.start_date || '0000').n;
-}
 function addFreeze(c, from, to, reason, adminId, byClient) {
   const td = today();
   if (!c.end_date || c.end_date < td) fail(400, 'no_membership');
@@ -72,7 +68,6 @@ function addFreeze(c, from, to, reason, adminId, byClient) {
   if (freezeOf(c.id, td)) fail(400, 'freeze_exists');
   const days = daysBetween(from, to) + 1;
   if (days > 90) fail(400, 'freeze_too_long');
-  if (byClient && selfFreezeUsed(c) + days > SELF_FREEZE_MAX) fail(400, 'freeze_limit');
   const end = addDays(c.end_date, days);
   tx(() => {
     run('INSERT INTO freezes(client_id, from_date, to_date, days, reason, by_client, admin_id, created_at) VALUES(?,?,?,?,?,?,?,?)', c.id, from, to, days, String(reason || '').trim().slice(0, 120) || null, byClient ? 1 : 0, adminId || null, nowLocal());
@@ -481,6 +476,16 @@ route('POST', '/api/app/activate', ({ body, req }) => {
 });
 
 const C = (method, pattern, handler) => route(method, pattern, handler, { client: true });
+const hallNow = () => {
+  const r = { total: 0, m: 0, f: 0 };
+  for (const v of qa("SELECT v.keys, c.gender FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.status = 'in' AND v.checkout_at IS NULL AND COALESCE(c.staff, 0) = 0")) {
+    r.total++;
+    const k = keysOf(v)[0], g = v.gender || (k ? (String(k)[0] === 'F' ? 'f' : 'm') : null);
+    if (g) r[g]++;
+  }
+  return r;
+};
+C('GET', '/api/app/hall', () => hallNow());
 C('GET', '/api/app/me', ({ client, query }) => {
   const lang = query.lang || client.lang;
   const td = today();
@@ -489,7 +494,7 @@ C('GET', '/api/app/me', ({ client, query }) => {
   const last = qa("SELECT checkin_at, checkout_at, auto_closed, keys FROM visits WHERE client_id = ? AND status = 'in' ORDER BY checkin_at DESC LIMIT 5", client.id);
   const week = q1("SELECT COUNT(*) n FROM visits WHERE client_id = ? AND status = 'in' AND checkin_at >= ?", client.id, addDays(td, -((weekday(td) + 6) % 7))).n;
   const dbt = debtOf(client.id);
-  return { debt: dbt.total, debt_paid: dbt.paid, debt_list: dbt.lines.map(({ at, name, qty, price, sum }) => ({ at, name, qty, price, sum })), fee_debt: dbt.fee.total, fee_list: dbt.fee.list.map(x => ({ at: x.created_at, name: x['name_' + (['sr', 'ru', 'en'].includes(lang) ? lang : 'sr')] || x.name_sr, start: x.start_date, end: x.end_date, due: x.due, paid: x.paid, left: x.left })), client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
+  return { hall: hallNow(), debt: dbt.total, debt_paid: dbt.paid, debt_list: dbt.lines.map(({ at, name, qty, price, sum }) => ({ at, name, qty, price, sum })), fee_debt: dbt.fee.total, fee_list: dbt.fee.list.map(x => ({ at: x.created_at, name: x['name_' + (['sr', 'ru', 'en'].includes(lang) ? lang : 'sr')] || x.name_sr, start: x.start_date, end: x.end_date, due: x.due, paid: x.paid, left: x.left })), client: clientDto(client, lang), month_visits: st.n, month_minutes: Math.round(st.mins || 0), week_visits: week, last, gym: getSetting(db, 'gym'), hours: getSetting(db, 'hours'), today_hours: hoursFor(td), specials: upcomingSpecials(td), now: nowLocal() };
 });
 C('GET', '/api/app/history', ({ client, query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
@@ -506,17 +511,6 @@ C('POST', '/api/app/scan', ({ client, body }) => {
   const lk = okLt ? (Array.isArray(body.keys) ? body.keys : body.locker ? [keySide(client.gender) + Math.round(+body.locker)] : []) : undefined;
   const r = toggleVisit(client, 'door', null, lk);
   return { ...r, client: clientDto(client, client.lang) };
-});
-C('GET', '/api/app/freeze', ({ client }) => ({ max: SELF_FREEZE_MAX, used: selfFreezeUsed(client), freeze: freezeDto(freezeOf(client.id)) }));
-C('POST', '/api/app/freeze', ({ client, body }) => {
-  const days = +body.days === 14 ? 14 : 7, td = today();
-  const from = body.from === 'tomorrow' ? addDays(td, 1) : td;
-  addFreeze(client, from, addDays(from, days - 1), ['ill', 'trip', 'other'].includes(body.reason) ? { ill: 'bolest', trip: 'putovanje', other: 'drugo' }[body.reason] : '', null, true);
-  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', client.id), client.lang) };
-});
-C('POST', '/api/app/unfreeze', ({ client }) => {
-  endFreeze(client, null, 'app');
-  return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', client.id), client.lang) };
 });
 C('POST', '/api/app/lang', ({ client, body }) => { if (['ru', 'sr', 'en'].includes(body.lang)) run('UPDATE clients SET lang = ? WHERE id = ?', body.lang, client.id); return { ok: true }; });
 C('POST', '/api/app/logout', ({ req, client }) => { const h = sha(req.headers.authorization.slice(7)); run('UPDATE devices SET active = 0 WHERE token_hash = ?', h); run('INSERT OR IGNORE INTO revoked(hash, at) VALUES(?, ?)', h, nowLocal()); run('DELETE FROM push_subs WHERE client_id = ?', client.id); return { ok: true }; });
@@ -1035,6 +1029,10 @@ A('POST', '/api/admin/guest', 'payments', ({ body, admin }) => {
   audit(admin.id, 'guest', `${name} · ${fmtDin(p.price)}${ks.length ? ' · ' + ks.join(', ') : ''}`);
   return { ok: true, id };
 });
+A('GET', '/api/admin/clients/next-id', 'clients', ({ query }) => {
+  const id = Math.round(+query.id || 0);
+  return { next: nextClientId(), taken: id > 0 ? !!q1('SELECT 1 FROM clients WHERE id = ?', id) : false };
+});
 A('GET', '/api/admin/clients/find', null, ({ query, admin }) => {
   if (!can(admin, 'checkin') && !can(admin, 'payments')) fail(403, 'forbidden');
   const id = +query.id || 0, no = String(query.no || '').replace(/\D/g, ''), fn = fold(query.fn), ln = fold(query.ln), ph = normPhone(query.ph || '');
@@ -1476,9 +1474,16 @@ A('POST', '/api/admin/clients', 'clients', ({ body, admin }) => {
   if (!['m', 'f'].includes(body.gender)) fail(400, 'gender_required');
   if (!v.bday || v.bday > today() || v.bday < '1900' || Number.isNaN(Date.parse(v.bday))) fail(400, 'bday_required');
   if (!body.consent_data) fail(400, 'consent_required');
+  let own = null;
+  if (body.id !== undefined && body.id !== null && body.id !== '') {
+    if (!admin.is_owner) fail(403, 'forbidden');
+    own = +body.id;
+    if (!Number.isInteger(own) || own < 1 || own > 999999) fail(400, 'id_bad');
+    if (q1('SELECT 1 FROM clients WHERE id = ?', own)) fail(400, 'id_taken');
+  }
   const id = tx(() => {
     const id = run(`INSERT INTO clients(id, first_name, last_name, phone, birthday, address, note, gender, consent_data, consent_bday, lang, card_no, created_at, created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, nextClientId(), v.first, v.last, v.phone, v.bday, v.address, v.note, ['m', 'f'].includes(body.gender) ? body.gender : null, 1, body.consent_bday === false ? 0 : 1,
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, own || nextClientId(), v.first, v.last, v.phone, v.bday, v.address, v.note, ['m', 'f'].includes(body.gender) ? body.gender : null, 1, body.consent_bday === false ? 0 : 1,
       ['ru', 'sr', 'en'].includes(body.lang) ? body.lang : 'sr', body.card_no || null, nowLocal(), admin.id).lastInsertRowid;
     audit(admin.id, 'client.create', `${v.first}${v.last ? ' ' + v.last : ''} #${id}`);
     if (body.staff) {
@@ -1601,12 +1606,14 @@ A('POST', '/api/admin/clients/:id/term', 'term', ({ params, body, admin }) => {
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
 });
 A('POST', '/api/admin/clients/:id/freeze', 'term', ({ params, body, admin }) => {
+  if (!admin.is_owner) fail(403, 'forbidden');
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
   addFreeze(c, String(body.from || ''), String(body.to || ''), body.reason, admin.id, false);
   return { client: clientDto(q1('SELECT * FROM clients WHERE id = ?', c.id)) };
 });
 A('POST', '/api/admin/clients/:id/unfreeze', 'term', ({ params, admin }) => {
+  if (!admin.is_owner) fail(403, 'forbidden');
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c) fail(404, 'not_found');
   endFreeze(c, admin.id);
