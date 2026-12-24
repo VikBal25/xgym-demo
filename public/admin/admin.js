@@ -1553,8 +1553,8 @@ async function pageForm(id, main = $('#main')) {
         <button class="b lm" id="cb">${ic('cam')}${t.reg.camStart}</button>
         <label class="b w" style="background:#1c1c1f;border-color:#26262a;color:#fff;cursor:pointer">${ic('img')}${t.reg.upload}<input type="file" accept="image/*" id="cf" hidden></label>
       </div>
-      <div class="cardw" style="padding:20px"><div class="cnoh"><h3>${t.reg.data}</h3>${c ? `<span class="cno"><small>№</small><b>${c.id}</b></span>` : S.me.is_owner ? `<label class="cno ed" title="${esc(L('Номер клиента. Можно изменить', 'Broj člana. Može se promeniti', 'Member number. Can be changed'))}"><small>№</small><input id="cno" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="${esc(L('Номер клиента', 'Broj člana', 'Member number'))}">${ic('edit')}</label>` : `<span class="cno"><small>№</small><b id="cno">…</b></span>`}</div>
-        ${c ? '' : '<div class="cnom" id="cnom" hidden></div>'}
+      <div class="cardw" style="padding:20px"><div class="rgh"><h3>${t.reg.data}</h3>${c ? `<span class="rgno"><small>№</small><b>${c.id}</b></span>` : S.me.is_owner ? `<label class="rgno ed" title="${esc(L('Номер клиента. Можно изменить', 'Broj člana. Može se promeniti', 'Member number. Can be changed'))}"><small>№</small><input id="cno" size="4" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="${esc(L('Номер клиента', 'Broj člana', 'Member number'))}">${ic('edit')}</label>` : `<span class="rgno"><small>№</small><b id="cno">…</b></span>`}</div>
+        ${c ? '' : '<div class="rgnm" id="cnom" hidden></div>'}
         <form class="grid-f" id="rf" autocomplete="off">
           <label class="fld"><span>${t.reg.first} <em class="req">${t.reg.req}</em></span><input class="inp" name="first_name" value="${esc(c?.first_name || '')}"></label>
           <label class="fld"><span>${t.reg.last} ${c ? `<em>${t.reg.opt}</em>` : `<em class="req">${t.reg.req}</em>`}</span><input class="inp" name="last_name" value="${esc(c?.last_name || '')}"></label>
@@ -1600,7 +1600,7 @@ async function pageForm(id, main = $('#main')) {
   const no = c ? null : $('#cno'), noEd = no?.tagName === 'INPUT';
   let next = null, noTm;
   const noOwn = () => noEd && next && no.value !== '' && +no.value !== next ? +no.value : null;
-  const noMsg = (m, bad) => { const b = $('#cnom'); if (!b) return; b.hidden = !m; b.textContent = m || ''; b.classList.toggle('bad', !!bad); no.closest('.cno').classList.toggle('bad', !!bad); };
+  const noMsg = (m, bad) => { const b = $('#cnom'); if (!b) return; b.hidden = !m; b.textContent = m || ''; b.classList.toggle('bad', !!bad); no.closest('.rgno').classList.toggle('bad', !!bad); };
   const noLoad = async () => {
     const r = await api('/api/admin/clients/next-id').catch(() => null);
     if (!r || !no.isConnected) return;

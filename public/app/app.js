@@ -276,7 +276,7 @@ async function home() {
 const MAN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M8.2 8.4h7.6A2.2 2.2 0 0 1 18 10.6V15a1.1 1.1 0 0 1-2.2 0v-3.6h-.6V22a1.2 1.2 0 0 1-2.4 0v-6h-1.6v6a1.2 1.2 0 0 1-2.4 0V11.4h-.6V15A1.1 1.1 0 0 1 6 15v-4.4a2.2 2.2 0 0 1 2.2-2.2z"/></svg>';
 const WOM = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="3"/><path d="M10 8.4h4a2 2 0 0 1 1.9 1.4l1.9 5a1.1 1.1 0 0 1-2 .8l-1-2.6 2 5.4h-2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-1.2V22a1.1 1.1 0 0 1-2.2 0v-3.6h-2l2-5.4-1 2.6a1.1 1.1 0 0 1-2-.8l1.9-5A2 2 0 0 1 10 8.4z"/></svg>';
 const HALL = { sr: ['U sali', 'muškarci', 'žene'], ru: ['В зале', 'мужчины', 'женщины'], en: ['In gym', 'men', 'women'] };
-const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall" role="img" aria-label="${w[0]}: ${h.total}. ${w[1]}: ${h.m}, ${w[2]}: ${h.f}"><span class="ht">${w[0]}<b>${h.total}</b></span><span class="hg"><i class="m">${MAN}${h.m}</i><i class="f">${WOM}${h.f}</i></span></div>` : ''; };
+const hallHtml = () => { const h = st.me.hall, w = HALL[lang] || HALL.sr; return h ? `<div class="hall" id="hall" role="img" aria-label="${w[0]}: ${w[1]}: ${h.m}, ${w[2]}: ${h.f}"><i class="m">${MAN}${h.m}</i><i class="f">${WOM}${h.f}</i></div>` : ''; };
 let hallIv;
 const hallTick = () => {
   clearInterval(hallIv);
