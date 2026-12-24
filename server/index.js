@@ -746,6 +746,26 @@ if (process.env.XGYM_PROD && !getSetting(db, 'mig_gpays')) {
     setSetting(db, 'mig_gpays', { n: ids.length });
   });
 }
+if (process.env.XGYM_PROD && !getSetting(db, 'mig_sale100')) {
+  try {
+    const sl = q1("SELECT * FROM sales WHERE id = 100 AND client_id = 8824 AND created_at = '2026-12-24 14:46:43' AND total = 100");
+    const it = sl ? qa('SELECT i.*, p.name FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = 100') : [];
+    if (it.length === 1 && it[0].qty === 1 && it[0].name === 'Kafe') {
+      const f = path.join(DATA, 'backups', 'before-1.49.0.db');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      if (!fs.existsSync(f)) db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
+      tx(() => {
+        const pays = qa('SELECT * FROM sale_pays WHERE sale_id = 100');
+        run('DELETE FROM sale_pays WHERE sale_id = 100');
+        run('DELETE FROM sale_items WHERE sale_id = 100');
+        run('DELETE FROM sales WHERE id = 100');
+        run('UPDATE products SET stock = stock + 1 WHERE id = ?', it[0].product_id);
+        audit(null, 'sale.delete', `${clientName(q1('SELECT * FROM clients WHERE id = 8824'))} #8824 · Kafe ×1 · ${fmtDin(100)} · 24.12.2026 14:46`);
+        setSetting(db, 'mig_sale100', { sale: sl, items: it, pays });
+      });
+    } else setSetting(db, 'mig_sale100', { skip: true });
+  } catch (e) { console.error('[sale100]', e.message); }
+}
 const moneyOf = (from, to) => {
   const a = dayStart(from), b = to + ' 99', inn = (x) => x > a && x <= b;
   const o = { gym: { sold: 0, got: 0, own: 0 }, bar: { sold: 0, got: 0, own: 0 }, cash: 0, card: 0 };
