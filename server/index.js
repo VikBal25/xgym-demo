@@ -659,11 +659,12 @@ A('POST', '/api/admin/cash-shift/close', null, ({ body, admin }) => {
       const to = Math.max(0, p.stock + d);
       diff.push({ name: p.name, was: x.was, real: x.real });
       if (to === p.stock) continue;
+      if (!admin.is_owner) { audit(admin.id, 'bar.count', `${p.name} · ${x.was} ≠ ${x.real} · zatvaranje smene, stanje nije menjano`); continue; }
       run('UPDATE products SET stock = ? WHERE id = ?', to, p.id);
       run('INSERT INTO stock_moves(product_id, qty, created_at, admin_id, note) VALUES(?,?,?,?,?)', p.id, to - p.stock, now, admin.id, 'smena');
       audit(admin.id, 'bar.count', `${p.name} · ${p.stock} → ${to} · zatvaranje smene`);
     }
-    const cj = cnt.length ? JSON.stringify({ n: cnt.length, diff }) : null;
+    const cj = cnt.length ? JSON.stringify({ n: cnt.length, diff, ...(admin.is_owner ? {} : { only: 1 }) }) : null;
     if (op) run('UPDATE cash_shifts SET closed_at = ?, closed_by = ?, close_cash = ?, close_note = ?, counts = ? WHERE id = ?', now, admin.id, real, note, cj, op.id);
     else run('INSERT INTO cash_shifts(opened_at, opened_by, closed_at, closed_by, open_cash, close_cash, close_note, counts) VALUES(?, NULL, ?, ?, ?, ?, ?, ?)', td + ' 00:00:00', now, admin.id, start, real, note, cj);
     if (b.out_all) out = outAll(admin, now);
@@ -1905,6 +1906,7 @@ A('POST', '/api/admin/products/:id/stock', 'bar_manage', ({ params, body, admin 
   const p = q1('SELECT * FROM products WHERE id = ?', +params.id);
   if (!p) fail(400, 'invalid');
   if (body.set !== undefined && body.set !== null && body.set !== '') {
+    if (!admin.is_owner) fail(403, 'forbidden');
     const to = Math.round(+body.set);
     if (!Number.isFinite(to) || to < 0 || to > 100000) fail(400, 'stock_invalid');
     const diff = to - p.stock;
@@ -1916,6 +1918,7 @@ A('POST', '/api/admin/products/:id/stock', 'bar_manage', ({ params, body, admin 
   }
   const qty = Math.round(+body.qty || 0);
   if (!qty || qty > 100000) fail(400, 'invalid');
+  if (qty < 0 && !admin.is_owner) fail(403, 'forbidden');
   if (p.stock + qty < 0) fail(400, 'stock_invalid');
   run('UPDATE products SET stock = stock + ? WHERE id = ?', qty, p.id);
   run('INSERT INTO stock_moves(product_id, qty, created_at, admin_id, note) VALUES(?,?,?,?,?)', p.id, qty, nowLocal(), admin.id, body.note || null);
