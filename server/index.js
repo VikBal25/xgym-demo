@@ -672,7 +672,7 @@ A('POST', '/api/admin/cash-shift/close', null, ({ body, admin }) => {
     if (bs.n) run('INSERT INTO shifts(admin_id, opened_at, closed_at, n, qty, total, sellers) VALUES(?,?,?,?,?,?,?)', admin.id, bs.first || bs.from, now, bs.n, bs.qty, bs.total, JSON.stringify(bs.sellers.map(x => ({ name: x.name, n: x.n, total: x.total }))));
   });
   const must = start === null ? null : start + c.gym.cash + c.bar.cash, mustCard = c.gym.card + c.bar.card;
-  audit(admin.id, 'cash.close', `${fmtDin(c.gym.total)} + ${fmtDin(c.bar.total)}${real === null ? '' : ` · u kasi ${fmtDin(real)}${must === null || must === real ? '' : ` · razlika ${real > must ? '+' : '−'}${fmtDin(Math.abs(real - must))}`}`}${card === null ? '' : ` · kartica ${fmtDin(card)}${card === mustCard ? '' : ` · razlika ${card > mustCard ? '+' : '−'}${fmtDin(Math.abs(card - mustCard))}`}`}`);
+  audit(admin.id, 'cash.close', `gotovina ${fmtDin(c.gym.cash + c.bar.cash)}${real === null ? '' : ` · u kasi ${fmtDin(real)}${must === null || must === real ? '' : ` · razlika ${real > must ? '+' : '−'}${fmtDin(Math.abs(real - must))}`}`}${card === null ? '' : ` · kartica ${fmtDin(card)}${card === mustCard ? '' : ` · razlika ${card > mustCard ? '+' : '−'}${fmtDin(Math.abs(card - mustCard))}`}`}`);
   broadcast('cash', { closed: now });
   if (out?.n) broadcast('visit', { type: 'out_all', at: now });
   return { ok: true, closed_at: now, open_cash: start, close_cash: real, close_card: card, must, must_card: mustCard, out, ...c };
@@ -1900,7 +1900,7 @@ A('GET', '/api/admin/notifications', null, ({ admin }) => {
   if (!bm && !ck) fail(403, 'forbidden');
   return {
     low: bm ? qa('SELECT id, name, stock, min_stock FROM products WHERE active = 1 AND stock <= min_stock ORDER BY stock * 1.0 / MAX(min_stock, 1), name') : null,
-    shifts: bm ? qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)).map(x => { let sl = []; try { sl = JSON.parse(x.sellers || '[]'); } catch {} return { ...x, sellers: sl }; }) : null,
+    shifts: bm ? qa("SELECT s.*, a.name admin_name FROM shifts s LEFT JOIN admins a ON a.id = s.admin_id WHERE s.closed_at >= ? ORDER BY s.closed_at DESC LIMIT 20", addDays(today(), -7)).map(x => { let sl = []; try { sl = JSON.parse(x.sellers || '[]'); } catch {} const by = Object.fromEntries(qa('SELECT method, SUM(total) t FROM sales WHERE created_at >= ? AND created_at <= ? GROUP BY method', x.opened_at, x.closed_at).map(r => [r.method, r.t])); return { ...x, sellers: sl, worker: q1('SELECT worker w FROM cash_shifts WHERE closed_at = ?', x.closed_at)?.w || null, cash: by.cash || 0, card: by.card || 0, debt: by.debt || 0 }; }) : null,
     keys: ck ? qa(`SELECT v.id, v.keys, v.checkin_at, v.checkout_at, c.first_name, c.last_name FROM visits v LEFT JOIN clients c ON c.id = v.client_id
       WHERE v.auto_closed = 1 AND v.key_ok = 0 AND v.keys IS NOT NULL AND v.checkin_at >= ? ORDER BY v.checkin_at DESC LIMIT 20`, addDays(today(), -30)).map(v => ({ id: v.id, keys: keysOf(v), day: v.checkin_at.slice(0, 10), name: v.first_name ? clientName(v) : "—" })) : null,
   };
