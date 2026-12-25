@@ -2498,7 +2498,7 @@ async function pageFees(main, alive) {
   const plan = (p) => p.plan[lang] || p.plan.sr || '—';
   const TP = { new: L('Новый', 'Novi', 'New'), renew: L('Продление', 'Produženje', 'Renewal'), part: L('Погашение долга', 'Naplata duga', 'Debt payment') };
   const COL = [['at', L('Дата', 'Datum', 'Date'), p => p.at], ['no', '№', p => p.no || 0], ['name', L('Клиент', 'Član', 'Member'), p => p.name], ['plan', L('Абонемент', 'Članarina', 'Membership'), plan], ['type', L('Вид', 'Vrsta', 'Type'), p => TP[p.type]],
-    ['end', L('Срок', 'Period', 'Period'), p => p.end || ''], ['amount', L('Сумма', 'Iznos', 'Amount'), p => p.amount], ['method', L('Оплата', 'Plaćanje', 'Paid by'), p => p.method], ['by', L('Администратор', 'Administrator', 'Administrator'), p => p.by]];
+    ['end', L('Срок', 'Period', 'Period'), p => p.end || ''], ['amount', L('Сумма', 'Iznos', 'Amount'), p => p.amount], ['method', L('Оплата', 'Plaćanje', 'Paid by'), p => p.method], ['by', t.cc.who, p => p.by]];
   const DESC = ['at', 'amount', 'end'];
   let r = null, seq = 0;
   const draw = () => {
