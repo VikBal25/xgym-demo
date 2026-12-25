@@ -2215,3 +2215,14 @@ html.w1300:not(.ph) .skg .acts{gap:4px}html.w1300:not(.ph) .skg .acts .b.sm{padd
 .dctr.dcts.dcdb .mono small{display:inline;font-size:.6em;margin:0 0 0 2px;color:inherit}
 .osh{display:block;margin-top:4px;font-size:15.5px;color:#d92d20}:root[data-theme=dark] .osh{color:#f87171}
 .modal.osm .fld{font-size:15.5px;line-height:1.35}
+.cswn{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fdecea;color:#8c1d13;font-size:14px;line-height:1.4}.cswn[hidden]{display:none}.cswn b{display:block;font-size:15.5px;margin-bottom:2px}.cswn .ic{flex:none;width:20px;height:20px;margin-top:1px}
+.cswn.okk{background:#e8f5e9;color:#1b5e20;align-items:center}.cswn.okk .ic{margin:0}
+:root[data-theme=dark] .cswn{background:#3a1613;color:#ffb4a9}:root[data-theme=dark] .cswn.okk{background:#12301a;color:#a5d6a7}
+.cfn.cfc{font-size:14.5px}
+.dcs>summary{padding:18px 20px;gap:10px 16px}.dcs>summary .dcsn{font-size:19px}.dcs>summary>.mono{font-size:18px}.dcs>summary svg{width:20px;height:20px}
+.dcsl{font-size:16px;gap:6px 28px}.dcsl b{font-size:18px}
+html.w1100:not(.ph) .dcsl{font-size:14.5px;gap:4px 18px}html.w1100:not(.ph) .dcsl b{font-size:16px}
+html.ph .dcs>summary{padding:15px 14px}html.ph .dcs>summary .dcsn{font-size:18px}html.ph .dcs>summary>.mono{font-size:16px}html.ph .dcsl{font-size:13.5px}html.ph .dcsl b{font-size:16px}
+.dcs>summary{position:relative;padding-right:54px}.dcs>summary>svg{position:absolute;right:20px;top:50%;margin:-10px 0 0}.dcs[open]>summary>svg{top:32px}
+.dcsl em{font-size:15px}
+html.ph .dcs>summary{padding-right:44px}html.ph .dcs>summary>svg{right:14px;top:27px}

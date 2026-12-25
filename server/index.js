@@ -635,6 +635,7 @@ A('POST', '/api/admin/cash-shift/open-cash', null, ({ body, admin }) => {
   if (v === null) fail(400, 'bad_amount');
   if (!op && !implicitOpen(td, cashClosedToday(td))) fail(400, 'shift_closed');
   if (op?.worker && nw && nw !== op.worker) fail(400, 'worker_locked');
+  if (!admin.is_owner && op && op.open_cash !== null && v !== op.open_cash) fail(403, 'cash_owner');
   if (op) run('UPDATE cash_shifts SET open_cash = ?, worker = ? WHERE id = ?', v, w, op.id);
   else run('INSERT INTO cash_shifts(opened_at, opened_by, open_cash, worker) VALUES(?, NULL, ?, ?)', td + ' 00:00:00', v, w);
   audit(admin.id, 'cash.start', [w, fmtDin(v)].filter(Boolean).join(' · '));
@@ -652,6 +653,9 @@ A('POST', '/api/admin/cash-shift/close', null, ({ body, admin }) => {
   if (!op && !implicitOpen(td, rows)) fail(400, 'shift_closed');
   const c = cashOf(rows.length ? rows[rows.length - 1].closed_at : dayStart(td), now);
   const bs = shiftNow(), start = op ? op.open_cash : null, diff = [];
+  const need = (start ?? 0) + c.gym.cash + c.bar.cash;
+  if (real === null) fail(400, 'bad_amount');
+  if (real !== need && !/\p{L}{2}/u.test(note || '')) fail(400, 'note_diff', null, { need });
   let out = null;
   tx(() => {
     for (const x of cnt) {
@@ -672,7 +676,7 @@ A('POST', '/api/admin/cash-shift/close', null, ({ body, admin }) => {
     if (bs.n) run('INSERT INTO shifts(admin_id, opened_at, closed_at, n, qty, total, sellers) VALUES(?,?,?,?,?,?,?)', admin.id, bs.first || bs.from, now, bs.n, bs.qty, bs.total, JSON.stringify(bs.sellers.map(x => ({ name: x.name, n: x.n, total: x.total }))));
   });
   const must = start === null ? null : start + c.gym.cash + c.bar.cash, mustCard = c.gym.card + c.bar.card;
-  audit(admin.id, 'cash.close', `gotovina ${fmtDin(c.gym.cash + c.bar.cash)}${real === null ? '' : ` · u kasi ${fmtDin(real)}${must === null || must === real ? '' : ` · razlika ${real > must ? '+' : '−'}${fmtDin(Math.abs(real - must))}`}`}${card === null ? '' : ` · kartica ${fmtDin(card)}${card === mustCard ? '' : ` · razlika ${card > mustCard ? '+' : '−'}${fmtDin(Math.abs(card - mustCard))}`}`}`);
+  audit(admin.id, 'cash.close', `gotovina ${fmtDin(c.gym.cash + c.bar.cash)}${real === null ? '' : ` · u kasi ${fmtDin(real)}${must === null || must === real ? '' : ` · razlika ${real > must ? '+' : '−'}${fmtDin(Math.abs(real - must))}`}`}${card === null ? '' : ` · kartica ${fmtDin(card)}${card === mustCard ? '' : ` · razlika ${card > mustCard ? '+' : '−'}${fmtDin(Math.abs(card - mustCard))}`}`}${note ? ` · ${note}` : ''}`);
   broadcast('cash', { closed: now });
   if (out?.n) broadcast('visit', { type: 'out_all', at: now });
   return { ok: true, closed_at: now, open_cash: start, close_cash: real, close_card: card, must, must_card: mustCard, out, ...c };
