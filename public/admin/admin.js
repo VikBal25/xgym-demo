@@ -122,7 +122,7 @@ function modal(html, { wide = false, cls = '' } = {}) {
 }
 
 const NAV = [
-  ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null], ['bdays', 'gift', 'bdays', null],
+  ['', 'home', 'home', null], ['visits', 'scan', 'visits', 'checkin'], ['new', 'add', 'new', 'clients'], ['clients', 'users', 'clients', null], ['fees', 'card', 'fees', null], ['bdays', 'gift', 'bdays', null],
   ['bar', 'cup', 'bar', 'bar_sell|bar_manage'], ['stats', 'chart', 'stats', 'stats'], ['staff', 'user', 'staff', 'stats'], ['site', 'globe', 'site', 'settings|gallery'],
 ];
 const fileIc = (c, lb, fs = 6.4) => `<svg class="ic fic" viewBox="0 0 24 24" stroke="none"><path d="M5.2 1.5h9.3l5.8 5.8v13.4a1.8 1.8 0 0 1-1.8 1.8H5.2a1.8 1.8 0 0 1-1.8-1.8V3.3a1.8 1.8 0 0 1 1.8-1.8z" fill="${c}"/><path d="M14.5 1.5v4a1.8 1.8 0 0 0 1.8 1.8h4z" fill="#fff" fill-opacity=".5"/><text x="11.85" y="18.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="${fs}" font-weight="900" fill="#fff" stroke="none" letter-spacing="-.15">${lb}</text></svg>`;
@@ -358,7 +358,7 @@ async function render() {
   $('#rmr')?.classList.toggle('cur', !PH_MAIN.includes(cur));
   const main = $('#main');
   main.scrollTop = 0;
-  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, bdays: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, staff: pageStaff, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
+  const pages = { '': pageHome, visits: pageVisits, door: pageDoor, clients: pageClients, fees: pageFees, bdays: pageClients, new: () => pageForm(null), client: () => (b === 'edit' ? pageForm(+a) : pageClient(+a)), bar: pageBar, stats: pageStats, staff: pageStaff, admins: () => { location.replace('#/settings/admins' + (a ? '/' + a : '')); }, site: pageSettings, settings: () => pageAppSettings(main, a, +b || null) };
   const fn = pages[p] || pageHome;
   try { await fn(main, () => id === S.pageId); }
   catch (e) { if (id === S.pageId) main.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; console.error(e); }
@@ -950,7 +950,7 @@ async function pageVisits(main, alive) {
   const fs = S.fsort || (S.fsort = (() => { try { return JSON.parse(localStorage.xg_fsort || 'null'); } catch { return null; } })() || { k: 'in', dir: 'desc' });
   if (!S.fday || S.fday > localToday()) S.fday = localToday();
   let fseq = 0;
-  const kState = (v) => !v.keys.length ? 'none' : !v.checkout_at ? 'hold' : v.auto_closed && !v.key_ok ? 'miss' : 'back';
+  const kState = (v) => !v.keys.length ? 'none' : !v.checkout_at ? 'hold' : v.auto_closed ? (v.key_ok ? 'auto' : 'miss') : 'back';
   const evState = (v) => v.status === 'denied' ? 'denied' : !v.checkout_at ? 'in' : v.auto_closed ? 'auto' : 'out';
   const loadFeed = async () => {
     const my = ++fseq;
@@ -959,7 +959,7 @@ async function pageVisits(main, alive) {
     const fd = $('#fdd'); fd.min = r.min; fd.max = r.today; fd.value = r.day; S.fday = r.day;
     $('#fdp').disabled = r.day <= r.min; $('#fdn').disabled = r.day >= r.today;
     const coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
-    const KR = { miss: 0, hold: 1, back: 2, none: 3 }, ER = { denied: 0, in: 1, auto: 2, out: 3 };
+    const KR = { miss: 0, hold: 1, auto: 2, back: 3, none: 4 }, ER = { denied: 0, in: 1, auto: 2, out: 3 };
     const kv = { in: (v) => v.checkin_at, name: (v) => v.name || '', out: (v) => v.checkout_at || '~', dur: (v) => v.minutes ?? -1, keys: (v) => v.keys.length ? (keySide(v.keys[0]) === 'F' ? 1000 : 0) + +String(v.keys[0]).slice(1) : 1e6, kret: (v) => KR[kState(v)], ev: (v) => ER[evState(v)], src: (v) => v.source || '' };
     const rows = [...r.rows].sort((a, b) => { const x = kv[fs.k](a), y = kv[fs.k](b); return (typeof x === 'string' ? coll.compare(x, y) : x - y) * (fs.dir === 'desc' ? -1 : 1); });
     const vis = FCK.filter(k => !fhid.has(k)), gc = `grid-template-columns:${vis.map(k => FCW[k]).join(' ')}`;
@@ -971,7 +971,7 @@ async function pageVisits(main, alive) {
       out: (v) => `<span class="mono">${v.status === 'denied' ? '—' : v.checkout_at ? hm(v.checkout_at) + (v.auto_closed ? `<small class="muted" style="display:block;font-size:10.5px">${L('авто', 'auto', 'auto')}</small>` : '') : '—'}</span>`,
       dur: (v) => `<span class="mono">${v.minutes == null ? '—' : dur(v.minutes)}</span>`,
       keys: (v) => `<span>${v.keys.length ? v.keys.map(keyChip).join('') : '<span class="muted">—</span>'}</span>`,
-      kret: (v) => { const k = kState(v); return `<span class="fkr">${k === 'none' ? '<span class="muted">—</span>' : k === 'hold' ? `<span class="pill warn">${L('У клиента', 'Kod člana', 'With member')}</span>` : k === 'miss' ? `<span class="pill bad">${L('Не вернул', 'Nije vratio', 'Not returned')}</span> <button class="b w sm fkb" data-fkb="${v.id}" title="${esc(L('Отметить, что ключ вернули', 'Označi da je ključ vraćen', 'Mark the key as returned'))}">${ic('check', 'ic tiny')}</button>` : `<span class="pill ok">${L('Вернул', 'Vratio', 'Returned')}</span>`}</span>`; },
+      kret: (v) => { const k = kState(v); return `<span class="fkr">${k === 'none' ? '<span class="muted">—</span>' : k === 'hold' ? `<span class="pill warn">${L('У клиента', 'Kod člana', 'With member')}</span>` : k === 'miss' ? `<span class="pill bad">${L('Не вернул', 'Nije vratio', 'Not returned')}</span> <button class="b w sm fkb" data-fkb="${v.id}" title="${esc(L('Отметить, что ключ вернули', 'Označi da je ključ vraćen', 'Mark the key as returned'))}">${ic('check', 'ic tiny')}</button>` : `<span class="pill ok">${k === 'auto' ? L('Сдан · авто', 'Vraćen · auto', 'Returned · auto') : L('Вернул', 'Vratio', 'Returned')}</span>`}</span>`; },
       ev: (v) => { const e = evState(v); return `<span>${e === 'denied' ? `<span class="pill bad">${t.vis.denied} · ${esc(reasonTxt(v))}</span>` : e === 'in' ? `<span class="pill ok">${L('В зале', 'U teretani', 'In the gym')}</span>` : e === 'auto' ? `<span class="pill" style="background:var(--pill0)">${L('Закрыт авто', 'Automatski zatvoreno', 'Auto-closed')}</span>` : `<span class="pill" style="background:var(--pill0)">${t.vis.out}</span>`}</span>`; },
       src: (v) => `<span class="muted">${v.source === 'door' ? 'QR' : L('вручную', 'ručno', 'manual')}</span>`,
     };
@@ -2440,16 +2440,76 @@ async function pageBar(main, alive) {
   await load();
 }
 const LOC = { ru: 'ru-RU', sr: 'sr-Latn-RS', en: 'en-GB' };
-async function barCal(box, cal) {
+const BAR_CAL = {
+  title: () => t.bar.cal, sub: () => t.bar.calS, day: (d) => t.bar.dayT(d), none: () => t.bar.noSales, unit: () => t.bar.checks,
+  load: (cal) => Promise.all([api(`/api/admin/bar/calendar?month=${cal.month}`), api(`/api/admin/bar/day?date=${cal.sel}`).then(r => r.sales)]),
+  sum: (s) => s.total,
+  row: (s) => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : s.buyer ? ` · ${esc(s.buyer)}` : ''}<small>${payLbl(s.method)} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`,
+};
+const FEE_CAL = {
+  title: () => L('Календарь оплат', 'Kalendar uplata', 'Payments calendar'), sub: () => L('Членские взносы по дням · нажмите на день, чтобы увидеть, кто платил', 'Članarine po danima · kliknite na dan da vidite ko je platio', 'Membership fees by day · click a day to see who paid'),
+  day: (d) => L(`Оплаты за ${d}`, `Uplate za ${d}`, `Payments on ${d}`), none: () => L('В этот день оплат не было', 'Tog dana nije bilo uplata', 'No payments on this day'), unit: () => L('оплат', 'uplata', 'payments'),
+  load: (cal) => Promise.all([api(`/api/admin/fees/calendar?month=${cal.month}`), api(`/api/admin/fees?from=${cal.sel}&to=${cal.sel}`).then(r => r.rows)]),
+  sum: (p) => p.amount,
+  row: (p) => `<div class="cdr"><span class="mono muted">${hm(p.at)}</span><span>${p.client_id ? `<a class="clink" href="#/client/${p.client_id}">${esc(p.name)}</a>` : esc(p.name)}<small>${esc(p.plan[lang] || p.plan.sr || '—')} · ${payLbl(p.method)}${p.by ? ' · ' + esc(p.by) : ''}</small></span><b class="mono">${din(p.amount)}</b></div>`,
+};
+async function pageFees(main, alive) {
+  const td = localToday(), ym = td.slice(0, 7), prev = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 2, 1)).toISOString().slice(0, 7);
+  const last = `${prev}-${String(new Date(Date.UTC(+prev.slice(0, 4), +prev.slice(5), 0)).getUTCDate()).padStart(2, '0')}`;
+  const P = [[td, td], [addDaysLocal(td, -1), addDaysLocal(td, -1)], [addDaysLocal(td, -6), td], [ym + '-01', td], [prev + '-01', last]];
+  const st = S.fee && S.fee.day === td ? S.fee : (S.fee = { day: td, from: td, to: td, page: 0, k: 'at', dir: 'desc', cal: { month: ym, sel: td } });
+  main.innerHTML = `<div class="ph1"><h1><small>${L('Членские взносы', 'Članarine', 'Membership fees')}</small>${t.nav.fees}</h1></div>
+    <div class="cardw tbl feec"><div class="feeh"><div class="xpr">${P.map((x, i) => `<button type="button" class="b w sm" data-fp="${i}">${t.bar.pr[i]}</button>`).join('')}</div>
+      <div class="feer"><label>${t.bar.from}<input class="inp" type="date" id="fef" max="${td}"></label><label>${t.bar.to}<input class="inp" type="date" id="fet" max="${td}"></label>${can('export') ? `<button type="button" class="b w sm" id="fex">${XLS_IC}${L('Выгрузить', 'Izvezi', 'Export')}${CARET}</button>` : ''}</div></div>
+      <div class="fees" id="fes"></div><div id="fel"></div></div>
+    <div class="cardw bcal" id="fcal"></div>`;
+  const PER = 50, coll = new Intl.Collator('sr-Latn', { sensitivity: 'base', numeric: true });
+  const plan = (p) => p.plan[lang] || p.plan.sr || '—';
+  const TP = { new: L('Новый', 'Novi', 'New'), renew: L('Продление', 'Produženje', 'Renewal'), part: L('Погашение долга', 'Naplata duga', 'Debt payment') };
+  const COL = [['at', L('Дата', 'Datum', 'Date'), p => p.at], ['no', '№', p => p.no || 0], ['name', L('Клиент', 'Član', 'Member'), p => p.name], ['plan', L('Абонемент', 'Članarina', 'Membership'), plan], ['type', L('Вид', 'Vrsta', 'Type'), p => TP[p.type]],
+    ['end', L('Срок', 'Period', 'Period'), p => p.end || ''], ['amount', L('Сумма', 'Iznos', 'Amount'), p => p.amount], ['method', L('Оплата', 'Plaćanje', 'Paid by'), p => p.method], ['by', L('Администратор', 'Administrator', 'Administrator'), p => p.by]];
+  const DESC = ['at', 'amount', 'end'];
+  let r = null, seq = 0;
+  const draw = () => {
+    const key = COL.find(c => c[0] === st.k)[2], sg = st.dir === 'desc' ? -1 : 1;
+    const rows = [...r.rows].sort((a, b) => { const x = key(a), y = key(b); return (typeof x === 'string' ? coll.compare(x, y) : x - y) * sg || (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id); });
+    const pages = Math.max(1, Math.ceil(rows.length / PER)); if (st.page >= pages) st.page = pages - 1;
+    const a = st.page * PER, one = r.from === r.to, nCash = rows.filter(p => p.method === 'cash').length;
+    $('#fef').value = r.from; $('#fet').value = r.to;
+    $$('[data-fp]').forEach((b, i) => b.classList.toggle('on', P[i][0] === r.from && P[i][1] === r.to && P.findIndex(x => x[0] === r.from && x[1] === r.to) === i));
+    $('#fes').innerHTML = `<div class="m"><small>${one ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`}</small><b>${din(r.total)} ${cu()}</b></div><div><small>${L('Оплат', 'Uplata', 'Payments')}</small><b>${rows.length}</b></div><div><small>${L('Наличные', 'Gotovina', 'Cash')} · ${nCash}</small><b>${din(r.cash)} ${cu()}</b></div><div><small>${L('Карта', 'Kartica', 'Card')} · ${rows.length - nCash}</small><b>${din(r.card)} ${cu()}</b></div>`;
+    $('#fel').innerHTML = (rows.length ? `<div class="tr th">${COL.map(([k, n]) => `<button type="button" class="sth ${st.k === k ? 'on' : ''}" data-fk="${k}">${esc(n)}${SORT_IC[st.k === k ? st.dir : '']}</button>`).join('')}</div>` + rows.slice(a, a + PER).map(p => `<${p.client_id ? `a href="#/client/${p.client_id}"` : 'div'} class="tr">
+      <span class="mono f-at">${dmy(p.at.slice(0, 10))}<small>${hm(p.at)}</small></span><span class="cno f-no">${p.no || '—'}</span><b class="f-nm">${esc(p.name)}</b><span class="f-pl">${esc(plan(p))}</span><span class="f-tp"><i class="ftp ${p.type}">${TP[p.type]}</i></span>
+      <span class="mono muted f-en">${p.start ? `${dmy(p.start)}<s> – </s><br>${dmy(p.end)}` : '—'}</span><span class="mono f-am"><b>${din(p.amount)}</b> ${cu()}${p.left ? `<small class="owt">${L('долг', 'dug', 'debt')} ${din(p.left)}</small>` : ''}</span><span class="f-mt">${payLbl(p.method)}</span><span class="muted f-by">${esc(p.by || '—')}</span></${p.client_id ? 'a' : 'div'}>`).join('') : `<div class="empty">${L('За этот период оплат не было', 'U ovom periodu nije bilo uplata', 'No payments in this period')}</div>`) +
+      (pages > 1 ? `<div class="pgn"><span>${a + 1}–${Math.min(rows.length, a + PER)} ${L('из', 'od', 'of')} ${rows.length}</span><div class="pgb"><button type="button" class="b w sm" data-fg="${st.page - 1}" ${st.page ? '' : 'disabled'} aria-label="prev">‹</button><button type="button" class="b sm k">${st.page + 1} / ${pages}</button><button type="button" class="b w sm" data-fg="${st.page + 1}" ${st.page < pages - 1 ? '' : 'disabled'} aria-label="next">›</button></div></div>` : '') +
+      (r.guests.n ? `<div class="feeg">${L('Разовые посещения гостей сюда не входят', 'Pojedinačne posete gostiju nisu uračunate', 'Single guest visits are not included')}: ${r.guests.n} · ${din(r.guests.sum)} ${cu()}</div>` : '');
+    $$('[data-fk]').forEach(b => b.onclick = () => { const k = b.dataset.fk; st.dir = st.k === k ? (st.dir === 'asc' ? 'desc' : 'asc') : DESC.includes(k) ? 'desc' : 'asc'; st.k = k; st.page = 0; draw(); });
+    $$('[data-fg]').forEach(b => b.onclick = () => { st.page = +b.dataset.fg; draw(); $('#fel').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+  };
+  const load = async () => {
+    const my = ++seq, x = await api(`/api/admin/fees?from=${st.from}&to=${st.to}`);
+    if (my !== seq || !alive()) return;
+    r = x; draw();
+  };
+  const go = (f, to) => { st.from = f; st.to = to; st.page = 0; load().catch(e => toast(errMsg(e), 'bad')); };
+  $$('[data-fp]').forEach(b => b.onclick = () => go(...P[+b.dataset.fp]));
+  onDate($('#fef'), (v) => go(v, v > st.to ? v : st.to));
+  onDate($('#fet'), (v) => go(v < st.from ? v : st.from, v));
+  $('#fex') && ($('#fex').onclick = () => exportMenu($('#fex'), 'payments', { title: t.nav.fees, from: st.from, to: st.to, query: 'only=fee', head: st.from === st.to ? dmy(st.from) : `${dmy(st.from)} – ${dmy(st.to)}` }));
+  await Promise.all([load(), barCal($('#fcal'), st.cal, FEE_CAL)]);
+  let tm;
+  onLive = (d) => { if (d.type !== 'client' && d.type !== 'pay') return; clearTimeout(tm); tm = setTimeout(() => { if (!alive()) return; load().catch(() => {}); barCal($('#fcal'), st.cal, FEE_CAL).catch(() => {}); }, 400); };
+}
+async function barCal(box, cal, C = BAR_CAL) {
   if (!box) return;
   const [y, m] = cal.month.split('-').map(Number);
-  const [d, day] = await Promise.all([api(`/api/admin/bar/calendar?month=${cal.month}`), api(`/api/admin/bar/day?date=${cal.sel}`)]);
-  if (!box.isConnected) return;
+  const my = box._cs = (box._cs || 0) + 1, [d, rows] = await C.load(cal);
+  if (!box.isConnected || my !== box._cs) return;
   const by = Object.fromEntries(d.days.map(x => [x.d, x]));
   const max = Math.max(1, ...d.days.map(x => x.total));
   const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const td = localToday(), mName = (i) => new Intl.DateTimeFormat(LOC[lang], { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2020, i, 15)));
-  const years = []; for (let k = 2024; k <= +td.slice(0, 4); k++) years.push(k);
+  const years = []; for (let k = Math.max(2000, Math.min(2024, +d.first || 2024)); k <= +td.slice(0, 4); k++) years.push(k);
   const cells = [];
   for (let k = 0; k < first; k++) cells.push('<i></i>');
   for (let k = 1; k <= dim; k++) {
@@ -2457,20 +2517,20 @@ async function barCal(box, cal) {
     cells.push(`<button class="dc ${ds === cal.sel ? 'sel' : ''} ${ds === td ? 'td' : ''} ${x ? 'has' : ''}" data-d="${ds}" ${ds > td ? 'disabled' : ''} style="${x ? `--a:${(0.18 + 0.62 * x.total / max).toFixed(2)}` : ''}"><small>${x ? din(x.total) : ''}</small><b>${k}</b></button>`);
   }
   const wd = [1, 2, 3, 4, 5, 6, 0].map(i => `<span>${t.days[i]}</span>`).join('');
-  const dayTotal = day.sales.reduce((a, s) => a + s.total, 0);
-  box.innerHTML = `<div class="ch"><div><h3>${t.bar.cal}</h3><small>${t.bar.calS}</small></div>
+  const dayTotal = rows.reduce((a, s) => a + C.sum(s), 0);
+  box.innerHTML = `<div class="ch"><div><h3>${C.title()}</h3><small>${C.sub()}</small></div>
     <div class="calnav"><button class="b w sm" id="cpv">‹</button><select class="inp" id="cmo">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${mName(i)}</option>`).join('')}</select><select class="inp" id="cye">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="b w sm" id="cnx" ${cal.month >= td.slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
     <div class="calb"><div class="calg"><div class="calw">${wd}</div><div class="cald">${cells.join('')}</div>
-      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} ${cu()}</b><small>${d.n} ${t.bar.checks}</small></div></div>
-    <div class="cdl"><div class="cdh"><b>${t.bar.dayT(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} ${cu()}</span></div>
-      ${day.sales.length ? day.sales.map(s => `<div class="cdr"><span class="mono muted">${hm(s.created_at)}</span><span>${esc(s.items || '')}${s.first_name ? ` · <a class="clink" href="#/client/${s.client_id}">${esc(s.first_name)} ${esc(s.last_name || '')}</a>` : s.buyer ? ` · ${esc(s.buyer)}` : ''}<small>${payLbl(s.method)} · ${esc(s.admin_name || '')}</small></span><b class="mono">${din(s.total)}</b></div>`).join('') : `<div class="empty">${t.bar.noSales}</div>`}</div></div>`;
-  const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal); };
+      <div class="calt"><span>${t.bar.month.split(' ')[0]} · ${mName(m - 1)} ${y}</span><b>${din(d.total)} ${cu()}</b><small>${d.n} ${C.unit()}</small></div></div>
+    <div class="cdl"><div class="cdh"><b>${C.day(dmy(cal.sel))}</b><span class="mono">${din(dayTotal)} ${cu()}</span></div>
+      ${rows.length ? rows.map(C.row).join('') : `<div class="empty">${C.none()}</div>`}</div></div>`;
+  const go = (mo) => { cal.month = mo; cal.sel = mo === td.slice(0, 7) ? td : `${mo}-01`; barCal(box, cal, C); };
   const shift = (k) => { const x = new Date(Date.UTC(y, m - 1 + k, 1)); go(x.toISOString().slice(0, 7)); };
   $('#cpv', box).onclick = () => shift(-1);
   $('#cnx', box).onclick = () => shift(1);
   const pick = () => { let mo = `${$('#cye', box).value}-${String($('#cmo', box).value).padStart(2, '0')}`; if (mo > td.slice(0, 7)) mo = td.slice(0, 7); go(mo); };
   $('#cmo', box).onchange = pick; $('#cye', box).onchange = pick;
-  $$('.dc[data-d]', box).forEach(b => b.onclick = () => { cal.sel = b.dataset.d; barCal(box, cal); });
+  $$('.dc[data-d]', box).forEach(b => b.onclick = () => { cal.sel = b.dataset.d; barCal(box, cal, C); });
 }
 function payLbl(m) { return m === 'free' ? `<em class="frt">${L('Бесплатно', 'Besplatno', 'Free')}</em>` : m === 'card' ? t.reg.card2 : t.reg.cash; }
 const buyerTx = (x) => { const n = [x.first_name, x.last_name].filter(Boolean).join(' ') || x.buyer; return n ? `<br><span class="mut">${esc(n)}</span>` : ''; };
