@@ -631,9 +631,10 @@ A('POST', '/api/admin/visits/checkout-all', 'checkin', ({ admin }) => {
   return { ok: true, ...r };
 });
 A('POST', '/api/admin/cash-shift/open-cash', null, ({ body, admin }) => {
-  const td = today(), v = cashNum(body?.cash), op = cashOpenRow(), w = workerName(body?.worker) || op?.worker || null;
+  const td = today(), v = cashNum(body?.cash), op = cashOpenRow(), nw = workerName(body?.worker), w = op?.worker || nw || null;
   if (v === null) fail(400, 'bad_amount');
   if (!op && !implicitOpen(td, cashClosedToday(td))) fail(400, 'shift_closed');
+  if (op?.worker && nw && nw !== op.worker) fail(400, 'worker_locked');
   if (op) run('UPDATE cash_shifts SET open_cash = ?, worker = ? WHERE id = ?', v, w, op.id);
   else run('INSERT INTO cash_shifts(opened_at, opened_by, open_cash, worker) VALUES(?, NULL, ?, ?)', td + ' 00:00:00', v, w);
   audit(admin.id, 'cash.start', [w, fmtDin(v)].filter(Boolean).join(' · '));
