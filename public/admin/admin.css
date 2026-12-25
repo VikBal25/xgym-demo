@@ -2213,3 +2213,4 @@ html.ph .dcs>summary .dcsl{order:9;flex:1 1 100%;margin:0}html.ph .dcs>summary>s
 html.w1300:not(.ph) .skg .sdn{padding-left:28px}html.w1300:not(.ph) .skg th,html.w1300:not(.ph) .skg td{padding-right:4px}html.w1300:not(.ph) .skg th:not(.sdn):not(.nm),html.w1300:not(.ph) .skg td:not(.sdn):not(.nm){padding-left:4px}
 html.w1300:not(.ph) .skg .acts{gap:4px}html.w1300:not(.ph) .skg .acts .b.sm{padding-left:7px;padding-right:7px;font-size:12px}html.w1300:not(.ph) .skg [data-rc] .ic{display:none}html.w1300:not(.ph) .skg th.ops b,html.w1300:not(.ph) .skg th.sh b{font-size:12.5px}
 .dctr.dcts.dcdb .mono small{display:inline;font-size:.6em;margin:0 0 0 2px;color:inherit}
+.osh{display:block;margin-top:6px;font-size:13px;color:var(--lm)}

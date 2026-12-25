@@ -319,6 +319,7 @@ for (const [tb, col] of [['admins', 'sess_ver'], ['clients', 'app_gen']]) { try 
 db.exec('CREATE TABLE IF NOT EXISTS revoked (hash TEXT PRIMARY KEY, at TEXT NOT NULL)');
 const ADMIN_DAYS = 365;
 const adminCookie = (req, a) => `xg_admin=${signToken({ k: 'a', id: a.id, u: a.username, v: a.sess_ver || 0, at: Date.now() })}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${ADMIN_DAYS * 86400}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
+const OWNER_PERMS = ['term', 'payments_dates'];
 function adminFromReq(req) {
   const t = parseCookies(req).xg_admin;
   const p = readToken(t);
@@ -326,7 +327,7 @@ function adminFromReq(req) {
   if (q1('SELECT 1 FROM revoked WHERE hash = ?', sha(t))) return null;
   const a = q1('SELECT * FROM admins WHERE id = ? AND active = 1 AND deleted = 0', p.id);
   if (!a || a.username !== p.u || (a.sess_ver || 0) > p.v) return null;
-  a.permList = a.is_owner ? ALL_PERMS : JSON.parse(a.perms);
+  a.permList = a.is_owner ? ALL_PERMS : JSON.parse(a.perms).filter(p => !OWNER_PERMS.includes(p));
   return a;
 }
 const can = (a, p) => a.is_owner || a.permList.includes(p);
@@ -1597,6 +1598,7 @@ A('POST', '/api/admin/clients/:id/renew', 'payments', ({ params, body, admin }) 
   return { ...r, client: clientDto(q1('SELECT * FROM clients WHERE id = ?', +params.id)) };
 });
 A('POST', '/api/admin/clients/:id/term', 'term', ({ params, body, admin }) => {
+  if (!admin.is_owner) fail(403, 'term_owner');
   const c = q1('SELECT * FROM clients WHERE id = ?', +params.id);
   if (!c || !c.end_date) fail(400, 'no_membership');
   const reason = String(body.reason || '').trim();
@@ -1648,7 +1650,7 @@ A('PUT', '/api/admin/payments/:id', null, ({ params, body, admin }) => {
   const sd = body.start_date === undefined || !p.start_date ? p.start_date : body.start_date, ed = body.end_date === undefined || !p.end_date ? p.end_date : body.end_date;
   const datesCh = sd !== p.start_date || ed !== p.end_date;
   if (datesCh) {
-    if (!can(admin, 'payments_dates')) fail(403, 'forbidden');
+    if (!admin.is_owner) fail(403, 'term_owner');
     if (!isD(sd) || !isD(ed) || ed < sd) fail(400, 'bad_dates');
   }
   if (amount === p.amount && method === p.method && due === p.due && !datesCh) return { ok: true };
@@ -1699,6 +1701,7 @@ A('GET', '/api/admin/fees/calendar', null, ({ query }) => {
 A('DELETE', '/api/admin/payments/:id', 'payments_edit', ({ params, admin }) => {
   const p = q1('SELECT * FROM payments WHERE id = ?', +params.id);
   if (!p) fail(404, 'not_found');
+  if (!admin.is_owner && p.client_id && p.kind === 'membership' && p.end_date && q1('SELECT end_date e FROM clients WHERE id = ?', p.client_id)?.e === p.end_date) fail(403, 'term_owner');
   tx(() => {
     run('DELETE FROM payments WHERE id = ? OR ref_id = ?', p.id, p.id);
     if (p.client_id && p.kind === 'membership') {
@@ -2173,8 +2176,8 @@ A('GET', '/api/admin/export/:what', 'export', ({ params, query, admin }) => {
 });
 
 A('GET', '/api/admin/admins', 'admins', () => ({
-  perms: ALL_PERMS,
-  admins: qa('SELECT id, username, name, role, is_owner, perms, active, created_at FROM admins WHERE deleted = 0 ORDER BY is_owner DESC, id').map(a => ({ ...a, perms: a.is_owner ? ALL_PERMS : JSON.parse(a.perms), is_owner: !!a.is_owner, active: !!a.active })),
+  perms: ALL_PERMS.filter(p => !OWNER_PERMS.includes(p)),
+  admins: qa('SELECT id, username, name, role, is_owner, perms, active, created_at FROM admins WHERE deleted = 0 ORDER BY is_owner DESC, id').map(a => ({ ...a, perms: a.is_owner ? ALL_PERMS : JSON.parse(a.perms).filter(p => !OWNER_PERMS.includes(p)), is_owner: !!a.is_owner, active: !!a.active })),
 }));
 const AUDIT_DAYS = 92;
 const pruneAudit = () => run('DELETE FROM audit WHERE created_at < ?', addDays(today(), -AUDIT_DAYS));
@@ -2196,7 +2199,7 @@ A('POST', '/api/admin/admins', 'admins', ({ body, admin }) => {
   if (String(body.password || '').length < 6) fail(400, 'password_short');
   if (q1('SELECT id FROM admins WHERE username = ?', username)) fail(409, 'username_taken');
   const h = hashPassword(String(body.password));
-  const perms = (body.perms || []).filter(p => ALL_PERMS.includes(p) && p !== 'admins');
+  const perms = (body.perms || []).filter(p => ALL_PERMS.includes(p) && p !== 'admins' && !OWNER_PERMS.includes(p));
   const id = run('INSERT INTO admins(username, name, role, pass_hash, pass_salt, perms, created_at) VALUES(?,?,?,?,?,?,?)', username, String(body.name || username).trim(), String(body.role || '').trim(), h.hash, h.salt, JSON.stringify(perms), nowLocal()).lastInsertRowid;
   audit(admin.id, 'admin.create', String(body.name || username));
   return { id };
@@ -2207,7 +2210,7 @@ A('PUT', '/api/admin/admins/:id', 'admins', ({ params, body, admin }) => {
   if (a.is_owner && (body.active === false)) fail(400, 'owner_locked');
   if (a.is_owner && !admin.is_owner && (body.name !== undefined || body.role !== undefined || body.password)) fail(403, 'forbidden');
   if (body.name !== undefined && !String(body.name).trim()) fail(400, 'name_required');
-  const perms = body.perms ? body.perms.filter(p => ALL_PERMS.includes(p)) : JSON.parse(a.perms);
+  const perms = body.perms ? body.perms.filter(p => ALL_PERMS.includes(p) && !OWNER_PERMS.includes(p)) : JSON.parse(a.perms);
   run('UPDATE admins SET name = ?, role = ?, perms = ?, active = ? WHERE id = ?', String(body.name ?? a.name).trim().slice(0, 60), String(body.role ?? a.role).trim().slice(0, 60), JSON.stringify(perms), body.active === undefined ? a.active : (body.active ? 1 : 0), a.id);
   if (body.password) { if (String(body.password).length < 6) fail(400, 'password_short'); const h = hashPassword(String(body.password)); run('UPDATE admins SET pass_hash = ?, pass_salt = ? WHERE id = ?', h.hash, h.salt, a.id); }
   if (body.active === false) run('UPDATE admins SET sess_ver = sess_ver + 1 WHERE id = ?', a.id);
@@ -2232,6 +2235,7 @@ A('POST', '/api/admin/clients/import', 'clients', ({ body, admin }) => {
   if (!can(admin, 'export')) fail(403, 'forbidden');
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 20000) : [];
   const dry = !!body.dry;
+  if (!admin.is_owner && rows.some(r => String(r.end_date || r.start_date || '').trim())) fail(403, 'term_owner');
   const plans = qa("SELECT * FROM plans WHERE kind = 'membership'");
   const known = new Set(qa('SELECT phone FROM clients').map(c => normPhone(c.phone)));
   const seen = new Set();
