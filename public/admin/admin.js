@@ -956,8 +956,6 @@ async function pageVisits(main, alive) {
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="door"><div class="qr" id="dq"></div><div><b>${t.vis.door}</b><p>${t.vis.doorText}</p><div class="acts"><a class="b lm sm" href="#/door">${ic('qr')}${t.vis.doorOpen}</a><a class="b w sm" href="#/door?print">${t.vis.doorPrint}</a><a class="b w sm" href="#/door?install">${ic('phone')}${L('QR установки (печать)', 'QR za instalaciju (štampa)', 'Install QR (print)')}</a></div></div></div>
-        ${can('payments') ? `<div class="cardw" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.vis.guest}</h3>
-          <input class="inp" id="gn" placeholder="${esc(t.vis.guestName)}"><button class="b k" id="gb" style="height:46px">${ic('cash')}${t.vis.guestBtn(din(S.info.plans.find(p => p.kind === 'single')?.price || 300))}</button></div>` : ''}
       </div></div>
     <div class="cardw tbl feedc"><div class="ch ingh"><div><h3>${t.vis.feed}</h3><small>${L('Все входы и выходы за день · хранится 3 месяца', 'Svi ulasci i izlasci za dan · čuva se 3 meseca', 'All check-ins and check-outs of the day · kept for 3 months')}</small></div>
           <div class="fdt"><button type="button" class="b w sm" id="fdp" aria-label="prev">‹</button><input type="date" class="inp" id="fdd"><button type="button" class="b w sm" id="fdn" aria-label="next">›</button><button type="button" class="b w sm colb" id="fcolb" data-tt="${esc(L('Выбрать, какие столбцы видно в таблице', 'Izaberi koje kolone se vide u tabeli', 'Choose which columns are visible'))}"><svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span>${L('Столбцы', 'Kolone', 'Columns')}</span><em></em></button></div></div>
@@ -1119,9 +1117,6 @@ async function pageVisits(main, alive) {
       });
     }, 150);
   };
-  $('#gb') && ($('#gb').onclick = async () => {
-    await api('/api/admin/guest', { method: 'POST', body: { name: $('#gn').value } }).then((r) => { $('#gn').value = ''; load(); if (r?.id) lockerDialog(r.id, [], '', load); }).catch(e => toast(errMsg(e), 'bad'));
-  });
 }
 
 function brokenDialog(key, info, done) {
