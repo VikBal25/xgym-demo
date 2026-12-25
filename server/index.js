@@ -584,7 +584,6 @@ function cashOf(from, to) {
 }
 db.exec('CREATE TABLE IF NOT EXISTS cash_shifts (id INTEGER PRIMARY KEY, opened_at TEXT NOT NULL, opened_by INTEGER, closed_at TEXT, closed_by INTEGER)');
 for (const c of ['open_cash INTEGER', 'close_cash INTEGER', 'close_note TEXT', 'counts TEXT', 'worker TEXT', 'close_card INTEGER']) { try { db.exec(`ALTER TABLE cash_shifts ADD COLUMN ${c}`); } catch {} }
-const lastCash = () => q1('SELECT close_cash c FROM cash_shifts WHERE closed_at IS NOT NULL ORDER BY closed_at DESC, id DESC LIMIT 1')?.c ?? null;
 const cashNum = (v) => { if (v === undefined || v === null || v === '') return null; const n = Math.round(+v); if (!(n >= 0 && n <= 1e8)) fail(400, 'bad_amount'); return n; };
 const workerName = (v) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); if (s && !/\p{L}{2}/u.test(s)) fail(400, 'worker_bad'); return s; };
 const dayStart = (td) => addDays(td, -1) + ' 99';
@@ -603,7 +602,7 @@ const implicitOpen = (td, rows) => { if (rows.length) return false; const h = ho
 const cashClosedToday = (td) => qa('SELECT s.*, a.name ob, b.name cb FROM cash_shifts s LEFT JOIN admins a ON a.id = s.opened_by LEFT JOIN admins b ON b.id = s.closed_by WHERE s.closed_at IS NOT NULL AND substr(s.closed_at, 1, 10) = ? ORDER BY s.closed_at', td);
 const shiftIsOpen = () => { const td = today(); return !!cashOpenRow() || implicitOpen(td, cashClosedToday(td)); };
 const needShift = () => { if (!shiftIsOpen()) fail(409, 'shift_closed_pay'); };
-A('GET', '/api/admin/shift-state', null, () => { const open = shiftIsOpen(), op = cashOpenRow(); return { open, need_cash: open && (op ? op.open_cash : lastCash()) === null, need_name: open && !op?.worker, key: op ? 's' + op.id : today() }; });
+A('GET', '/api/admin/shift-state', null, () => { const open = shiftIsOpen(), op = cashOpenRow(); return { open, need_cash: open && (op?.open_cash ?? null) === null, need_name: open && !op?.worker, key: op ? 's' + op.id : today() }; });
 A('GET', '/api/admin/day-cash', null, ({ query }) => {
   const now = today(), min = addDays(now, -92);
   let td = /^\d{4}-\d{2}-\d{2}$/.test(query?.date || '') ? query.date : now;
@@ -614,7 +613,7 @@ A('GET', '/api/admin/day-cash', null, ({ query }) => {
   let prev = dayStart(td);
   const closed = rows.map(r => { const x = { id: r.id, opened_at: r.opened_at.slice(0, 10) === td ? r.opened_at : null, closed_at: r.closed_at, opened_by: r.ob || null, closed_by: r.cb || null, worker: r.worker || null, open_cash: r.open_cash, close_cash: r.close_cash, close_card: r.close_card, close_note: r.close_note || null, counts: r.counts ? JSON.parse(r.counts) : null, ...cashOf(prev, r.closed_at) }; prev = r.closed_at; return x; }).reverse();
   const op = isToday ? cashOpenRow() : null;
-  const cur = { open: isToday && (!!op || implicitOpen(td, rows)), opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, n: rows.length + 1, worker: op?.worker || null, since_close: !op && rows.length ? prev : null, open_cash: op ? op.open_cash : isToday ? lastCash() : null, ...cashOf(prev, END) };
+  const cur = { open: isToday && (!!op || implicitOpen(td, rows)), opened_at: op && op.opened_at.slice(0, 10) === td ? op.opened_at : null, opened_by: op?.ob || null, n: rows.length + 1, worker: op?.worker || null, since_close: !op && rows.length ? prev : null, open_cash: op ? op.open_cash : null, ...cashOf(prev, END) };
   const day = cashOf(dayStart(td), END);
   const workers = isToday ? qa('SELECT worker w, MAX(id) m FROM cash_shifts WHERE worker IS NOT NULL AND opened_at >= ? GROUP BY worker ORDER BY m DESC LIMIT 12', addDays(now, -60)).map(x => x.w) : [];
   return { date: td, today: now, min, is_today: isToday, workers, gym: cur.gym, bar: cur.bar, cur, closed, day_total: day.gym.total + day.bar.total };
@@ -652,7 +651,7 @@ A('POST', '/api/admin/cash-shift/close', null, ({ body, admin }) => {
   const op = cashOpenRow(), rows = cashClosedToday(td);
   if (!op && !implicitOpen(td, rows)) fail(400, 'shift_closed');
   const c = cashOf(rows.length ? rows[rows.length - 1].closed_at : dayStart(td), now);
-  const bs = shiftNow(), start = op ? op.open_cash : lastCash(), diff = [];
+  const bs = shiftNow(), start = op ? op.open_cash : null, diff = [];
   let out = null;
   tx(() => {
     for (const x of cnt) {
@@ -692,9 +691,10 @@ function cashAuto() {
   }
 }
 A('POST', '/api/admin/cash-shift/open', null, ({ body, admin }) => {
-  const td = today(), cash = cashNum(body?.cash) ?? lastCash(), w = workerName(body?.worker);
+  const td = today(), cash = cashNum(body?.cash), w = workerName(body?.worker);
   if (cashOpenRow() || implicitOpen(td, cashClosedToday(td))) fail(400, 'shift_open');
   if (!w) fail(400, 'worker_required');
+  if (cash === null) fail(400, 'bad_amount');
   const now = nowLocal();
   run('INSERT INTO cash_shifts(opened_at, opened_by, open_cash, worker) VALUES(?, ?, ?, ?)', now, admin.id, cash, w);
   audit(admin.id, 'cash.open', now.slice(11, 16) + ` · ${w}` + (cash === null ? '' : ` · ${fmtDin(cash)}`));
@@ -1722,22 +1722,26 @@ A('GET', '/api/admin/products', null, ({ admin }) => {
   return {
     shift_open: shiftIsOpen(),
     products: qa('SELECT * FROM products WHERE active = 1 ORDER BY sort, name'),
-    today: q1("SELECT COUNT(*) n, COALESCE(SUM(total), 0) s FROM sales WHERE substr(created_at, 1, 10) = ?", td),
+    today: q1(`SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM (${BAR_GOT}) WHERE substr(at, 1, 10) = ?`, td),
     recent: (() => { const sh = shiftFinder(); return (fin
       ? qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, c.has_photo, (SELECT SUM(i.qty) FROM sale_items i WHERE i.sale_id = s.id) pcs, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id ORDER BY s.created_at DESC, s.id DESC LIMIT 100")
       : qa("SELECT s.*, a.name admin_name, c.first_name, c.last_name, c.has_photo, (SELECT SUM(i.qty) FROM sale_items i WHERE i.sale_id = s.id) pcs, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC, s.id DESC", td)).map(x => ({ ...x, sh: sh(x.created_at), admin_name: sh.worker(x.created_at) || x.admin_name, login: x.admin_name })); })(),
-    ...(fin ? { month: q1("SELECT COALESCE(SUM(i.qty * i.price), 0) revenue, COUNT(DISTINCT s.id) n FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE substr(s.created_at, 1, 7) = ?", td.slice(0, 7)) } : {}),
+    ...(fin ? { month: q1(`SELECT COALESCE(SUM(amount), 0) revenue, COUNT(*) n FROM (${BAR_GOT}) WHERE substr(at, 1, 7) = ?`, td.slice(0, 7)) } : {}),
   };
 });
 A('GET', '/api/admin/bar/calendar', 'stats', ({ query }) => {
   const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : today().slice(0, 7);
-  const days = qa("SELECT substr(s.created_at, 1, 10) d, COUNT(DISTINCT s.id) n, SUM(i.qty * i.price) total FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE substr(s.created_at, 1, 7) = ? GROUP BY d", month);
+  const days = qa(`SELECT substr(at, 1, 10) d, COUNT(*) n, SUM(amount) total FROM (${BAR_GOT}) WHERE substr(at, 1, 7) = ? GROUP BY d`, month);
   return { month, days, total: days.reduce((a, x) => a + x.total, 0), n: days.reduce((a, x) => a + x.n, 0) };
 });
 A('GET', '/api/admin/bar/day', 'stats', ({ query }) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') ? query.date : today();
-  const sh = shiftFinder();
-  return { date, sales: qa("SELECT s.id, s.created_at, s.total, s.method, s.buyer, a.name admin_name, c.id client_id, c.first_name, c.last_name, (SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items FROM sales s LEFT JOIN admins a ON a.id = s.admin_id LEFT JOIN clients c ON c.id = s.client_id WHERE substr(s.created_at, 1, 10) = ? ORDER BY s.created_at DESC", date).map(x => ({ ...x, admin_name: sh.worker(x.created_at) || x.admin_name })) };
+  const sh = shiftFinder(), IT = "(SELECT group_concat(p.name || ' ×' || i.qty, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) items", CL = 'c.id client_id, c.first_name, c.last_name, a.name admin_name';
+  const sales = [
+    ...qa(`SELECT s.id, COALESCE(s.paid_at, s.created_at) created_at, s.total, s.method, s.buyer, CASE WHEN s.paid_at IS NULL THEN NULL ELSE s.created_at END since, ${CL}, ${IT} FROM sales s LEFT JOIN clients c ON c.id = s.client_id LEFT JOIN admins a ON a.id = COALESCE(s.paid_by, s.admin_id) WHERE s.method NOT IN ('debt', 'free') AND s.paid_part = 0 AND substr(COALESCE(s.paid_at, s.created_at), 1, 10) = ?`, date),
+    ...qa(`SELECT s.id, y.created_at, y.amount total, y.method, s.buyer, s.created_at since, ${CL}, ${IT} FROM sale_pays y JOIN sales s ON s.id = y.sale_id LEFT JOIN clients c ON c.id = s.client_id LEFT JOIN admins a ON a.id = y.admin_id WHERE substr(y.created_at, 1, 10) = ?`, date),
+  ].sort((x, y) => y.created_at.localeCompare(x.created_at));
+  return { date, sales: sales.map(x => ({ ...x, admin_name: sh.worker(x.created_at) || x.admin_name })) };
 });
 try { db.exec('ALTER TABLE sales ADD COLUMN note TEXT'); } catch {}
 try { db.exec('ALTER TABLE sales ADD COLUMN buyer TEXT'); } catch {}
@@ -1875,7 +1879,7 @@ A('GET', '/api/admin/bar/shifts', null, ({ query, admin }) => {
     const recv = rc.map(m => ({ at: m.at, qty: m.qty, who: m.who, sh: span.findIndex(s => m.at > s.from && m.at <= s.to) + 1 })), got = rc.reduce((a, m) => a + m.qty, 0);
     return { id: p.id, name: p.name, price: p.price, min_stock: p.min_stock, begin, add, got, fix: add - got, recv, opens, cells: shifts.map((_, i) => cells[p.id]?.[i] || null), out, sum: Object.values(cells[p.id] || {}).reduce((a, x) => a + x.sum, 0), end };
   });
-  return { date: day, today: now, min, is_today: day === now, next_cash: day === now ? lastCash() : rows.at(-1)?.close_cash ?? null, shifts, products };
+  return { date: day, today: now, min, is_today: day === now, next_cash: null, shifts, products };
 });
 db.exec('CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, opened_at TEXT NOT NULL, closed_at TEXT NOT NULL, n INTEGER NOT NULL, qty INTEGER NOT NULL, total INTEGER NOT NULL)');
 try { db.exec('ALTER TABLE shifts ADD COLUMN sellers TEXT'); } catch {}
