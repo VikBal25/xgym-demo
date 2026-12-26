@@ -1124,6 +1124,7 @@ html.ph .ari{grid-template-columns:1fr}
 .gmth{display:flex;width:100%}
 .gmth button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px}
 .gmth .ic{width:17px;height:17px}
+.gmth button:disabled{opacity:.4;cursor:default}
 .arb{display:grid;grid-template-columns:1fr 1fr 1.25fr}
 .arb .b{min-width:0;white-space:nowrap;padding:0 12px}
 html.ph .arb{grid-template-columns:1fr 1fr}

@@ -1595,7 +1595,7 @@ async function pageForm(id, main = $('#main')) {
           <div class="full" id="dup"></div>
           <div class="full er" id="fe" style="color:#c62828;font-weight:600;font-size:14px"></div>
         </form></div>
-      ${c ? '' : `<div class="cardw" style="padding:20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.reg.plan}</h3>
+      ${c ? '' : `<div class="cardw" style="padding:20px;display:flex;flex-direction:column;gap:12px"><h3 style="font:600 19px var(--head);text-transform:uppercase">${t.reg.plan}</h3>${can('payments') ? payTabs('np_m') : ''}
         <div class="plans" id="pl">${memPlans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${termLbl(p.days)}</small></span><span class="pr">${din(p.price)} ${cu()}</span></button>`).join('')}
           <button class="plan" data-p=""><span><b style="font-size:15px">${t.reg.noPlan}</b></span></button>
           ${can('admins') ? `<button class="plan stfp" data-p="staff"><span><b style="font-size:15px">${ic('user', 'ic tiny')} ${L('Сотрудник', 'Zaposleni', 'Staff')}</b><small>${L('Вход без абонемента, учёт рабочего времени', 'Ulaz bez članarine, evidencija radnog vremena', 'Entry without membership, working time tracked')}</small></span></button>
@@ -1606,8 +1606,9 @@ async function pageForm(id, main = $('#main')) {
   const form = $('#rf');
   const now0 = $('#npa') ? oweBox($('#npa'), () => memPlans.find(p => p.id === st.plan)?.price) : null;
   if (now0) $('#npf').after(now0.el);
+  if ($('#np_m')) bindPay($('#np_m'), v => { st.method = v; });
   const drawPlan = () => {
-    if (now0) { const p = memPlans.find(p => p.id === st.plan); $('#npf').hidden = !p; $('#npa').value = p ? p.price : ''; now0.draw(); }
+    if (now0) { const p = memPlans.find(p => p.id === st.plan); $('#npf').hidden = !p; $$('#np_m button').forEach(b => { b.disabled = !p; }); $('#npa').value = p ? p.price : ''; now0.draw(); }
     $$('#pl .plan').forEach(b => b.classList.toggle('on', String(st.plan || '') === b.dataset.p));
     const p = memPlans.find(p => p.id === st.plan);
     if ($("#ncstf")) $("#ncstf").hidden = st.plan !== 'staff';
@@ -2065,23 +2066,26 @@ function oweBox(inp, full) {
   return { el, draw, get on() { return !el.hidden && onDebt; } };
 }
 const cPrice = (c, p) => c?.custom_price && p && p.days <= 31 ? c.custom_price : p?.price;
+const payTabs = (id) => `<div class="segl gmth" id="${id}"><button type="button" data-m="cash" class="on">${ic('cash')}${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${ic('card')}${L('Карта', 'Kartica', 'Card')}</button></div>`;
+const bindPay = (el, set) => $$('button', el).forEach(b => b.onclick = (e) => { e.preventDefault(); set(b.dataset.m); $$('button', el).forEach(x => x.classList.toggle('on', x === b)); });
+const payTag = (m) => m === 'card' ? L('карта', 'kartica', 'card') : L('наличные', 'gotovina', 'cash');
 function openRenew(c, done) {
   const plans = S.info.plans.filter(p => p.kind === 'membership');
   let plan = plans.find(p => p.id === c.plan_id) || plans[0], method = 'cash';
   const td = localToday();
   const start = c.end_date && c.end_date >= td ? c.end_date : td;
   const m = modal(`<div class="mh"><div><h2>${t.cc.renewT}</h2><small>${esc(c.name)} · ${t.cc.renewS(dmy(start))}</small></div><button class="x" data-close>${ic('x')}</button></div>
-    <div class="mb"><div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${termLbl(p.days)} · ${dmy(start)} → ${dmy(planEndLocal(start, p.days))}</small></span><span class="pr">${cPrice(c, p) !== p.price ? `<s class="muted" style="font-size:.75em;margin-right:6px">${din(p.price)}</s>` : ''}${din(cPrice(c, p))} ${cu()}</span></button>`).join('')}</div>
+    <div class="mb">${payTabs('r_m')}<div class="plans">${plans.map(p => `<button class="plan" data-p="${p.id}"><span><b>${esc(p.name[lang])}</b><small>${termLbl(p.days)} · ${dmy(start)} → ${dmy(planEndLocal(start, p.days))}</small></span><span class="pr">${cPrice(c, p) !== p.price ? `<s class="muted" style="font-size:.75em;margin-right:6px">${din(p.price)}</s>` : ''}${din(cPrice(c, p))} ${cu()}</span></button>`).join('')}</div>
       ${c.custom_price ? `<div class="amh cpn">${ic('star', 'ic tiny')}${L(`Индивидуальная цена клиента: ${din(c.custom_price)} ${cu()} в месяц`, `Individualna cena člana: ${din(c.custom_price)} ${cu()} mesečno`, `Member’s individual price: ${din(c.custom_price)} ${cu()} a month`)}</div>` : ''}
       <div style="display:flex;gap:10px;align-items:end"><label class="fld" style="flex:1">${t.reg.amount}<span class="amh">${ic('edit', 'ic tiny')}${L('Сумму можно изменить — впишите вручную нужную', 'Iznos možete promeniti — upišite ručno željeni', 'You can change the amount — type the one you need')}</span><input class="inp" id="ra" type="number" min="0"></label><button type="button" class="b w" id="r0" style="height:46px">${L('Всё в долг', 'Sve na dug', 'All as debt')}</button></div>
       <button class="b o big" id="rok">${ic('check')}${t.cc.pay}</button></div>`);
   const draw = () => { $$('.plan', m).forEach(b => b.classList.toggle('on', +b.dataset.p === plan.id)); $('#ra', m).value = cPrice(c, plan); ow.draw(); };
   const ow = oweBox($('#ra', m), () => cPrice(c, plan)); $('#rok', m).before(ow.el);
   $$('.plan', m).forEach(b => b.onclick = () => { plan = plans.find(p => p.id === +b.dataset.p); draw(); });
-  draw();
+  draw(); bindPay($('#r_m', m), v => { method = v; });
   $('#r0', m).onclick = () => { $('#ra', m).value = 0; ow.draw(); };
   $('#rok', m).onclick = async () => {
-    try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value, on_debt: ow.on } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} ${cu()}${r.debt ? ` · ${L('долг', 'dug', 'debt')} ${din(r.debt)}` : ''}`); m.close(); done(); }
+    try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: plan.id, method, amount: $('#ra', m).value, on_debt: ow.on } }); toast(`${esc(c.name)} · ${dmy(r.start)} → ${dmy(r.end)} · ${din(r.amount)} ${cu()}${r.amount ? ` · ${payTag(method)}` : ''}${r.debt ? ` · ${L('долг', 'dug', 'debt')} ${din(r.debt)}` : ''}`); m.close(); done(); }
     catch (e) { toast(errMsg(e), 'bad'); }
   };
 }
@@ -2138,7 +2142,7 @@ function openArrive(opt = {}) {
     $('#a_am', box) && ($('#a_am', box).oninput = () => { $('#a_sum', box).textContent = din(+$('#a_am', box).value || 0); });
     $('#a_pin', box) && ($('#a_pin', box).onclick = async (e) => {
       e.currentTarget.disabled = true;
-      try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: +$('#a_pl', box).value, method: mt, amount: $('#a_am', box).value, on_debt: ow.on } }); toast(`${esc(c.name)} · ${din(r.amount)} ${cu()}${r.debt ? ` · ${L('долг', 'dug', 'debt')} ${din(r.debt)}` : ''} · ${dmy(r.start)} → ${dmy(r.end)}`); await checkIn(); }
+      try { const r = await api(`/api/admin/clients/${c.id}/renew`, { method: 'POST', body: { plan_id: +$('#a_pl', box).value, method: mt, amount: $('#a_am', box).value, on_debt: ow.on } }); toast(`${esc(c.name)} · ${din(r.amount)} ${cu()}${r.amount ? ` · ${payTag(mt)}` : ''}${r.debt ? ` · ${L('долг', 'dug', 'debt')} ${din(r.debt)}` : ''} · ${dmy(r.start)} → ${dmy(r.end)}`); await checkIn(); }
       catch (err) { toast(errMsg(err), 'bad'); e.currentTarget.disabled = false; }
     });
     $('#a_out', box) && ($('#a_out', box).onclick = async () => {
@@ -2181,9 +2185,9 @@ function openGuest() {
   let method = 'cash';
   const m = modal(`<div class="mh"><div><h2>${L('Гость с оплатой', 'Gost sa uplatom', 'Paying guest')}</h2><small>${L('Разовое посещение', 'Jednokratni dolazak', 'Single visit')} · ${din(pr)} ${cu()}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb"><label class="fld">${esc(t.vis.guestName)}<input class="inp" id="g_n" autocomplete="off"></label>
-      <div class="segl gmth" id="g_m"><button type="button" data-m="cash" class="on">${ic('cash')}${L('Наличные', 'Gotovina', 'Cash')}</button><button type="button" data-m="card">${ic('card')}${L('Карта', 'Kartica', 'Card')}</button></div>
+      ${payTabs('g_m')}
       <button class="b o big" id="g_ok">${ic('check')}${t.vis.guestBtn(din(pr))}</button></div>`, { cls: 'sm' });
-  $$('#g_m button', m).forEach(b => b.onclick = () => { method = b.dataset.m; $$('#g_m button', m).forEach(x => x.classList.toggle('on', x === b)); });
+  bindPay($('#g_m', m), v => { method = v; });
   const go = async () => {
     const name = $('#g_n', m).value.trim();
     try { const r = await api('/api/admin/guest', { method: 'POST', body: { name, method } }); toast(`${esc(name || L('Гость', 'Gost', 'Guest'))} · ${din(pr)} ${cu()}`, 'ok'); m.close(); S.lkReload?.(); if (r?.id) lockerDialog(r.id, [], '', () => S.lkReload?.()); }
