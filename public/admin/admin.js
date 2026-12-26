@@ -637,9 +637,7 @@ async function closeShiftDlg(done) {
   if (!c.open) { toast(t.err.shift_closed || L('Смена уже закрыта', 'Smena je već zatvorena', 'The shift is already closed'), 'bad'); done(); return; }
   const dlg = modal(`<div class="mh"><div><h2>${L('Закрыть смену', 'Zatvori smenu', 'Close shift')} ${d.cur.n}</h2><small>${esc(c.worker || S.me.name)} · ${c.opened_at ? hm(c.opened_at) : '00:00'} – ${localNow()}</small></div><button class="x" data-close>${ic('x')}</button></div>
     <div class="mb">${c.worker ? '' : wkField(d)}
-      <div class="csi"><label class="fld"><span>${L('1. Сумма по банковской карте', '1. Iznos platnom karticom', '1. Bank card amount')}, ${cu()} <em class="req">${t.reg.req}</em></span><input class="inp big" id="csk" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${card ? '' : 0}"></label>
-        <div class="csq"><span>${L('По программе', 'Po programu', 'In the program')} <b>${din(card)} ${cu()}</b></span><span id="cskd"></span></div></div>
-      <div class="csi"><label class="fld"><span>${L('2. Сумма наличными (кэш) в кассе', '2. Iznos gotovine (keš) u kasi', '2. Cash in the till')}, ${cu()} <em class="req">${t.reg.req}</em></span><input class="inp big" id="csc" type="number" min="0" step="1" inputmode="numeric" placeholder="${esc(L('Введите сумму наличных', 'Upišite iznos gotovine', 'Enter the cash amount'))}"></label>
+      <div class="csi"><label class="fld"><span>${L('Сумма наличными (кэш) в кассе', 'Iznos gotovine (keš) u kasi', 'Cash in the till')}, ${cu()} <em class="req">${t.reg.req}</em></span><input class="inp big" id="csc" type="number" min="0" step="1" inputmode="numeric" placeholder="${esc(L('Введите сумму наличных', 'Upišite iznos gotovine', 'Enter the cash amount'))}"></label>
         <div class="csq"><span>${c.open_cash == null ? `${L('За смену', 'U smeni', 'In the shift')} <b>${din(cash)} ${cu()}</b> · ${L('начальная сумма не указана', 'početno stanje nije upisano', 'opening cash not set')}` : `${L('По программе', 'Po programu', 'In the program')} <b>${din(must)} ${cu()}</b> <i>(${L('начало', 'početak', 'opening')} ${din(c.open_cash)} + ${L('за смену', 'u smeni', 'in the shift')} ${din(cash)})</i>`}</span><span id="csd"></span></div></div>
       <div class="cswn" id="cswn" role="alert" hidden></div>
       <label class="fld csnt" id="csnl"><span>${L('Комментарий', 'Komentar', 'Comment')} <em id="csne">${t.reg.opt}</em></span><input class="inp" id="csn" maxlength="160" placeholder="${esc(L('Например: остаток 250 динар', 'Npr.: ostatak 250 dinara', 'E.g. 250 dinars left over'))}"></label>
@@ -648,10 +646,8 @@ async function closeShiftDlg(done) {
         <div class="cst th"><span>${t.bar.name}</span><span>${L('В программе', 'U programu', 'In program')}</span><span>${L('На деле', 'Stvarno', 'Actual')}</span><span></span></div>${pr.products.map(p => `<div class="cst"><span>${esc(p.name)}</span><b class="mono">${p.stock}</b><input class="inp" type="number" min="0" step="1" inputmode="numeric" data-csp="${p.id}" data-was="${p.stock}" aria-label="${esc(p.name)}"><em></em></div>`).join('')}</details>` : ''}
       ${inn.length ? `<label class="csb cso"><input type="checkbox" id="cso"><span><b>${L(`Вывести всех из зала: ${inn.length}`, `Odjavi sve iz teretane: ${inn.length}`, `Check everyone out: ${inn.length}`)}</b><small>${L(`Все визиты закроются сейчас, ключи (${nk}) отметятся как возвращённые`, `Sve posete se zatvaraju sada, ključevi (${nk}) se beleže kao vraćeni`, `All visits close now, keys (${nk}) are marked as returned`)}</small></span></label>` : ''}
       <div class="acts"><button class="b w big" data-close style="margin-left:auto">${t.reg.cancel}</button><button class="b o big" id="dcok">${ic('check')}${L('Закрыть смену', 'Zatvori smenu', 'Close shift')}</button></div></div>`, { cls: 'csm' });
-  const inp = $('#csc', dlg), crd = $('#csk', dlg), wk = $('#oswk', dlg), ok = (v) => /^\d+$/.test(v.trim());
-  (wk || (crd.value ? inp : crd)).focus();
-  crd.oninput = () => { crd.classList.remove('err'); $('#cskd', dlg).innerHTML = ok(crd.value) ? diffTag(+crd.value - card) : ''; };
-  if (crd.value) crd.oninput();
+  const inp = $('#csc', dlg), wk = $('#oswk', dlg), ok = (v) => /^\d+$/.test(v.trim());
+  (wk || inp).focus();
   if (wk) wk.oninput = () => wk.classList.remove('err');
   let need = must ?? cash;
   const nt = $('#csn', dlg), off = () => ok(inp.value) && +inp.value !== need, said = () => /\p{L}{2}/u.test(nt.value);
@@ -667,13 +663,12 @@ async function closeShiftDlg(done) {
   $$('[data-csp]', dlg).forEach(i => i.oninput = () => { i.classList.remove('err'); const df = +i.value - +i.dataset.was, e = i.nextElementSibling; e.className = i.value.trim() === '' || !df ? '' : df < 0 ? 'dfno' : 'dfup'; e.textContent = i.value.trim() === '' ? '' : df ? (df > 0 ? '+' : '−') + Math.abs(df) : '✓'; });
   $('#dcok', dlg).onclick = async () => {
     if (wk && !wkOk(wk)) return;
-    if (!ok(crd.value)) { crd.classList.add('err'); crd.focus(); toast(L('Введите сумму по банковской карте. Если картой не платили, введите 0', 'Upišite iznos karticom. Ako nije bilo kartice, upišite 0', 'Enter the card amount. If there were no card payments, enter 0'), 'bad'); return; }
     if (!ok(inp.value)) { inp.classList.add('err'); inp.focus(); toast(L('Введите, сколько наличных в кассе', 'Upišite koliko gotovine ima u kasi', 'Enter the cash in the till'), 'bad'); return; }
     if (off() && !said()) { nt.classList.add('err'); nt.focus(); $('#cswn', dlg).scrollIntoView({ block: 'nearest' }); toast(t.err.note_diff, 'bad'); return; }
     const f = $$('[data-csp]', dlg).filter(i => i.value.trim() !== '' || i.validity.badInput), wrong = f.find(i => !ok(i.value));
     if (wrong) { wrong.classList.add('err'); wrong.focus(); return; }
     const b = $('#dcok', dlg); b.disabled = true;
-    try { const r = await api('/api/admin/cash-shift/close', { method: 'POST', body: { cash: +inp.value, card: +crd.value, worker: wk ? wk.value : undefined, note: $('#csn', dlg).value, counts: f.map(i => ({ id: +i.dataset.csp, was: +i.dataset.was, real: +i.value })), out_all: !!$('#cso', dlg)?.checked } }); dlg.close(); toast(L(`Смена закрыта · наличные ${din(cash)} · карта ${din(card)}`, `Smena zatvorena · gotovina ${din(cash)} · kartica ${din(card)}`, `Shift closed · cash ${din(cash)} · card ${din(card)}`) + (r.out?.n ? ' · ' + L(`вышли: ${r.out.n}`, `odjavljeno: ${r.out.n}`, `checked out: ${r.out.n}`) : ''), 'ok'); done(); loadNotif?.(); } catch (e) { if (e.code === 'note_diff' && e.data?.need != null) { need = e.data.need; chk(); nt.classList.add('err'); nt.focus(); } toast(errMsg(e), 'bad'); b.disabled = false; }
+    try { const r = await api('/api/admin/cash-shift/close', { method: 'POST', body: { cash: +inp.value, worker: wk ? wk.value : undefined, note: $('#csn', dlg).value, counts: f.map(i => ({ id: +i.dataset.csp, was: +i.dataset.was, real: +i.value })), out_all: !!$('#cso', dlg)?.checked } }); dlg.close(); toast(L(`Смена закрыта · наличные ${din(cash)} · карта ${din(card)}`, `Smena zatvorena · gotovina ${din(cash)} · kartica ${din(card)}`, `Shift closed · cash ${din(cash)} · card ${din(card)}`) + (r.out?.n ? ' · ' + L(`вышли: ${r.out.n}`, `odjavljeno: ${r.out.n}`, `checked out: ${r.out.n}`) : ''), 'ok'); done(); loadNotif?.(); } catch (e) { if (e.code === 'note_diff' && e.data?.need != null) { need = e.data.need; chk(); nt.classList.add('err'); nt.focus(); } toast(errMsg(e), 'bad'); b.disabled = false; }
   };
 }
 function outAllDlg(done) {
